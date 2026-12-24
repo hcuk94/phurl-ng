@@ -33,10 +33,11 @@ function respond_create($error, $url = null, $status = 400) {
         include __DIR__.'/../includes/themes/default/footer.php';
         exit;
     }
-    header('Content-Type: '.($response === 'json' ? 'application/json' : 'text/plain').'; charset=UTF-8');
-    echo $response === 'json'
-        ? json_encode($url === null ? ['code'=>(string)$status,'error'=>[$error]] : ['code'=>'200','url'=>$url])
-        : ($url === null ? "error: ".$error."\n" : $url."\n");
+    if ($response==='json') {
+        phurl_send_json($url === null ? ['code'=>(string)$status,'error'=>[$error]] : ['code'=>'200','url'=>$url]);
+    }
+    header('Content-Type: text/plain; charset=UTF-8');
+    echo $url === null ? "error: ".$error."\n" : $url."\n";
     exit;
 }
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
@@ -56,9 +57,9 @@ if (!in_array($mode, ['default','short','long','custom'], true) ||
     respond_create('05');
 }
 if ($url === '') { respond_create('01'); }
-// This URL is stored and used only for a client redirect, never a server-side request.
-if (!preg_match('~^[a-z][a-z0-9+.-]*:~i', $url)) { $url = 'https://'.$url; } // nosemgrep: php.lang.security.injection.tainted-url-host.tainted-url-host
-if (!valid_destination($url)) { respond_create('02'); }
+// Pure normalization: the validated value is only stored and redirected.
+$url=\Phurl\Links\UrlPolicy::normalizeDestination($url,PHURL_ALLOW_MAILTO);
+if ($url===null) { respond_create('02'); }
 $reputation = destination_reputation($url);
 if ($reputation === \Phurl\Security\ReputationVerdict::Blocked) { respond_create('12', null, 403); }
 if ($reputation === \Phurl\Security\ReputationVerdict::Unavailable) { respond_create('13', null, 503); }
