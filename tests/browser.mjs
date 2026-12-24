@@ -66,12 +66,26 @@ try {
   assert.equal(await evaluate("!document.querySelector('#shorten-result').hidden && document.querySelector('#result-short').href==='https://localhost:18443/browser-test' && Number(document.querySelector('#result-short-length').textContent)>0"),true);
   assert.equal(await evaluate("fetch('/includes/jquery.js').then(r=>r.status)"),404);
   assert.equal(await evaluate("fetch('/includes/themes/default/jquery.js').then(r=>r.status)"),404);
+  assert.equal(await evaluate("fetch('/includes/data/world-countries.json').then(r=>r.status)"),404,'Map data is packaged for server rendering, not an extra direct route');
   await evaluate("document.querySelector('#hbutton').click()");
   await waitFor("location.pathname==='/browser-test-' && document.body.textContent.includes('Statistics for')");
   assert.equal(await evaluate("Number(document.querySelector('#stats-total').textContent)===0 && !document.querySelector('#stats-empty').hidden && document.querySelector('#stats-regions tbody')!==null"),true);
+  assert.equal(await evaluate("document.querySelectorAll('#stats-world-map path').length===177 && !document.querySelector('#stats-map-empty').hidden && !document.querySelector('#stats-pie-empty').hidden"),true,'Local map and honest zero state');
+  await call('Emulation.setDeviceMetricsOverride',{width:375,height:812,deviceScaleFactor:1,mobile:true});
+  await waitFor("innerWidth===375");
+  assert.equal(await evaluate("document.documentElement.scrollWidth<=innerWidth && document.querySelector('#stats-world-map').getBoundingClientRect().right<=innerWidth"),true,'Responsive local map');
+  await call('Emulation.clearDeviceMetricsOverride');
   const redirect=await evaluate("fetch('/browser-test',{redirect:'manual'}).then(r=>r.type)");
   assert.equal(redirect,'opaqueredirect');
   await waitFor("Number(document.querySelector('#stats-total').textContent)>0 && document.querySelector('#stats-regions progress') !== null && document.querySelector('#stats-regions tbody').textContent.includes('Unknown')");
+  assert.equal(await evaluate("document.querySelector('#stats-pie-legend').textContent.includes('Unknown') && !document.querySelector('#stats-map-empty').hidden"),true,'Unknown clicks contribute to pie but not map');
+  // Only the synthetic browser fixture in a disposable GitHub runner can seed country rows.
+  assert.equal(process.env.GITHUB_ACTIONS,'true');
+  execFileSync('docker',['compose','exec','-T','app','php','-r', `require "/var/www/html/includes/config.php"; require "/var/www/html/includes/functions.php"; db_connect(); if(get_phurl_option("site_url")!=="https://localhost:18443") exit(1); $link=db_fetch_assoc(db_query("SELECT u.code FROM ".DB_PREFIX."urls u JOIN ".DB_PREFIX."users a ON u.api=a.apiKey WHERE BINARY u.alias=? AND u.url=? AND a.uname=? AND a.email=?",["browser-test","https://example.org/browser-fixture","testadmin","admin@example.invalid"])); if(!$link) exit(1); foreach(["GB"=>5,"FR"=>3,"US"=>2,"DE"=>2,"ES"=>1,"IT"=>1] as $country=>$clicks) db_query("INSERT INTO ".DB_PREFIX."stats (alias,country,clicks) VALUES (?,?,?)",[$link["code"],$country,$clicks]);`],{stdio:'ignore'});
+  await waitFor("document.querySelector('#stats-world-map [data-country=GB]').classList.contains('stats-map-5') && document.querySelector('#stats-world-map [data-country=FR]').classList.contains('stats-map-3') && document.querySelector('#stats-countries').textContent.includes('GB') && document.querySelector('#stats-pie-legend').textContent.includes('FR')");
+  assert.equal(await evaluate("!document.querySelector('#stats-map-empty').hidden"),false,'Known synthetic location highlights map');
+  const geographyScopes=await evaluate("Promise.all([fetch('/includes/dynstats.php?alias=browser-test',{credentials:'omit'}).then(r=>r.json()),fetch('/includes/dynstats.php?alias=browser-test').then(r=>r.json())]).then(([pub,owner])=>[pub.countryScope,pub.countries.length,owner.countryScope,owner.countries.length])");
+  assert.equal(geographyScopes[0],'listed'); assert.ok(geographyScopes[1]<=5); assert.equal(geographyScopes[2],'all'); assert.equal(geographyScopes[3],6);
   await navigate('/admin/',"location.pathname==='/admin/' && document.querySelector('#search_alias') !== null");
   await call('Emulation.setDeviceMetricsOverride',{width:375,height:812,deviceScaleFactor:1,mobile:true});
   await waitFor("innerWidth===375 && document.readyState==='complete'");
