@@ -8,14 +8,7 @@ if( !defined('PHURL' ) ) {
 <p>&copy; <?php echo date('Y'); ?> <?php echo h(get_phurl_option('site_title')); ?> 
 
 
-<?php
-// From the developers:
-// You may remove the below powered by link if you wish, we don't mind. However, we'd really really appreciate it if you donated to Phurl.
-// Any donation of any size is much appreciated, and you'll be able to see how it helps out in our public accounts on our website.
-// To donate, simply head over to http://phurlproject.org/ and hit the donate button. Thank you!
-?>
-- Proudly powered by 
-<a href="http://www.phurlproject.org/">Phurl</a>.</p>
+- Proudly powered by <a href="https://github.com/hcuk94/phurl-ng">Phurl-ng</a> <?php echo htmlspecialchars(phurl_ng_version(), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>.</p>
 </div>
 </div>
 </body>

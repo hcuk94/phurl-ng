@@ -31,4 +31,5 @@ if (!preg_match('/^[A-Za-z0-9_]+$/D', DB_PREFIX) || !preg_match('/^[A-Za-z0-9_]+
 define('URL_PROTOCOLS', 'http|https');
 $_ERROR = array();
 $_ENABLE_GEO = false;
+require_once __DIR__.'/version.php';
 ?>

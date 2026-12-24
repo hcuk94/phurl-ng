@@ -8,9 +8,10 @@ COPY --chmod=0644 docker/phurl.conf /etc/apache2/sites-available/000-default.con
 COPY --chmod=0644 docker/php.ini /usr/local/etc/php/conf.d/phurl.ini
 WORKDIR /var/www/html
 COPY index.php go.php password.php password_reset.php update_url.php ./
+COPY --chmod=0444 VERSION ./VERSION
 COPY admin/ admin/
 COPY api/ api/
-COPY includes/config.php includes/functions.php includes/stats.php includes/dynstats.php includes/
+COPY includes/config.php includes/functions.php includes/version.php includes/stats.php includes/dynstats.php includes/
 COPY includes/themes/default/header.php includes/themes/default/footer.php includes/themes/default/phurl.js includes/themes/default/style.css includes/themes/default/enter-url-here.png includes/themes/default/
 COPY includes/themes/default/forms/shorten.php includes/themes/default/forms/
 COPY images/ images/
