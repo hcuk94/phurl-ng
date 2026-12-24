@@ -16,4 +16,4 @@ if (!$link || ($link['password'] !== '' && !hash_equals((string)$link['api'], $a
 $limit = max(1,min(100,(int)request_string($_GET['locationLimit'] ?? '5')));
 $total = db_fetch_assoc(db_query("SELECT COALESCE(SUM(clicks),0) AS clicks FROM ".DB_PREFIX."stats WHERE BINARY alias=?", [$link['code']]));
 $locations = db_query("SELECT country,SUM(clicks) AS clicks FROM ".DB_PREFIX."stats WHERE BINARY alias=? GROUP BY country ORDER BY clicks DESC LIMIT ?", [$link['code'],$limit])->fetchAll(PDO::FETCH_ASSOC);
-echo json_encode(['code'=>'200','url'=>rtrim(get_phurl_option('site_url'),'/').'/'.$link['code'], 'clicks'=>(int)$total['clicks'], 'location'=>$locations, 'data'=>array_intersect_key($link, array_flip(['url','code','alias','date_added']))]);
+echo json_encode(['code'=>'200','url'=>rtrim(get_phurl_option('site_url'),'/').'/'.$link['code'], 'clicks'=>(int)$total['clicks'], 'location'=>$locations, 'data'=>array_intersect_key($link, array_flip(['url','code','alias','date_added']))], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_THROW_ON_ERROR);

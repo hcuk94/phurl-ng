@@ -2,6 +2,7 @@
 require_once __DIR__.'/includes/config.php';
 require_once __DIR__.'/includes/functions.php';
 db_connect();
+if (!in_array($_SERVER['REQUEST_METHOD'], ['GET','HEAD'], true)) { http_response_code(405); exit; }
 
 $path = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH);
 $alias = is_string($path) ? substr($path, 1) : '';

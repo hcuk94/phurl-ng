@@ -98,19 +98,19 @@ $db_result = db_query("SELECT * FROM ".DB_PREFIX."users ORDER BY id ASC LIMIT ?,
 while ($row = db_fetch_assoc($db_result)) {
 if ($row['id'] != 1) {
 	echo "<tr>";
-	echo "<td>".$row['id']."</td>\n";
-	echo "<td>".h($row['uname'])."</td>\n";
-	echo "<td>".h($row['fname'])."</td>\n";
-	echo "<td>".h($row['lname'])."</td>\n";
+	echo "<td>".(int)$row['id']."</td>\n";
+	echo "<td>".htmlspecialchars((string)$row['uname'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8')."</td>\n";
+	echo "<td>".htmlspecialchars((string)$row['fname'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8')."</td>\n";
+	echo "<td>".htmlspecialchars((string)$row['lname'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8')."</td>\n";
 	if ($row['type'] == "a") {
 		echo "<td>Admin</td>\n";
 	} else {
 		echo "<td>Normal</td>\n";
 	}
 	if ($row['id'] != $_USER['id'] && $row['suspended'] == 0) {
-		echo "<td><form method=\"post\" action=\"/admin/users.php\"><input type=\"hidden\" name=\"csrf\" value=\"".h(csrf_token())."\"><button name=\"suspend\" value=\"".h($row['id'])."\">Suspend account</button></form></td>\n";
+		echo "<td><form method=\"post\" action=\"/admin/users.php\"><input type=\"hidden\" name=\"csrf\" value=\"".h(csrf_token())."\"><button name=\"suspend\" value=\"".htmlspecialchars((string)$row['id'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8')."\">Suspend account</button></form></td>\n";
 	} elseif ($row['id'] != $_USER['id'] && $row['suspended'] == 1) {
-		echo "<td><form method=\"post\" action=\"/admin/users.php\"><input type=\"hidden\" name=\"csrf\" value=\"".h(csrf_token())."\"><button name=\"unsuspend\" value=\"".h($row['id'])."\">Un-Suspend</button></form></td>\n";
+		echo "<td><form method=\"post\" action=\"/admin/users.php\"><input type=\"hidden\" name=\"csrf\" value=\"".h(csrf_token())."\"><button name=\"unsuspend\" value=\"".htmlspecialchars((string)$row['id'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8')."\">Un-Suspend</button></form></td>\n";
 	} else {
 		echo "<td></td>\n";
 	}

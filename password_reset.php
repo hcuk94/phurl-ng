@@ -60,12 +60,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 include __DIR__.'/includes/themes/default/header.php';
 ?>
 <h3>Password reset</h3>
-<?php if ($message !== '') { ?><p><?php echo h($message); ?></p><?php } ?>
+<?php if ($message !== '') { ?><p><?php echo htmlspecialchars((string)$message, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?></p><?php } ?>
 <?php if (preg_match('/^[a-f0-9]{64}$/D', $token)) { ?>
 <form action="/password_reset.php" method="post">
 <label>New password <input type="password" name="newPassword1" required></label><br>
 <label>Confirm password <input type="password" name="newPassword2" required></label><br>
-<input type="hidden" name="rs" value="<?php echo h($token); ?>">
+<input type="hidden" name="rs" value="<?php echo htmlspecialchars((string)$token, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>">
 <input type="hidden" name="form" value="passreset2">
 <input type="hidden" name="csrf" value="<?php echo h(csrf_token()); ?>">
 <input type="submit" value="Reset password">

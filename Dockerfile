@@ -1,5 +1,8 @@
-FROM php:8.4-apache-bookworm
-RUN docker-php-ext-install -j2 pdo_mysql && a2enmod rewrite headers && \
+FROM php:8.4-apache-trixie@sha256:1811802e779f3f1926156ff8d1b299437cc161cd8272c2db0144bb79273fcff9
+RUN apt-get update && apt-get upgrade -y --no-install-recommends && \
+    docker-php-ext-install -j2 pdo_mysql && \
+    apt-get purge -y --auto-remove $PHPIZE_DEPS && rm -rf /var/lib/apt/lists/* && \
+    a2enmod rewrite headers && \
     sed -i 's/^Listen 80$/Listen 8080/' /etc/apache2/ports.conf
 COPY docker/phurl.conf /etc/apache2/sites-available/000-default.conf
 COPY docker/php.ini /usr/local/etc/php/conf.d/phurl.ini
@@ -7,7 +10,9 @@ WORKDIR /var/www/html
 COPY index.php go.php password.php password_reset.php update_url.php ./
 COPY admin/ admin/
 COPY api/ api/
-COPY includes/ includes/
+COPY includes/config.php includes/functions.php includes/stats.php includes/dynstats.php includes/
+COPY includes/themes/default/header.php includes/themes/default/footer.php includes/themes/default/phurl.js includes/themes/default/style.css includes/themes/default/enter-url-here.png includes/themes/default/
+COPY includes/themes/default/forms/shorten.php includes/themes/default/forms/
 COPY images/ images/
 COPY scripts/create-admin.php /opt/phurl/create-admin.php
 # Keep the initializer outside the HTTP document root.

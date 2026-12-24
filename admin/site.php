@@ -64,31 +64,29 @@ echo "<center><p style=\"color:green;\">A new version of Phurl is available! Dow
 elseif ($version < $current && $version !== $current) {
 echo "<center><p style=\"color:blue;\">It seems you are running a prerelease version of Phurl. Expect Bugs!</p></center><hr/>";
 }*/
-if (!is_readable("../includes/geoip/geo-ipv6.dat") || !file_exists("../includes/geoip/geo-ipv6.dat")) {
-	echo "<center><p style=\"color:red;\">You have not downloaded the Maxmind GeoIP Database yet. You can do so <a href=\"includes/geoip/download.php\">here.</a></p></center><hr/>";
-}
+echo "<p>Regional lookup is currently disabled; aggregate click counts remain available.</p>";
 print_errors();
 ?>
 <form method="post" action="admin/site.php"><input type="hidden" name="csrf" value="<?php echo h(csrf_token()); ?>">
-Site title: <input type="text" name="data" value="<?php echo h($options['site_title']); ?>" size="32"><br />
+Site title: <input type="text" name="data" value="<?php echo htmlspecialchars((string)$options['site_title'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>" size="32"><br />
 <input type="submit" name="submit" value="Update">
 <input type="hidden" name="form" value="site_title">
 </form>
 <br />
 <form method="post" action="admin/site.php"><input type="hidden" name="csrf" value="<?php echo h(csrf_token()); ?>">
-Site slogan: <input type="text" name="data" value="<?php echo h($options['site_slogan']); ?>" size="32"><br />
+Site slogan: <input type="text" name="data" value="<?php echo htmlspecialchars((string)$options['site_slogan'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>" size="32"><br />
 <input type="submit" name="submit" value="Update">
 <input type="hidden" name="form" value="site_slogan">
 </form>
 <br />
 <form method="post" action="admin/site.php"><input type="hidden" name="csrf" value="<?php echo h(csrf_token()); ?>">
-Site url: <input type="text" name="data" value="<?php echo h($options['site_url']); ?>" size="32"><br />
+Site url: <input type="text" name="data" value="<?php echo htmlspecialchars((string)$options['site_url'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>" size="32"><br />
 <input type="submit" name="submit" value="Update">
 <input type="hidden" name="form" value="site_url">
 </form>
 <br />
 <form method="post" action="admin/site.php"><input type="hidden" name="csrf" value="<?php echo h(csrf_token()); ?>">
-Theme path: <input type="text" name="data" value="<?php echo h($options['theme_path']); ?>" size="32" disabled="disabled"><br />
+Theme path: <input type="text" name="data" value="<?php echo htmlspecialchars((string)$options['theme_path'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>" size="32" disabled="disabled"><br />
 <input type="submit" name="submit" value="Update" disabled="disabled">
 <input type="hidden" name="form" value="theme_path">
 </form>
@@ -111,15 +109,15 @@ foreach ($shortCodeType as $value => $name) {
 </form>
 <br />
 <form method="post" action="admin/site.php"><input type="hidden" name="csrf" value="<?php echo h(csrf_token()); ?>">
-API Hourly limit: <input type="text" name="data" value="<?php echo h($options['api_limit']); ?>" size="32"><br />
+API Hourly limit: <input type="text" name="data" value="<?php echo htmlspecialchars((string)$options['api_limit'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>" size="32"><br />
 <input type="submit" name="submit" value="Update">
 <input type="hidden" name="form" value="api_limit">
-<small>Setting to 0 will disable api limiting. This is not recommened.</small>
+<small>Set an hourly limit between 1 and 10000.</small>
 </form>
 <br />
 
 <form method="post" action="admin/site.php"><input type="hidden" name="csrf" value="<?php echo h(csrf_token()); ?>">
-Password reset From email: <input type="text" name="data" value="<?php echo h($options['pr_email']); ?>" size="32"><br />
+Password reset From email: <input type="text" name="data" value="<?php echo htmlspecialchars((string)$options['pr_email'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>" size="32"><br />
 <input type="submit" name="submit" value="Update">
 <input type="hidden" name="form" value="pr_email">
 <?php
@@ -127,7 +125,7 @@ $site_host = $options['site_url'];
 $site_host = str_replace("http://", "", $site_host);
 $site_host = str_replace("https://", "", $site_host);
 ?>
-<small>Must be a valid email, default is no-reply@<?php echo $site_host; ?></small>
+<small>Password reset requires an explicitly configured sender, e.g. no-reply@<?php echo htmlspecialchars((string)$site_host, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?></small>
 </form>
 <br />
 
@@ -154,7 +152,7 @@ foreach ($userSett as $value => $name) {
 </form>
 <br />
 <h4>Advanced</h4>
-<a href="includes/geoip/download.php">Update Maxmind GeoIP Database.</a>
+<p>Regional database updates are disabled pending a safe replacement.</p>
 
 </div>
 <?php
