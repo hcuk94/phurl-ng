@@ -1,4 +1,10 @@
 <?php
+if (parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH)==='/admin') {
+    $query=$_SERVER['QUERY_STRING'] ?? '';
+    if (preg_match('/[\x00-\x20\x7f]/',$query)) $query='';
+    header('Location: /admin/'.($query!=='' ? '?'.$query : ''),true,308);
+    exit;
+}
 define('PHURL', true);
 require_once __DIR__.'/../includes/config.php';
 require_once __DIR__.'/../includes/functions.php';

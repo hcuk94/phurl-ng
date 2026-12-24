@@ -61,41 +61,110 @@ function phurl_release_cache(): ?array {
     $entry=json_decode($raw,true);
     if (!is_array($entry) || !is_int($entry['checked_at'] ?? null) ||
         !in_array($entry['status'] ?? '', ['ok','none','unavailable'],true)) return null;
-    if ($entry['status']==='ok' && (!is_string($entry['latest'] ?? null) || !phurl_parse_version($entry['latest']))) return null;
+    if (isset($entry['latest']) && (!is_string($entry['latest']) || !phurl_parse_version($entry['latest']))) return null;
+    if ($entry['status']==='ok' && !isset($entry['latest'])) return null;
+    if (!isset($entry['successful_at']) && $entry['status']!=='unavailable') $entry['successful_at']=$entry['checked_at'];
     return $entry;
 }
-function phurl_refresh_release_cache(): array {
-    $current=phurl_ng_version();
-    $entry=['checked_at'=>time(),'status'=>'unavailable','latest'=>null];
-    // Fixed destination, bounded response, verified TLS, no redirects and
-    // no request-specific site data or credentials. Only explicit admin POSTs
-    // call this; loading the site never contacts GitHub.
-    if (function_exists('curl_init')) {
-        $body='';
-        $ch=curl_init('https://api.github.com/repos/hcuk94/phurl-ng/releases?per_page=20');
-        if ($ch!==false) {
-            curl_setopt_array($ch, [
-                CURLOPT_CONNECTTIMEOUT=>2, CURLOPT_TIMEOUT=>5, CURLOPT_NOSIGNAL=>true,
-                CURLOPT_FOLLOWLOCATION=>false, CURLOPT_SSL_VERIFYPEER=>true,
-                CURLOPT_SSL_VERIFYHOST=>2, CURLOPT_USERAGENT=>'Phurl-ng release checker',
-                CURLOPT_HTTPHEADER=>['Accept: application/vnd.github+json'],
-                CURLOPT_WRITEFUNCTION=>static function ($ch,string $chunk) use (&$body): int {
-                    if (strlen($body)+strlen($chunk)>262144) return 0;
-                    $body.=$chunk; return strlen($chunk);
-                }
-            ]);
-            if (defined('CURLOPT_PROTOCOLS_STR')) curl_setopt($ch,CURLOPT_PROTOCOLS_STR,'HTTPS');
-            else curl_setopt($ch,CURLOPT_PROTOCOLS,CURLPROTO_HTTPS);
-            if (curl_exec($ch)!==false && curl_getinfo($ch,CURLINFO_RESPONSE_CODE)===200) {
-                $releases=json_decode($body,true);
-                if (is_array($releases) && array_is_list($releases)) {
-                    $latest=phurl_latest_release($releases,$current);
-                    $entry['status']=$latest===null ? 'none' : 'ok';
-                    $entry['latest']=$latest;
-                }
-            }
+
+function phurl_release_enabled(): bool {
+    return getenv('PHURL_RELEASE_CHECK') !== '0';
+}
+
+// Failures are retried less frequently; manual refresh has a shared cooldown.
+function phurl_release_due(?array $entry, bool $manual, int $now): bool {
+    $interval=$manual ? 60 : (($entry['status'] ?? '')==='unavailable' ? 900 : 21600);
+    return !$entry || $entry['checked_at'] <= $now-$interval;
+}
+
+function phurl_release_fetch(string $current): array {
+    $result=['status'=>'unavailable','latest'=>null,'reason'=>'curl_missing'];
+    if (!function_exists('curl_init')) return $result;
+    $body='';
+    $ch=curl_init('https://api.github.com/repos/hcuk94/phurl-ng/releases?per_page=20');
+    if ($ch===false) return $result;
+    curl_setopt_array($ch, [
+        CURLOPT_CONNECTTIMEOUT=>2, CURLOPT_TIMEOUT=>5, CURLOPT_NOSIGNAL=>true,
+        CURLOPT_FOLLOWLOCATION=>false, CURLOPT_SSL_VERIFYPEER=>true,
+        CURLOPT_SSL_VERIFYHOST=>2, CURLOPT_USERAGENT=>'Phurl-ng release checker',
+        CURLOPT_HTTPHEADER=>['Accept: application/vnd.github+json'],
+        CURLOPT_WRITEFUNCTION=>static function ($ch,string $chunk) use (&$body): int {
+            if (strlen($body)+strlen($chunk)>1048576) return 0;
+            $body.=$chunk; return strlen($chunk);
         }
+    ]);
+    if (defined('CURLOPT_PROTOCOLS_STR')) curl_setopt($ch,CURLOPT_PROTOCOLS_STR,'HTTPS');
+    else curl_setopt($ch,CURLOPT_PROTOCOLS,CURLPROTO_HTTPS);
+    if (curl_exec($ch)===false) {
+        // Log only the numeric cURL error; never log proxy credentials or API body.
+        error_log('Phurl release check cURL error '.curl_errno($ch));
+        $result['reason']='network';
+        return $result;
     }
-    db_query("INSERT INTO ".DB_PREFIX."options (`option`,value) VALUES (?,?) ON DUPLICATE KEY UPDATE value=VALUES(value)", ['release_check_cache',json_encode($entry,JSON_THROW_ON_ERROR)]);
-    return $entry;
+    $code=curl_getinfo($ch,CURLINFO_RESPONSE_CODE);
+    if ($code!==200) {
+        error_log('Phurl release check HTTP status '.$code);
+        $result['reason']=in_array($code,[403,429],true) ? 'denied' : 'http';
+        return $result;
+    }
+    $releases=json_decode($body,true);
+    if (!is_array($releases) || !array_is_list($releases)) {
+        $result['reason']='invalid';
+        return $result;
+    }
+    $latest=phurl_latest_release($releases,$current);
+    return ['status'=>$latest===null ? 'none' : 'ok','latest'=>$latest,'reason'=>null];
+}
+
+function phurl_release_result(array $result, ?array $previous, int $now): array {
+    $result['checked_at']=$now;
+    if ($result['status']==='unavailable') {
+        // Keep the last successful version and timestamp through transient errors.
+        $result['latest']=$previous['latest'] ?? null;
+        $result['successful_at']=$previous['successful_at'] ?? null;
+    } else $result['successful_at']=$now;
+    return $result;
+}
+
+function phurl_refresh_release_cache(bool $manual=false): ?array {
+    global $pdo, $_CACHE;
+    if (!phurl_release_enabled()) return phurl_release_cache();
+    if (!phurl_release_due($cached=phurl_release_cache(),$manual,time())) return $cached;
+    // Shared, nonblocking lock across workers and hosts; no transaction held over HTTPS.
+    $lock=hash('sha256',DB_NAME.':'.DB_PREFIX.':release-check');
+    if ((int)db_query('SELECT GET_LOCK(?,0)',[$lock])->fetchColumn()!==1) return $cached;
+    try {
+        unset($_CACHE['option']['release_check_cache']);
+        $cached=phurl_release_cache();
+        if (!phurl_release_due($cached,$manual,time())) return $cached;
+        $entry=phurl_release_result(phurl_release_fetch(phurl_ng_version()),$cached,time());
+        db_query("INSERT INTO ".DB_PREFIX."options (`option`,value) VALUES (?,?) ON DUPLICATE KEY UPDATE value=VALUES(value)", ['release_check_cache',json_encode($entry,JSON_THROW_ON_ERROR)]);
+        $_CACHE['option']['release_check_cache']=json_encode($entry,JSON_THROW_ON_ERROR);
+        return $entry;
+    } finally {
+        db_query('SELECT RELEASE_LOCK(?)',[$lock]);
+    }
+}
+
+function phurl_release_status(?array $entry): array {
+    $latest=$entry['latest'] ?? null;
+    $installed=phurl_parse_version(phurl_ng_version());
+    $candidate=is_string($latest) ? phurl_parse_version($latest) : null;
+    $available=$candidate && ($installed['pre'] || !$candidate['pre']) && phurl_compare_versions($candidate,$installed)>0;
+    $message=$available ? 'Update available: '.$latest.'.' : '';
+    if (!phurl_release_enabled()) {
+        $message.=' Automatic release checks are disabled.';
+    } elseif (!$entry) {
+        $message.=' No release check completed yet.';
+    } elseif ($entry['status']==='unavailable') {
+        $message.=' Unable to check GitHub; the site is working normally.';
+        if (($entry['reason'] ?? '')==='network') $message.=' Verify outbound connectivity, proxy and TLS trust.';
+        if (($entry['reason'] ?? '')==='denied') $message.=' Access was denied or rate limited.';
+        if (($entry['reason'] ?? '')==='curl_missing') $message.=' PHP cURL is unavailable.';
+    } elseif (!$available) {
+        $message.=$entry['status']==='none' ? ' No published release for this channel.' : ' No newer release found.';
+    }
+    if (is_int($entry['successful_at'] ?? null)) $message.=' Last successful check: '.gmdate('Y-m-d H:i',$entry['successful_at']).' UTC.';
+    return ['available'=>$available,'state'=>$available ? 'available' : (($entry['status'] ?? '')==='unavailable' ? 'warning' : 'normal'),
+        'message'=>trim($message), 'due'=>phurl_release_enabled() && phurl_release_due($entry,false,time())];
 }

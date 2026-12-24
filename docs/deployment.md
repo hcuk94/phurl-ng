@@ -222,7 +222,7 @@ Settings are changed using authenticated CSRF-protected forms.
 | `theme_path` | `includes/themes/default/` | Fixed supported theme. Do not change in the DB. |
 | `pr_email` | empty | Valid password-reset From address, when configured with a working mail transport. |
 
-The GitHub update check in Site Settings is explicit and informational. It
+The GitHub update check in Site Settings is automatic, cached and informational. It
 does not install updates, transmit user link data or replace CI/release review.
 See [releasing.md](releasing.md).
 

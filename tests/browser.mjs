@@ -50,6 +50,13 @@ try {
   await call('Emulation.clearDeviceMetricsOverride');
   await evaluate(`(()=>{const f=document.querySelector('input[name=form][value=login]').form;f.elements.uname.value='testadmin';f.elements.password.value='ci-strong-test-password-only';f.querySelector('input[type=submit]').click();})()`);
   await waitFor("location.pathname==='/admin/' && document.body.textContent.includes('Listing urls created by testadmin')");
+  if (process.env.PHURL_TEST_RELEASE_CACHE==='1') {
+    await navigate('/admin/site.php',"location.pathname==='/admin/site.php' && document.querySelector('#release-check-form')!==null");
+    assert.equal(await evaluate("document.querySelector('#release-status').classList.contains('release-available') && !document.querySelector('#release-notice').hidden && document.querySelector('#release-status').textContent.includes('Unable to check GitHub')"),true,'Known update stays visible on failed check');
+    await evaluate("document.querySelector('#release-check-form button').click()");
+    await waitFor("!document.querySelector('#release-check-form button').disabled && document.querySelector('#release-status').textContent.includes('Unable to check GitHub')");
+    assert.equal(await evaluate("location.pathname==='/admin/site.php' && document.querySelector('#release-status').textContent.includes('Update available: 99.0.0')"),true,'Manual refresh does not navigate to a blank error page');
+  }
   await navigate('/#phurl-url=https%3A%2F%2Fexample.org%2Fbrowser-fixture&phurl-custom=1', "location.pathname==='/' && document.querySelector('#surlform') !== null && document.readyState==='complete'");
   await waitFor("location.hash==='' && document.querySelector('#url').value==='https://example.org/browser-fixture' && document.querySelector('#alias-custom').checked");
   assert.equal(await evaluate("fetch('/browser-test').then(r=>r.status)"),404);

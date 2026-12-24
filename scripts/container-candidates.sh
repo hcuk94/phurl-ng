@@ -167,7 +167,8 @@ YAML
     "${comp[@]}" exec -T app php /opt/phurl/migrate.php --check
     printf '%s\n' ci-strong-test-password-only | "${comp[@]}" exec -T app php /opt/phurl/create-admin.php
     export BASE_URL=http://127.0.0.1:18080
-    bash tests/http.sh
+    "${comp[@]}" exec -T -e PHURL_TEST_RELEASE_CACHE=1 app php < tests/release-cache-fixture.php
+    PHURL_TEST_RELEASE_CACHE=1 bash tests/http.sh
     bash tests/admin-links.sh
     "${comp[@]}" exec -T app php < tests/admin-users-fixture.php
     bash tests/admin-users.sh

@@ -407,3 +407,10 @@ a:focus-visible, button:focus-visible, input:focus-visible { outline: 2px solid 
 .shorten-protection { margin-top: 12px; min-width: 0; }
 .shorten-protection input { box-sizing: border-box; max-width: 100%; min-width: 0; padding: 7px; }
 .shorten-protection small { color: #505c64; }
+
+/* Accessible release notices: text conveys state as well as colour. */
+.release-status { padding: .55rem .8rem; border-left: 4px solid #777; background: #f4f4f4; }
+.release-status[hidden] { display: none; }
+.release-available { background: #fff1c9; color: #713c00; border-color: #b66900; font-weight: bold; }
+.release-available a { color: #713c00; text-decoration: underline; }
+.release-warning { background: #fff2e9; color: #842400; border-color: #a53b16; }
