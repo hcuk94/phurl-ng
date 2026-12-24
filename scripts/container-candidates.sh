@@ -46,6 +46,8 @@ case "${1:-}" in
         --entrypoint dpkg-query "$tag" -W -f='${binary:Package}\t${Version}\n' > "$report/$kind.packages.tsv"
       test -s "$report/$kind.packages.tsv"
     done
+    # Verify the merged historical notice in both exact candidate images.
+    bash tests/container-notices.sh "$app" "$db"
     cat "$report/sizes.tsv"
     {
       echo '### Candidate image sizes (bytes)'
@@ -162,6 +164,7 @@ YAML
     docker inspect -f '{{json .HostConfig.SecurityOpt}}' "$app_id" | jq -e 'index("no-new-privileges:true") != null'
     docker inspect -f '{{json .HostConfig.PortBindings}}' "$app_id" | jq -e '."8080/tcp" == [{"HostIp":"127.0.0.1","HostPort":"18080"}]'
     test -z "$(docker port "$db_id")"
+    "${comp[@]}" exec -T app php /opt/phurl/migrate.php --check
     printf '%s\n' ci-strong-test-password-only | "${comp[@]}" exec -T app php /opt/phurl/create-admin.php
     export BASE_URL=http://127.0.0.1:18080
     bash tests/http.sh
@@ -170,7 +173,7 @@ YAML
     bash tests/admin-users.sh
     test "$(curl -sS -o /dev/null -w '%{http_code}' "$BASE_URL/phurl3db.sql")" = 404
     test "$(curl -sS -o /dev/null -w '%{http_code}' "$BASE_URL/includes/config.php")" = 404
-    printf '%s\n' 'Native Compose image identity, hardening and HTTP lifecycle checks passed.' > "$report/smoke.txt"
+    printf '%s\n' 'Native Compose image identity, attribution, schema readiness, hardening and HTTP lifecycle checks passed.' > "$report/smoke.txt"
     ;;
   *) echo "Usage: $0 build|scan|smoke" >&2; exit 2 ;;
 esac

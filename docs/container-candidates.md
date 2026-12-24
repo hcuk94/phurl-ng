@@ -25,7 +25,8 @@ For each architecture the workflow retains a short-lived artifact with:
   HIGH/CRITICAL findings, including unfixed findings, with an OS inventory and
   exact-image ID validated;
 - CycloneDX SBOMs produced from those same image-scan inventories;
-- successful hardening and HTTP lifecycle fixture evidence when tests pass.
+- verbatim historical notice checks, explicit fresh-schema readiness checks,
+  and successful hardening and HTTP lifecycle fixture evidence when tests pass.
 
 Trivy version 0.69.3 download checksums are pinned to the upstream release.
 The same vulnerability database is used for both images on each architecture.
