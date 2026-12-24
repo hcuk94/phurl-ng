@@ -75,4 +75,19 @@ equal "$(status -b "$admin" --data-urlencode "csrf=$csrf" -d "id=$id&action=reac
 equal "$(status "$base/$alias")" 404
 equal "$(status -b "$admin" "$base/admin/moderation.php?id=$id")" 200
 grep -q 'Deleted (cannot reactivate)' "$tmp/body"
+# Default reuse must reject a matching quarantined unprotected short link.
+reuse_dest='https://example.invalid/moderation-reuse-fixture'
+reuse_alias=moderation-reuse-fixture
+equal "$(status -H "Authorization: Bearer $key" --data-urlencode "url=$reuse_dest" -d "response=json&mode=custom&a=$reuse_alias" "$base/api/create.php")" 200
+equal "$(status -b "$admin" "$base/admin/moderation.php?alias=$reuse_alias")" 200
+reuse_id=$(sed -n 's/.*name="id" value="\([0-9]*\)".*/\1/p' "$tmp/body" | head -1)
+test -n "$reuse_id"
+equal "$(status -b "$admin" --data-urlencode "csrf=$csrf" -d "id=$reuse_id&action=quarantine&confirm=yes&reason=reuse regression" "$base/admin/moderation.php")" 303
+equal "$(status -H "Authorization: Bearer $key" --data-urlencode "url=$reuse_dest" -d 'response=json&mode=default' "$base/api/create.php")" 403
+node -e 'const r=JSON.parse(require("fs").readFileSync(process.argv[1])); if(r.error[0]!=="12" || "url" in r) process.exit(1)' "$tmp/body"
+equal "$(status "$base/$reuse_alias")" 404
+# Quarantine is link-specific, not a destination-wide block.
+equal "$(status -H "Authorization: Bearer $key" --data-urlencode "url=$reuse_dest" -d 'response=json&mode=custom&a=moderation-reuse-other' "$base/api/create.php")" 200
+equal "$(status "$base/moderation-reuse-other")" 302
+echo 'Quarantined unprotected duplicate rejected; explicit distinct link remains eligible.'
 echo 'Administrator-only CSRF-confirmed moderation, protected-link blocking, audit, restoration and tombstones passed.'

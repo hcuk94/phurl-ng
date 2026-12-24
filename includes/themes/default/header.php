@@ -26,7 +26,7 @@ if (isset( $WORKING_DIR )) {
 <body>
 <div id="container">
  <div id="header">
- 	<div id="logo"><h1><?php echo h(get_phurl_option('site_title')); ?></h1></div>
+    <div id="logo"><h1><a href="/"><?php echo h(get_phurl_option('site_title')); ?></a></h1></div>
  	<span id="slogan">- <?php echo h(get_phurl_option('site_slogan')); ?></span>
  		<ul id="menu">
  			<li><a href="/">Home</a></li>

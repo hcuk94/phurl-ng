@@ -222,18 +222,45 @@ function valid_alias($alias) {
     return is_string($alias) && preg_match('/^[a-zA-Z0-9_](?:[a-zA-Z0-9_-]{0,38}[a-zA-Z0-9_])?$/D', $alias)
         && !in_array(strtolower($alias), ['admin','api','assets','includes','images','index','go','password','password_reset','update_url'], true);
 }
-function valid_destination($url) {
+function valid_web_destination($url) {
     if (!is_string($url) || strlen($url) > 4096 || preg_match('/[\x00-\x20\x7f\\\\]/', $url)) { return false; }
     $parts = parse_url($url);
     if (!$parts || !isset($parts['scheme'], $parts['host']) || isset($parts['user']) || isset($parts['pass'])) { return false; }
     return in_array(strtolower($parts['scheme']), ['http','https'], true) && filter_var($url, FILTER_VALIDATE_URL) !== false;
 }
+// A deliberately conservative subset of RFC 6068: one plain ASCII mailbox.
+// No escaped bytes, list of recipients, message headers, subject or body.
+function valid_mailto_destination($url) {
+    if (!is_string($url) || strlen($url)>261 || !preg_match('~^mailto:([A-Za-z0-9._+-]+@[A-Za-z0-9.-]+)$~iD', $url, $matches)) { return false; }
+    return filter_var($matches[1], FILTER_VALIDATE_EMAIL) !== false;
+}
+function valid_destination($url) {
+    return valid_web_destination($url) || (PHURL_ALLOW_MAILTO && valid_mailto_destination($url));
+}
 function valid_site_origin($url) {
-    if (!valid_destination($url)) { return false; }
+    if (!valid_web_destination($url)) { return false; }
     $parts = parse_url($url);
     return $parts['scheme'] === 'https' && !isset($parts['query'], $parts['fragment']) &&
         !isset($parts['query']) && !isset($parts['fragment']) &&
         (!isset($parts['path']) || $parts['path'] === '/');
+}
+// Validate and normalize the UTC value used by both expiry settings entry points.
+function parse_link_expiry(string $value): ?string {
+    $value = trim($value);
+    if ($value === '') { return null; }
+    if (preg_match('/^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}$/D', $value)) {
+        $value = str_replace('T', ' ', $value).':00';
+    } elseif (preg_match('/^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}$/D', $value)) {
+        $value = str_replace('T', ' ', $value);
+    }
+    if (!preg_match('/^[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}$/D', $value)) {
+        throw new InvalidArgumentException('Invalid expiry date.');
+    }
+    $date = DateTimeImmutable::createFromFormat('!Y-m-d H:i:s', $value, new DateTimeZone('UTC'));
+    if (!$date || $date->format('Y-m-d H:i:s') !== $value || $date->format('Y') < '1000') {
+        throw new InvalidArgumentException('Invalid expiry date.');
+    }
+    return $date->format('Y-m-d H:i:s');
 }
 // A link's latest moderation event controls all public access. The table is
 // intentionally separate from link settings, so owner edits cannot clear it.

@@ -59,6 +59,26 @@ equal "$(status -b "$other" "$base/admin/?list=all&search_alias=page-target-01")
 grep -q '0 URL(s) found.' "$tmp/body"
 equal "$(status -b "$other" "$base/admin/?list=all&delete=$id")" 404
 equal "$(status -b "$other" --data-urlencode "csrf=$othercsrf" -d "form=delete_url&id=$id&confirm=1" "$base/admin/?list=all")" 404
+# An expired protected link stays unavailable publicly but its owner can adjust expiry by ID.
+equal "$(status -b "$admin" --data-urlencode "csrf=$csrf" -d 'form=url_password&alias=page-target-01&password=ci-expired-link-password' "$base/update_url.php")" 303
+equal "$(status -b "$admin" --data-urlencode "csrf=$csrf" -d 'form=expire_date&alias=page-target-01&expire_date=2001-01-01T00:00' "$base/update_url.php")" 303
+equal "$(status "$base/page-target-01")" 404
+equal "$(status "$base/page-target-01-")" 404
+equal "$(status -b "$admin" "$base/admin/?search_alias=page-target-01")" 200
+grep -q 'Edit expiry' "$tmp/body"
+equal "$(status -b "$admin" "$base/admin/?edit_expiry=$id")" 200
+grep -q '2001-01-01T00:00:00' "$tmp/body"
+equal "$(status -b "$other" "$base/admin/?edit_expiry=$id")" 404
+equal "$(status -b "$other" --data-urlencode "csrf=$othercsrf" -d "form=edit_expiry&id=$id&expire_date=" "$base/admin/")" 404
+equal "$(status -b "$admin" -d "form=edit_expiry&id=$id&expire_date=" "$base/admin/")" 403
+equal "$(status -b "$admin" --data-urlencode "csrf=$csrf" -d "form=edit_expiry&id=$id&expire_date=2026-02-30T05:30" "$base/admin/")" 400
+equal "$(status -b "$admin" --data-urlencode "csrf=$csrf" -d "form=edit_expiry&id=$id&expire_date=" "$base/admin/")" 303
+equal "$(status "$base/page-target-01")" 302
+curl -sS -o /dev/null -D "$tmp/reactivated-headers" "$base/page-target-01"
+grep -qi '^Location: /password.php?alias=page-target-01' "$tmp/reactivated-headers"
+equal "$(status -b "$admin" "$base/page-target-01-")" 200
+equal "$(status "$base/page-target-01-")" 404
+equal "$(status -b "$admin" --data-urlencode "csrf=$csrf" -d 'form=url_unprotect&alias=page-target-01&confirm=yes' "$base/update_url.php")" 303
 json_url() { node -e 'console.log(JSON.parse(require("fs").readFileSync(process.argv[1])).url)' "$tmp/body"; }
 equal "$(status -b "$admin" --data-urlencode "csrf=$csrf" -d 'url=https://example.org/unique-duplicate&response=json' "$base/api/create.php")" 200
 owner_url=$(json_url)
@@ -75,6 +95,8 @@ equal "$(status -b "$admin" --data-urlencode "csrf=$csrf" -d "form=delete_url&id
 equal "$(status "$base/other-owned")" 404
 equal "$(status -b "$admin" --data-urlencode "csrf=$csrf" -d "form=delete_url&id=$id&confirm=1" "$base/admin/")" 303
 equal "$(status "$base/page-target-01")" 404
+equal "$(status -b "$admin" "$base/admin/?edit_expiry=$id")" 404
+equal "$(status -b "$admin" --data-urlencode "csrf=$csrf" -d "form=edit_expiry&id=$id&expire_date=" "$base/admin/")" 404
 equal "$(status "$base/$code")" 404
 equal "$(status "$base/page-target-01-")" 404
 equal "$(status -b "$admin" --data-urlencode "csrf=$csrf" -d 'url=https://example.net&response=json&a=page-target-01' "$base/api/create.php")" 409
