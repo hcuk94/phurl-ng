@@ -9,6 +9,12 @@
 		<div class="clear"></div>
 	</div>
 </form>
+<section id="shorten-result" aria-live="polite" hidden>
+<h3>Short URL has been created!</h3>
+<p>Original address: <span id="result-original"></span> (<span id="result-original-length"></span> characters)</p>
+<p>Short URL: <a id="result-short"></a> (<span id="result-short-length"></span> characters)</p>
+<button type="button" id="copy-short">Copy short URL</button> <span id="copy-message" role="status"></span>
+</section>
 	
 	<button type="button" id="show-options" aria-expanded="false" aria-controls="shorten-options">[+] Show Shortening Options</button>
 	<div id="shorten-options" hidden>

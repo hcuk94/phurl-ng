@@ -1,84 +1,68 @@
 <?php
-if (!defined("PHURL")) { http_response_code(404); exit; }
-require_once __DIR__."/config.php";
-error_reporting(0);
+if (!defined('PHURL')) { http_response_code(404); exit; }
+require_once __DIR__.'/config.php';
+require_once __DIR__.'/functions.php';
 db_connect();
-if (empty($alias)) {
-	echo 'Please specify an alias.';
-	die;
+$link=get_link($alias ?? '');
+if (!$link || ($link['password']!=='' && (!is_login() || !hash_equals((string)$link['api'],(string)$_USER['apiKey'])))) {
+    http_response_code(404); exit('Link not found.');
 }
-if (!valid_alias($alias)) { http_response_code(404); exit; }
-$url   = get_url($alias);
-$url   = htmlspecialchars($url);
-$result = db_query("SELECT * from ".DB_PREFIX."urls WHERE BINARY alias=? OR BINARY code=?", [$alias, $alias]);
-$num_rows = db_num_rows($result);
-if ($num_rows !== 1 || $url === "") {
-	echo "<div id=\"staterror_title\"><h2>Sad Panda.</h2></div><div id=\"staterror_text\"><p style=\"font-size: 10pt;\">The URL you requested doesn't exist.<br/>So we can't provide any stats for it, sadly.<br/>You could always <a href=\"". get_phurl_option('site_url') ."\" >shorten a new URL</a>.<br/>:(</p></div><br/>";
-	include get_phurl_option('theme_path').'footer.php';
-	die();
-}
-$db_row = db_fetch_assoc($result);
-$apiKey = $db_row['api'];
-if ($db_row['password'] != "" && (!is_login() || $apiKey != $_USER['apiKey'])) {
-	header('Location: '.get_phurl_option('site_url'));
-	exit();
-}
-$expire_date = $db_row['expire_date'];
-$result = db_query("SELECT * from ".DB_PREFIX."stats WHERE BINARY alias=?", [$db_row["code"]]);
-$num_rows = db_num_rows($result);
+$canManage=is_login() && hash_equals((string)$link['api'],(string)$_USER['apiKey']);
+$summary=phurl_click_summary($link['code']);
+$shortPath='/'.rawurlencode($alias);
+$shortUrl=rtrim(get_phurl_option('site_url'),'/').$shortPath;
 ?>
-<h3>Statistics for <a href="<?php echo get_phurl_option('site_url'); ?>/<?php echo h($alias); ?>"><?php echo get_phurl_option('site_url'); ?>/<?php echo h($alias); ?></a></h3>
-<?php 
-if ($db_row['password'] != "") {
-	?>
-<h4>This url is password protected, only you can view the stats.</h4>
-	<?php
-}
-?>
-<table width="60%" align="center">
-<tr>
-<td align="center">
-<br/><b>Long URL: </b><a href="<?php echo get_phurl_option('site_url')."/".$alias; ?>"><?php echo $url ?></a>
-<div id="dynamicdiv" data-alias="<?php echo h($alias); ?>" width="100%">
+<section class="stats-panel" aria-labelledby="stats-title">
+<h3 id="stats-title">Statistics for <a href="<?php echo htmlspecialchars($shortPath,ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8'); ?>"><?php echo htmlspecialchars($shortUrl,ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8'); ?></a></h3>
+<?php if ($link['password'] !== ''): ?><p class="stats-note">This URL is password protected. Only its owner can view statistics.</p><?php endif; ?>
+<p class="stats-destination"><strong>Long URL:</strong> <a href="<?php echo htmlspecialchars($shortPath,ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8'); ?>"><?php echo htmlspecialchars($link['url'],ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8'); ?></a></p>
+<div id="dynamicdiv" data-alias="<?php echo htmlspecialchars($alias,ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8'); ?>">
+<div class="stats-card">
+<p class="stats-total-label">Total clicks</p>
+<p id="stats-total" aria-live="polite"><?php echo htmlspecialchars((string)$summary['clicks'],ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8'); ?></p>
+<p id="stats-empty"<?php if ($summary['clicks']>0): ?> hidden<?php endif; ?>>Not just yet. This URL has no clicks. Share it and the statistics will appear here.</p>
 </div>
-<?php 
-if (is_login() && $apiKey === $_USER['apiKey']) {
-?>
-<tr><td>
-<form method="post" action="update_url.php">
-<h4>Update url expire time</h4>
-Expire: <input type="text" value="<?php echo h($expire_date); ?>" name="expire_date"><br />
-<input type="submit" value="Set expire time" name="submit">
-<input type="hidden" name="csrf" value="<?php echo h(csrf_token()); ?>">
+<div class="stats-card">
+<h4>Regional statistics</h4>
+<p class="stats-note">Location is not recorded for new clicks. Historical region data, when present, is shown below; no third-party chart services are used.</p>
+<table id="stats-regions" class="stats-table">
+<thead><tr><th scope="col">Region</th><th scope="col">Clicks</th><th scope="col">Share</th></tr></thead>
+<tbody>
+<?php if (!$summary['regions']): ?><tr><td colspan="3">No regional data yet.</td></tr><?php endif; ?>
+<?php foreach ($summary['regions'] as $region): ?>
+<tr>
+<th scope="row"><?php echo htmlspecialchars($region['country'],ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8'); ?></th>
+<td><?php echo htmlspecialchars((string)$region['clicks'],ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8'); ?></td>
+<td><progress max="<?php echo htmlspecialchars((string)max(1,$summary['clicks']),ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8'); ?>" value="<?php echo htmlspecialchars((string)$region['clicks'],ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8'); ?>" aria-label="<?php echo htmlspecialchars($region['country'].' share',ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8'); ?>"></progress></td>
+</tr>
+<?php endforeach; ?>
+</tbody></table>
+</div>
+</div>
+<?php if ($canManage): ?>
+<div class="stats-card">
+<h4>Update link expiry</h4>
+<form method="post" action="/update_url.php">
+<label for="expire-date">Expire at (UTC)</label>
+<input id="expire-date" type="text" name="expire_date" placeholder="YYYY-MM-DD HH:MM:SS" value="<?php echo htmlspecialchars((string)$link['expire_date'],ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8'); ?>" aria-describedby="expire-help">
+<p id="expire-help" class="stats-note">Leave blank to keep the link active indefinitely.</p>
+<input type="hidden" name="csrf" value="<?php echo htmlspecialchars(csrf_token(),ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8'); ?>">
 <input type="hidden" name="form" value="expire_date">
-<input type="hidden" name="alias" value="<?php echo h($alias); ?>">
+<input type="hidden" name="alias" value="<?php echo htmlspecialchars($alias,ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8'); ?>">
+<button type="submit">Save expiry</button>
 </form>
-</td></tr>
-<?php 
-if ($db_row['password'] != "") {
-?>
-<tr><td>
-<br />
-This url already has a password set, if you change it, the old password will become invalid.
-</tr></td>
-<?php
-}
-?>
-<tr><td>
-<form method="post" action="update_url.php">
-<h4>Set/Update url password</h4>
-Password: <input type="password" name="password"><br />
-<input type="submit" value="Set url password" name="submit">
-<input type="hidden" name="csrf" value="<?php echo h(csrf_token()); ?>">
+</div>
+<div class="stats-card">
+<h4><?php echo $link['password']!=='' ? 'Update link password' : 'Set link password'; ?></h4>
+<form method="post" action="/update_url.php">
+<label for="link-password">Password</label>
+<input id="link-password" type="password" name="password" minlength="12" maxlength="512" autocomplete="new-password" required>
+<p class="stats-note">Password protection limits statistics to the link owner. A new password replaces any previous one.</p>
+<input type="hidden" name="csrf" value="<?php echo htmlspecialchars(csrf_token(),ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8'); ?>">
 <input type="hidden" name="form" value="url_password">
-<input type="hidden" name="alias" value="<?php echo h($alias); ?>">
+<input type="hidden" name="alias" value="<?php echo htmlspecialchars($alias,ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8'); ?>">
+<button type="submit">Save password</button>
 </form>
-<small>*This will disable stats to everyone except you!</small>
-</tr></td>
-<?php
-}
-?>
-</table>
-<?php
-
-?>
+</div>
+<?php endif; ?>
+</section>

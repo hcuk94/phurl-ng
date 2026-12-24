@@ -11,15 +11,44 @@ document.addEventListener('DOMContentLoaded', () => {
     if (toggle && options) toggle.addEventListener('click', () => { options.hidden = !options.hidden; options.style.display = options.hidden ? 'none' : 'block'; toggle.setAttribute('aria-expanded', String(!options.hidden)); });
     const statsBox = document.getElementById('dynamicdiv');
     if (statsBox && statsBox.dataset.alias) {
-        // Render only text from the same-origin stats response.
+        const totalText = document.getElementById('stats-total');
+        const empty = document.getElementById('stats-empty');
+        const regions = document.querySelector('#stats-regions tbody');
+        let active = true;
         const refresh = async () => {
+            if (!active || document.hidden || !totalText || !regions) return;
             try {
-                const response = await fetch('/includes/dynstats.php?alias=' + encodeURIComponent(statsBox.dataset.alias), {credentials:'same-origin'});
-                if (response.ok) {
-                    const documentFragment = new DOMParser().parseFromString(await response.text(), 'text/html');
-                    statsBox.textContent = documentFragment.body.textContent;
+                const response = await fetch('/includes/dynstats.php?alias=' + encodeURIComponent(statsBox.dataset.alias), {credentials:'same-origin',headers:{Accept:'application/json'}});
+                if (response.status === 404) {
+                    active = false;
+                    totalText.textContent = 'Unavailable';
+                    regions.replaceChildren();
+                    if (empty) empty.hidden = true;
+                    return;
                 }
-            } catch (_) { /* Temporary stats failure is non-fatal. */ }
+                if (!response.ok) return;
+                const data = await response.json();
+                if (!Number.isSafeInteger(data.clicks) || data.clicks < 0 || !Array.isArray(data.regions) || data.regions.length > 5) return;
+                const rows = [];
+                for (const region of data.regions) {
+                    if (typeof region.country !== 'string' || !Number.isSafeInteger(region.clicks) || region.clicks < 0) return;
+                    const tr = document.createElement('tr');
+                    const label = document.createElement('th');
+                    label.scope = 'row'; label.textContent = region.country;
+                    const count = document.createElement('td'); count.textContent = String(region.clicks);
+                    const share = document.createElement('td'); const bar = document.createElement('progress');
+                    bar.max = Math.max(1,data.clicks); bar.value = Math.min(region.clicks,bar.max);
+                    bar.setAttribute('aria-label', region.country + ' share');
+                    share.append(bar); tr.append(label,count,share); rows.push(tr);
+                }
+                if (!rows.length) {
+                    const tr = document.createElement('tr'), td = document.createElement('td');
+                    td.colSpan = 3; td.textContent = 'No regional data yet.'; tr.append(td); rows.push(tr);
+                }
+                totalText.textContent = String(data.clicks);
+                if (empty) empty.hidden = data.clicks > 0;
+                regions.replaceChildren(...rows);
+            } catch (_) { /* Keep the last valid server-rendered statistics. */ }
         };
         refresh(); setInterval(refresh, 9000);
     }
@@ -27,6 +56,14 @@ document.addEventListener('DOMContentLoaded', () => {
     const stats = document.getElementById('hbutton');
     const button = document.getElementById('button');
     let short = null;
+    const resultPanel = document.getElementById('shorten-result');
+    const copy = document.getElementById('copy-short');
+    const copyMessage = document.getElementById('copy-message');
+    if (copy) copy.addEventListener('click', async () => {
+        if (!short) return;
+        try { await navigator.clipboard.writeText(short); if (copyMessage) copyMessage.textContent = 'Copied.'; }
+        catch (_) { field.select(); if (copyMessage) copyMessage.textContent = 'Select and copy the short URL above.'; }
+    });
     const aliasField = document.getElementById('custom-alias');
     const selectedMode = () => document.querySelector('input[name="alias-type"]:checked')?.value || 'default';
     for (const radio of document.querySelectorAll('input[name="alias-type"]')) {
@@ -58,7 +95,7 @@ document.addEventListener('DOMContentLoaded', () => {
         event.preventDefault();
         if (short) window.location.assign(new URL(short).pathname + '-');
     });
-    field.addEventListener('input', () => { short = null; if (button) button.style.display = ''; if (stats) stats.style.display = 'none'; });
+    field.addEventListener('input', () => { short = null; if (button) button.style.display = ''; if (stats) stats.style.display = 'none'; if (resultPanel) resultPanel.hidden = true; if (copyMessage) copyMessage.textContent = ''; });
     form.addEventListener('submit', async event => {
         event.preventDefault();
         if (button?.disabled || (short && field.value === short)) return;
@@ -66,7 +103,8 @@ document.addEventListener('DOMContentLoaded', () => {
         const alias = mode === 'custom' ? (aliasField?.value.trim() || '') : '';
         if (mode === 'custom' && !alias) { window.alert('Enter a custom alias.'); aliasField?.focus(); return; }
         const token = document.querySelector('meta[name="csrf-token"]').content;
-        const data = new URLSearchParams({url: field.value, a: alias, response: 'json', csrf: token, mode});
+        const original = field.value;
+        const data = new URLSearchParams({url: original, a: alias, response: 'json', csrf: token, mode});
         if (button) button.disabled = true;
         try {
             const reply = await fetch('/api/create.php', {method: 'POST', body: data, redirect: 'error', credentials: 'same-origin'});
@@ -79,6 +117,13 @@ document.addEventListener('DOMContentLoaded', () => {
             if (parsed.origin !== window.location.origin) throw new Error('Invalid short URL.');
             short = parsed.href;
             field.value = short; field.select();
+            if (resultPanel) {
+                document.getElementById('result-original').textContent = original;
+                document.getElementById('result-original-length').textContent = String([...original].length);
+                const shortLink = document.getElementById('result-short'); shortLink.href = parsed.href; shortLink.textContent = short;
+                document.getElementById('result-short-length').textContent = String(short.length);
+                resultPanel.hidden = false;
+            }
             if (button) button.style.display = 'none';
             if (stats) stats.style.display = 'inline';
         } catch (error) { window.alert(error.message); } finally { if (button) button.disabled = false; }

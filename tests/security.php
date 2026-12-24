@@ -18,4 +18,10 @@ test($first !== $second && verifyPassword('testing-password-123',$first) && !ver
 db_connect();
 test(db_fetch_row(db_query('SELECT ?', ['a\' OR 1=1 --']))[0] === 'a\' OR 1=1 --','bound SQL data');
 test(db_fetch_row(db_query('SELECT COUNT(*) FROM '.DB_PREFIX.'users'))[0] == 2, 'clean provisioned accounts');
+global $pdo;
+$pdo->beginTransaction();
+for ($n=1;$n<=6;$n++){ db_query("INSERT INTO ".DB_PREFIX."stats (alias,country,clicks) VALUES (?,?,?)", ['summary-fixture','Region'.$n,$n]); }
+$summary=phurl_click_summary('summary-fixture');
+test($summary['clicks']===21 && count($summary['regions'])===5 && $summary['regions'][0]['clicks']===6,'aggregate total includes omitted regions');
+$pdo->rollBack();
 echo "Security and database smoke passed.\n";
