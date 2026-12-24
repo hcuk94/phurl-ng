@@ -1,0 +1,42 @@
+name: Authentication concurrency
+on:
+  push:
+    branches: [stasiek/issue-60-auth-baseline]
+  pull_request:
+    branches: [master, 'stasiek/issue-33-rate-limits']
+permissions:
+  contents: read
+jobs:
+  concurrency:
+    name: Concurrent authentication and protected links
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      COMPOSE_PROJECT_NAME: phurlauthci
+      PHURL_AUTH_TEST_ISOLATED: '1'
+      PHURL_BIND_ADDRESS: 127.0.0.1
+      PHURL_BIND_PORT: 18080
+      PHURL_ADMIN_USER: testadmin
+      PHURL_ADMIN_EMAIL: admin@example.invalid
+      PHURL_SITE_URL: https://short.example
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build fresh isolated Apache and MariaDB
+        run: |
+          chmod -R go-rwx .
+          mkdir -m 700 secrets
+          openssl rand -hex 32 > secrets/database_password
+          openssl rand -hex 32 > secrets/database_root_password
+          chmod 444 secrets/database_password secrets/database_root_password
+          docker compose up -d --build --wait
+          printf '%s\n' ci-strong-test-password-only | docker compose exec -T app php /opt/phurl/create-admin.php
+      - name: Run bounded authentication concurrency regressions
+        run: bash tests/auth-concurrency.sh
+      - name: Diagnostic app and database logs
+        if: failure()
+        run: docker compose logs --tail 100 app db
+      - name: Remove isolated containers and volumes
+        if: always()
+        run: docker compose down -v
