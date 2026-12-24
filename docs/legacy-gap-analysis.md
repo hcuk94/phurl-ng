@@ -1,0 +1,32 @@
+# Phurl 2.4.2 compatibility and recovery plan
+
+Reference: [Phurl 2.4.2, Google Code Archive](https://code.google.com/archive/p/phurl/downloads),
+uploaded 29 October 2010. The 9,653-byte archive was verified against the
+published SHA-1 `92c323c402bbc7e17ba3e64c8c3954145373e195`; its SHA-256 is
+`6911d93330d46d8962cc330d7b5993c60091c53486b68fb46a316b74f86d4172`.
+The stable archive carries the original [BSD licence and copyright notice](Phurl-2.4.2-LICENSE.txt).
+This notice records the historical release's licence, not a new licence
+declaration for unrelated files or contributions to the later development branch.
+
+The original 3.0 development history remains the basis of Phurl-ng. The
+comparison is to the published release source, not an attempt to run or
+copy its obsolete database/authentication implementation.
+
+| Feature in 2.4.2 | 3.0 / maintenance baseline | Recovery or deliberate difference |
+| --- | --- | --- |
+| Exact code/custom alias search and literal long-URL substring search | Missing from the link listing | Restore parameterized, owner-scoped search and site-admin scope. |
+| 25-row administration pages with previous/next | Only first 25 records displayed | Restore deterministic pagination and retain filters. |
+| Delete shortened URLs from admin | Missing | Restore authenticated, CSRF-protected confirmed deletion; scrub destination/owner/stats while retaining code and alias as a tombstone against reassignment. |
+| Generated consecutive codes and optional custom alias | Consecutive/configurable random modes and custom aliases, but 3.0 UI radio choices not honored | Restore per-request choices without changing configured default. |
+| Reuse existing short URL for the same destination when no different custom alias is requested | Always creates a new code | Restore only for the same authenticated owner and eligible unprotected, unexpired links; never disclose another user's link or silently reuse anonymous records. |
+| Browser bookmarklets, with or without custom alias | Legacy asset disabled; no safe equivalent | Restore bookmarklet-assisted form prefill without GET-based state mutation or target URLs in server logs. |
+| Mailto and several other legacy URL schemes | Explicit HTTP(S)-only safety boundary | Evaluate each scheme separately, with strict standards and abuse controls; never restore unrestricted or executable schemes. |
+| Version notification in admin | Removed unsafe remote HTTP lookup | Replace with operator-controlled, explicit upstream release information, not automatic untrusted HTTP requests. |
+| Web installation wizard with generated credentials/config | Replaced by container setup and private CLI initialization | Preserve secure operator setup; do not revive the web wizard that stored plaintext credentials and generated PHP source. |
+| 2.4.2 SQL schema and historical URLs | New schema supports multiple accounts, API keys, expiry and stats | Provide a separately tested migration path for validated historical data; do not import plaintext administrator credentials or obsolete secrets. |
+| 301 redirects and unknown alias returned home | HTTP 302/no-store and 404 for absent/expired aliases | Deliberately retain reversible, uncached redirects and explicit missing-link status; evaluate legacy direct redirect endpoint only if migration evidence requires it. |
+
+Additional 3.0 capabilities, such as account ownership, protected links,
+expiry, statistics and API authentication, remain supported. Restore
+features in small reviewed changes with regression tests; never undo
+the security boundaries just to reproduce unsafe historical behavior.

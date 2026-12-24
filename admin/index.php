@@ -1,104 +1,127 @@
 <?php
-ini_set('display_errors', '0');
-error_reporting(E_ALL);
-
-// Define PHURL to allow includes
 define('PHURL', true);
-
-require_once("../includes/config.php");
-require_once("../includes/functions.php");
+require_once __DIR__.'/../includes/config.php';
+require_once __DIR__.'/../includes/functions.php';
 db_connect();
-
 require_login();
+
+$admin = $_USER['type'] === 'a';
+$all = $admin && ($_GET['list'] ?? '') === 'all';
+$owner = (string)$_USER['apiKey'];
+$baseParams = $all ? ['list'=>'all'] : [];
+$searchAlias = trim(request_string($_GET['search_alias'] ?? ''));
+$searchUrl = trim(request_string($_GET['search_url'] ?? ''));
+if (strlen($searchAlias)>40 || strlen($searchUrl)>4096) {
+    http_response_code(400); exit('Search is too long.');
+}
+$filters = array_merge($baseParams, array_filter(['search_alias'=>$searchAlias,'search_url'=>$searchUrl], fn($v)=>$v !== ''));
+function listing_url(array $params): string {
+    return '/admin/'.($params ? '?'.http_build_query($params, '', '&', PHP_QUERY_RFC3986) : '');
+}
+function link_id($value): int {
+    $value = request_string($value);
+    $id = filter_var($value, FILTER_VALIDATE_INT, ['options'=>['min_range'=>1,'max_range'=>4294967295]]);
+    if ($id === false) { http_response_code(400); exit('Invalid link identifier.'); }
+    return $id;
+}
+$scopeSql = $all ? '' : ' AND api=?';
+$scopeArgs = $all ? [] : [$owner];
+
+// Delete is deliberately a confirm-then-POST workflow, never a GET mutation.
+// Keep only the reserved identifiers as a tombstone, preventing link takeover.
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    require_csrf();
+    if (request_string($_POST['form'] ?? '') !== 'delete_url' || request_string($_POST['confirm'] ?? '') !== '1') {
+        http_response_code(400); exit('Confirm the deletion first.');
+    }
+    $id = link_id($_POST['id'] ?? '');
+    global $pdo;
+    $pdo->beginTransaction();
+    $link = db_fetch_assoc(db_query("SELECT id,code FROM ".DB_PREFIX."urls WHERE id=? AND url<>''".$scopeSql." FOR UPDATE", array_merge([$id],$scopeArgs)));
+    if (!$link) {
+        $pdo->rollBack(); http_response_code(404); exit('Link not found.');
+    }
+    db_query("UPDATE ".DB_PREFIX."urls SET url='',api='',password='',ip='',expire_date='1970-01-01 00:00:01',date_added=NOW() WHERE id=?", [$id]);
+    db_query("DELETE FROM ".DB_PREFIX."stats WHERE BINARY alias=?", [$link['code']]);
+    $pdo->commit();
+    header('Location: '.listing_url($filters), true, 303);
+    exit;
+}
+$delete = null;
+if (isset($_GET['delete'])) {
+    $id = link_id($_GET['delete']);
+    $delete = db_fetch_assoc(db_query("SELECT id,code,alias,url FROM ".DB_PREFIX."urls WHERE id=? AND url<>''".$scopeSql, array_merge([$id],$scopeArgs)));
+    if (!$delete) { http_response_code(404); exit('Link not found.'); }
+}
 $WORKING_DIR = '../';
-if (file_exists("../".get_phurl_option('theme_path') . "header.php")) {
-        include ("../".get_phurl_option('theme_path') . "header.php");
-} else {
-        die ("<h2>Could not load theme</h2>");
-}
-print_errors();
-$db_query = "";
-$db_params = [];
-$list = "";
-if (is_admin_login() && isset($_GET['list']) && $_GET['list'] == "all") {
-	$db_query = "";
-	$user = "everyone";
-	$list = "all";
-} else {
-	$db_query = "WHERE api=?";
-	$db_params = [$_USER['apiKey']];
-	$user = $_USER['uname'];
-}
-$db_start = 0;
-$db_result = db_query("SELECT id,uname,apiKey FROM ".DB_PREFIX."users");
-while ($db_row = db_fetch_assoc($db_result)) {
-	$userApiLookup[$db_row['apiKey']] = $db_row['uname'];
-	if ($db_row['id'] == 1) {
-		$userApiLookup[$db_row['apiKey']] = "User not logged in";
-	}
-}
+include __DIR__.'/../includes/themes/default/header.php';
 ?>
 <div id="panel">
-Listing urls created by <?php echo h($user); ?>.<br />
-<?php 
-$db_result = db_query("SELECT * FROM ".DB_PREFIX."urls $db_query ORDER BY date_added DESC LIMIT ?, 25", array_merge($db_params, [$db_start])) or db_die(__FILE__, __LINE__, db_error());
-
-echo "<table id=\"url_list\">\n";
-    echo "<tr>\n";
-	if (is_admin_login()) {
-echo     "<td><u>ID</td></u>\n";
-	}
-echo     "<td><u>Code</u></td>\n".
-         "<td><u>Alias</u></td>\n".
-         "<td><u>Long URL</u></td>\n".
-         "<td><u>Date Added</u></td>\n".
-         "<td><u>Expire date</u></td>\n".
-         "<td><u>View</u></td>\n";
-	if ($list == "all") {
-		echo "<td><u>User</u></td>\n";
-	}
-	echo "</tr>\n";
-
-while ($db_row = db_fetch_assoc($db_result)) {
-
-
-	$u_api = "";
-    extract($db_row, EXTR_OVERWRITE|EXTR_PREFIX_ALL, "u");
-
-if (check_expire($u_code) != true) {
-
-    if (empty($u_alias)) {
-        $u_alias = "";
-    }
-    if ($u_expire_date === null || $u_expire_date == "0000-00-00 00:00:00") {
-	$u_expire_date = "Never";
-    }
-    echo 
-	  "<tr>\n";
-	if (is_admin_login()) {
-	  echo "<td>$u_id</td>\n";
-	}
-         echo "<td>$u_code</td>\n".
-         "<td>" . htmlentities($u_alias) . "</td>\n".
-         "<td>" . htmlentities($u_url) . "</td>\n".
-         "<td>$u_date_added</td>\n".
-         "<td>$u_expire_date</td>\n".
-         "<td><a href=\"/".$u_code."\" target=\"_blank\" rel=\"noopener noreferrer\">Open</a>&nbsp;|&nbsp;<a href=\"/".$u_code."-\" target=\"_black\">Stats</a></td>\n";
-	if ($list == "all") {
-         echo "<td>".h($userApiLookup[$u_api] ?? "")."</td>\n";
-	}
-	
-         echo "</tr>\n";
-unset($u_id, $u_code, $u_alias, $u_url, $u_date_added, $u_api);
-}
-}
-echo "</table>\n";
+<?php if ($delete): ?>
+<h3>Delete shortened URL?</h3>
+<p><strong><?php echo htmlspecialchars($delete['alias'] !== '' ? $delete['alias'] : $delete['code'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?></strong> points to <?php echo htmlspecialchars($delete['url'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>.</p>
+<p>Deleting removes the destination, ownership and statistics and disables both the code and alias permanently. The identifiers will remain reserved.</p>
+<form method="post" action="<?php echo htmlspecialchars(listing_url($filters), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>">
+<input type="hidden" name="csrf" value="<?php echo htmlspecialchars(csrf_token(), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>">
+<input type="hidden" name="form" value="delete_url">
+<input type="hidden" name="id" value="<?php echo (int)$delete['id']; ?>">
+<button type="submit" name="confirm" value="1">Delete URL</button>
+<a href="<?php echo htmlspecialchars(listing_url($filters), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>">Cancel</a>
+</form>
+<?php else:
+    $pageValue = request_string($_GET['page'] ?? '1');
+    $page = filter_var($pageValue,FILTER_VALIDATE_INT,['options'=>['min_range'=>1,'max_range'=>PHP_INT_MAX]]) ?: 1;
+    $where = ["u.url<>''"];
+    $args = [];
+    if (!$all) { $where[] = 'u.api=?'; $args[]=$owner; }
+    if ($searchAlias !== '') { $where[]='(BINARY u.code=? OR BINARY u.alias=?)'; $args[]=$searchAlias; $args[]=$searchAlias; }
+    if ($searchUrl !== '') { $where[]='LOCATE(?,u.url)>0'; $args[]=$searchUrl; }
+    $conditions = implode(' AND ', $where);
+    $count = (int)db_query("SELECT COUNT(*) FROM ".DB_PREFIX."urls u WHERE ".$conditions,$args)->fetchColumn();
+    $pages = max(1,(int)ceil($count/25));
+    $page = min($pages,$page);
+    $rows = db_query("SELECT u.id,u.code,u.alias,u.url,u.date_added,u.expire_date,u.api,usr.uname,usr.id AS owner_id FROM ".DB_PREFIX."urls u LEFT JOIN ".DB_PREFIX."users usr ON usr.apiKey=u.api WHERE ".$conditions." ORDER BY u.date_added DESC,u.id DESC LIMIT ? OFFSET ?",array_merge($args,[25,($page-1)*25]));
 ?>
+<p>Listing urls created by <?php echo htmlspecialchars($all ? 'everyone' : $_USER['uname'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>.</p>
+<form method="get" action="/admin/">
+<?php if ($all): ?><input type="hidden" name="list" value="all"><?php endif; ?>
+<label for="search_alias">By code or custom alias:</label>
+<input id="search_alias" type="text" name="search_alias" maxlength="40" value="<?php echo htmlspecialchars($searchAlias, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>">
+<label for="search_url">By part of URL:</label>
+<input id="search_url" type="text" name="search_url" maxlength="4096" value="<?php echo htmlspecialchars($searchUrl, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>">
+<button type="submit">Search</button>
+<a href="<?php echo htmlspecialchars(listing_url($baseParams), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>">Clear</a>
+</form>
+<p><?php echo $count; ?> URL(s) found. Page <?php echo $page; ?> of <?php echo $pages; ?>.</p>
+<table id="url_list">
+<thead><tr>
+<?php if ($admin): ?><th scope="col">ID</th><?php endif; ?>
+<th scope="col">Code</th><th scope="col">Alias</th><th scope="col">Long URL</th><th scope="col">Date added</th><th scope="col">Expire date</th><th scope="col">View</th>
+<?php if ($all): ?><th scope="col">User</th><?php endif; ?><th scope="col">Delete</th>
+</tr></thead>
+<tbody>
+<?php while ($row = db_fetch_assoc($rows)):
+    $alias = $row['alias'] !== '' ? $row['alias'] : $row['code'];
+    $never = $row['expire_date'] === null || $row['expire_date'] === '0000-00-00 00:00:00';
+    $expired = !$never && strtotime($row['expire_date']) <= time();
+?>
+<tr>
+<?php if ($admin): ?><td><?php echo (int)$row['id']; ?></td><?php endif; ?>
+<td><?php echo htmlspecialchars($row['code'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?></td>
+<td><?php echo htmlspecialchars($row['alias'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?></td>
+<td><?php echo htmlspecialchars($row['url'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?></td>
+<td><?php echo htmlspecialchars($row['date_added'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?></td>
+<td><?php echo htmlspecialchars($never ? 'Never' : $row['expire_date'].($expired ? ' (expired)' : ''), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?></td>
+<td><?php if (!$expired): ?><a href="/<?php echo rawurlencode($alias); ?>" target="_blank" rel="noopener noreferrer">Open</a> | <a href="/<?php echo rawurlencode($alias); ?>-">Stats</a><?php else: ?>Expired<?php endif; ?></td>
+<?php if ($all): ?><td><?php echo htmlspecialchars((int)$row['owner_id']===1 ? 'User not logged in' : ($row['uname'] ?? 'Unknown'), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?></td><?php endif; ?>
+<td><a href="<?php echo htmlspecialchars(listing_url(array_merge($filters,['delete'=>(int)$row['id']])), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>">Delete</a></td>
+</tr>
+<?php endwhile; ?>
+</tbody></table>
+<nav aria-label="URL pages">
+<?php if ($page>1): ?><a href="<?php echo htmlspecialchars(listing_url(array_merge($filters,['page'=>$page-1])), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>">&laquo; Prev</a><?php endif; ?>
+<?php if ($page<$pages): ?><a href="<?php echo htmlspecialchars(listing_url(array_merge($filters,['page'=>$page+1])), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>">Next &raquo;</a><?php endif; ?>
+</nav>
+<?php endif; ?>
 </div>
-<?php
-if (file_exists("../".get_phurl_option('theme_path') . "footer.php")) {
-        include ("../".get_phurl_option('theme_path') . "footer.php");
-} else {
-        die ("<h2>Could not load theme</h2>");
-}
-?>
+<?php include __DIR__.'/../includes/themes/default/footer.php'; ?>
