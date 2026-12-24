@@ -52,4 +52,22 @@ foreach ([
 ] as $index => [$value, $expected]) {
     $assertPolicy(UrlPolicy::validMailtoDestination($value), $expected, "mailto #".$index);
 }
+foreach ([
+    ['https://SHORT.EXAMPLE./a','https://short.example','',true],
+    ['http://www.short.example:8080/a','https://short.example','',true],
+    ['https://short.example/a','https://www.short.example','',true],
+    ['https://short.example.evil.invalid/a','https://short.example','',false],
+    ['https://other.short.example/a','https://short.example','',false],
+    ['https://alternate.example/a','https://short.example','alternate.example',true],
+    ['https://alternate.example./a','https://short.example','Alternate.Example',true],
+    ['https://elsewhere.example/a','https://short.example','*.example',null],
+    ['https://[2001:db8::1]/a','https://[2001:0db8:0:0:0:0:0:1]','',true],
+    ['https://127.0.0.1/a','https://127.0.0.1','',true],
+    ['https://localhost/a','https://localhost:18443','',true],
+    ['mailto:admin@short.example','https://short.example','',false],
+] as [$destination,$origin,$aliases,$expected]) {
+    if (UrlPolicy::selfDestination($destination,$origin,$aliases)!==$expected) {
+        fwrite(STDERR,"Self-host fixture failed: ".$destination."\n"); exit(1);
+    }
+}
 echo "Pure URL policy fixtures passed.\n";

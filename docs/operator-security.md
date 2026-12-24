@@ -143,3 +143,17 @@ isolated test environment. Keep review/monitoring of the exact build's
 dependencies and test results separate from a declaration of safety. CI,
 code scanning and image scanning reduce risk but cannot guarantee the
 service is secure or appropriate for production.
+
+## Preventing loops through alternate local names
+
+The configured site host and its conventional www counterpart are treated
+as the same shortener, ignoring case, a single trailing dot and port. Set
+`PHURL_SITE_ALIASES` to a comma-separated list of any other exact hostnames
+or canonical address literals that serve this instance (no scheme, path,
+port or wildcard; IPv6 must be bracketed). Both bundled Compose files pass
+this setting to the app. Unknown aliases cannot be discovered without DNS
+or network requests, which the application deliberately never makes.
+A malformed alias setting fails closed. Stored links to these hosts remain
+manageable but are not redirected; the API and historical importer refuse
+new self-referential destinations. No trust is placed in the incoming Host
+or forwarded headers. This is not multi-domain link creation support.

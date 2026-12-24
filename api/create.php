@@ -64,7 +64,10 @@ $reputation = destination_reputation($url);
 if ($reputation === \Phurl\Security\ReputationVerdict::Blocked) { respond_create('12', null, 403); }
 if ($reputation === \Phurl\Security\ReputationVerdict::Unavailable) { respond_create('13', null, 503); }
 $submittedDestination=$url;
-if (strcasecmp((string)parse_url($url, PHP_URL_HOST), (string)get_hostname()) === 0) { respond_create('04'); }
+if (valid_web_destination($url) && \Phurl\Links\UrlPolicy::canonicalHost((string)parse_url($url,PHP_URL_HOST))===null) { respond_create('02'); }
+$self=\Phurl\Links\UrlPolicy::selfDestination($url,get_phurl_option('site_url'),(string)getenv('PHURL_SITE_ALIASES'));
+if ($self===null) { respond_create('13',null,503); }
+if ($self) { respond_create('04'); }
 if ($alias !== '' && !valid_alias($alias)) { respond_create('05'); }
 
 // Parse optional settings, check ownership and hash before taking the allocation lock.

@@ -317,7 +317,9 @@ function phurl_click_summary(string $code): array {
     return ['clicks'=>$total,'regions'=>$regions];
 }
 function resolve_link($link) {
-    if (!$link || !valid_destination($link['url']) || destination_reputation($link['url']) !== \Phurl\Security\ReputationVerdict::Allowed) {
+    if (!$link || !valid_destination($link['url']) ||
+        \Phurl\Links\UrlPolicy::selfDestination($link['url'],get_phurl_option('site_url'),(string)getenv('PHURL_SITE_ALIASES')) !== false ||
+        destination_reputation($link['url']) !== \Phurl\Security\ReputationVerdict::Allowed) {
         http_response_code(404);
         exit('Link not found.');
     }
