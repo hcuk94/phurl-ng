@@ -64,7 +64,7 @@ include __DIR__.'/../includes/themes/default/header.php';
 <form method="post" action="<?php echo htmlspecialchars(listing_url($filters), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>">
 <input type="hidden" name="csrf" value="<?php echo htmlspecialchars(csrf_token(), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>">
 <input type="hidden" name="form" value="delete_url">
-<input type="hidden" name="id" value="<?php echo (int)$delete['id']; ?>">
+<input type="hidden" name="id" value="<?php echo htmlspecialchars((string)(int)$delete['id'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>">
 <button type="submit" name="confirm" value="1">Delete URL</button>
 <a href="<?php echo htmlspecialchars(listing_url($filters), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>">Cancel</a>
 </form>
@@ -92,7 +92,7 @@ include __DIR__.'/../includes/themes/default/header.php';
 <button type="submit">Search</button>
 <a href="<?php echo htmlspecialchars(listing_url($baseParams), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>">Clear</a>
 </form>
-<p><?php echo $count; ?> URL(s) found. Page <?php echo $page; ?> of <?php echo $pages; ?>.</p>
+<p><?php echo htmlspecialchars((string)$count, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?> URL(s) found. Page <?php echo htmlspecialchars((string)$page, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?> of <?php echo htmlspecialchars((string)$pages, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>.</p>
 <table id="url_list">
 <thead><tr>
 <?php if ($admin): ?><th scope="col">ID</th><?php endif; ?>
@@ -106,13 +106,13 @@ include __DIR__.'/../includes/themes/default/header.php';
     $expired = !$never && strtotime($row['expire_date']) <= time();
 ?>
 <tr>
-<?php if ($admin): ?><td><?php echo (int)$row['id']; ?></td><?php endif; ?>
+<?php if ($admin): ?><td><?php echo htmlspecialchars((string)(int)$row['id'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?></td><?php endif; ?>
 <td><?php echo htmlspecialchars($row['code'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?></td>
 <td><?php echo htmlspecialchars($row['alias'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?></td>
 <td><?php echo htmlspecialchars($row['url'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?></td>
 <td><?php echo htmlspecialchars($row['date_added'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?></td>
 <td><?php echo htmlspecialchars($never ? 'Never' : $row['expire_date'].($expired ? ' (expired)' : ''), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?></td>
-<td><?php if (!$expired): ?><a href="/<?php echo rawurlencode($alias); ?>" target="_blank" rel="noopener noreferrer">Open</a> | <a href="/<?php echo rawurlencode($alias); ?>-">Stats</a><?php else: ?>Expired<?php endif; ?></td>
+<td><?php if (!$expired): ?><a href="/<?php echo htmlspecialchars(rawurlencode($alias), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>" target="_blank" rel="noopener noreferrer">Open</a> | <a href="/<?php echo htmlspecialchars(rawurlencode($alias), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>-">Stats</a><?php else: ?>Expired<?php endif; ?></td>
 <?php if ($all): ?><td><?php echo htmlspecialchars((int)$row['owner_id']===1 ? 'User not logged in' : ($row['uname'] ?? 'Unknown'), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?></td><?php endif; ?>
 <td><a href="<?php echo htmlspecialchars(listing_url(array_merge($filters,['delete'=>(int)$row['id']])), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>">Delete</a></td>
 </tr>
