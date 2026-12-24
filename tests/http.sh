@@ -20,6 +20,7 @@ for pair in 'style css' 'phurl js'; do
   test "$(curl -sS -o /dev/null -w '%{http_code}' -X POST "$base$path")" = 405
 done
 test "$(curl -sS -o /dev/null -w '%{http_code}' "$base/includes/theme-assets.php")" = 404
+test "$(curl -sS -o /dev/null -w '%{http_code}' "$base/includes/UrlPolicy.php")" = 404
 get_csrf() { sed -n 's/.*name="csrf-token" content="\([^"]*\)".*/\1/p' "$1" | head -1; }
 status() { curl --silent --show-error -o "$tmp/body" -w '%{http_code}' "$@"; }
 equal() { if [[ "$1" != "$2" ]]; then echo "Expected status $2, got $1"; exit 1; fi; }
