@@ -9,6 +9,16 @@ on:
       - 'tests/candidate-fixture.sh'
       - 'tests/container-notices.sh'
       - 'tests/browser.mjs'
+      - 'includes/**'
+      - 'admin/**'
+      - 'api/**'
+      - '*.php'
+      - 'Dockerfile*'
+      - 'compose.yml'
+      - 'phurl3db.sql'
+      - 'tests/http.sh'
+      - 'tests/admin-*.sh'
+      - 'tests/concurrency.sh'
       - '.github/workflows/experimental-alpine-candidates.yml'
   workflow_dispatch:
 

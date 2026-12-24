@@ -1,5 +1,5 @@
 # Static-only front end, from the supported official Alpine image and main repository.
-ARG ALPINE_BASE=alpine:3.25.1
+ARG ALPINE_BASE=alpine:3.25.1@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
 FROM ${ALPINE_BASE}
 RUN apk upgrade --no-cache && apk add --no-cache nginx
 COPY --chmod=0444 docker/experimental-alpine/nginx.conf /etc/nginx/nginx.conf

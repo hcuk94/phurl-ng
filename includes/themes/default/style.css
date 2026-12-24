@@ -376,3 +376,34 @@ a:focus-visible, button:focus-visible, input:focus-visible { outline: 2px solid 
   #panel > form[method=get] button { justify-self: start; }
   #url_list { min-width: 620px; }
 }
+
+/* Native regional charts: no external images, scripts or chart requests. */
+.stats-figure { margin: 16px 0; }
+.stats-figure figcaption { margin-bottom: 10px; color: #233a4b; }
+#stats-world-map { width: 100%; height: auto; display: block; background: #f1f6fa; border: 1px solid #d2dce3; border-radius: 5px; }
+.stats-map-shape { stroke: #fff; stroke-width: .35; fill-rule: evenodd; }
+.stats-map-0 { fill: #d5dce1; background-color: #d5dce1; }
+.stats-map-1 { fill: #c5e1f2; background-color: #c5e1f2; }
+.stats-map-2 { fill: #92c8e5; background-color: #92c8e5; }
+.stats-map-3 { fill: #5ba1d2; background-color: #5ba1d2; }
+.stats-map-4 { fill: #367fae; background-color: #367fae; }
+.stats-map-5 { fill: #233a4b; background-color: #233a4b; }
+.stats-map-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; margin-top: 8px; font-size: .85em; }
+.stats-map-legend i { width: 15px; height: 12px; border: 1px solid #a0afbb; }
+#stats-pie { width: 140px; height: 140px; display: inline-block; vertical-align: middle; }
+.stats-pie-background { fill: none; stroke: #d5dce1; stroke-width: 22; }
+.stats-pie-slice { fill: none; stroke-width: 22; }
+.stats-pie-0 { stroke: #233a4b; background: #233a4b; }
+.stats-pie-1 { stroke: #5ba1d2; background: #5ba1d2; }
+.stats-pie-2 { stroke: #278477; background: #278477; }
+.stats-pie-3 { stroke: #da9c40; background: #da9c40; }
+.stats-pie-4 { stroke: #8f77b5; background: #8f77b5; }
+.stats-pie-5 { stroke: #8392a0; background: #8392a0; }
+.stats-pie-legend { display: inline-block; max-width: 100%; padding: 0 10px 0 4px; list-style: none; vertical-align: middle; }
+.stats-pie-legend li { margin: 5px 0; overflow-wrap: anywhere; }
+.stats-pie-key { display: inline-block; width: 12px; height: 12px; }
+#stats-map-empty[hidden], #stats-pie-empty[hidden] { display: none; }
+
+.shorten-protection { margin-top: 12px; min-width: 0; }
+.shorten-protection input { box-sizing: border-box; max-width: 100%; min-width: 0; padding: 7px; }
+.shorten-protection small { color: #505c64; }
