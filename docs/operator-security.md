@@ -176,3 +176,32 @@ A malformed alias setting fails closed. Stored links to these hosts remain
 manageable but are not redirected; the API and historical importer refuse
 new self-referential destinations. No trust is placed in the incoming Host
 or forwarded headers. This is not multi-domain link creation support.
+
+## Best-effort click accounting under load
+
+The app records coarse counters, not individual visit records. Each app
+instance shares a small counter in its local temporary filesystem across
+workers. By default it admits at most 100 database write attempts per wall
+clock second, shared on a first-come basis across successful redirect traffic on that
+instance (not a per-visitor identity or fairness guarantee). Set
+`PHURL_ANALYTICS_WRITES_PER_SECOND` to an integer from 1 to 1000 to tune it,
+or 0 to disable new counts. An invalid value disables count writes. Operator
+settings never affect eligibility or the HTTP redirect itself.
+
+Calls beyond the budget, unavailable or busy local storage and database
+write failures are deliberately dropped, not queued, retried or extrapolated.
+The single counter is reset on the next second and can disappear at restart;
+there is no durable per-visit queue. Each successful admitted write uses the
+existing atomic aggregate, with a 250 ms MariaDB statement budget and a
+one-second row-lock limit. These are database execution limits, not end-to-end
+network latency guarantees. The customer's public redirect should still work
+when the analytics write fails, while failures of essential link lookup or
+security policy still fail closed. HEAD never counts. Totals are exact for
+successfully committed increments, but can be lower than traffic under
+contention or overload. No visitor identifier, fingerprint or IP is added.
+
+Each replica has its own budget; size per-instance limits conservatively to
+fit shared database capacity. Use a local writable private temporary
+filesystem for each application instance (the bundled app already provides
+one). The counter has constant size and contains only a second and count;
+there is no new database schema, queue, external service or retention job.

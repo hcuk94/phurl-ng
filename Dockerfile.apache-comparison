@@ -18,7 +18,7 @@ COPY index.php go.php password.php password_reset.php update_url.php ./
 COPY --chmod=0444 VERSION ./VERSION
 COPY admin/ admin/
 COPY api/ api/
-COPY includes/config.php includes/UrlPolicy.php includes/country-attribution.php includes/DestinationReputation.php includes/functions.php includes/version.php includes/stats.php includes/stats-geography.php includes/dynstats.php includes/theme-assets.php includes/theme-asset.php includes/
+COPY includes/config.php includes/UrlPolicy.php includes/country-attribution.php includes/DestinationReputation.php includes/ClickBudget.php includes/functions.php includes/version.php includes/stats.php includes/stats-geography.php includes/dynstats.php includes/theme-assets.php includes/theme-asset.php includes/
 COPY includes/data/world-countries.json includes/data/world-countries.json
 COPY includes/themes/default/header.php includes/themes/default/footer.php includes/themes/default/phurl.js includes/themes/default/style.css includes/themes/default/enter-url-here.png includes/themes/default/
 COPY includes/themes/default/forms/shorten.php includes/themes/default/forms/
