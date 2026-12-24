@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+set -euo pipefail
+base=http://localhost:8080
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+cookie="$tmp/cookie"
+get_csrf() { sed -n 's/.*name="csrf-token" content="\([^"]*\)".*/\1/p' "$1" | head -1; }
+status() { curl --silent --show-error -o "$tmp/body" -w '%{http_code}' "$@"; }
+equal() { if [[ "$1" != "$2" ]]; then echo "Expected status $2, got $1"; exit 1; fi; }
+curl -fsS -c "$cookie" "$base/admin/login.php" > "$tmp/login"
+grep -q 'User Login' "$tmp/login"
+csrf=$(get_csrf "$tmp/login")
+test -n "$csrf"
+equal "$(status -b "$cookie" -c "$cookie" -d "form=login&uname=testadmin&password=ci-strong-test-password-only" "$base/admin/login.php")" 403
+equal "$(status -b "$cookie" -c "$cookie" --data-urlencode "csrf=$csrf" -d "form=login&uname=testadmin&password=ci-strong-test-password-only" "$base/admin/login.php")" 302
+curl -fsS -b "$cookie" "$base/admin/" > "$tmp/admin"
+grep -q 'Listing urls created by testadmin' "$tmp/admin"
+csrf=$(get_csrf "$tmp/admin")
+equal "$(status -b "$cookie" -d "url=https://example.org&response=json&a=test-one" "$base/api/create.php")" 403
+equal "$(status -b "$cookie" --data-urlencode "csrf=$csrf" -d "url=https://example.org&response=json&a=test-one" "$base/api/create.php")" 200
+grep -q 'test-one' "$tmp/body"
+equal "$(status -b "$cookie" --data-urlencode "csrf=$csrf" -d "url=https://example.org&response=json&a=test-one" "$base/api/create.php")" 409
+equal "$(status -b "$cookie" --data-urlencode "csrf=$csrf" -d "url=javascript:alert(1)&response=json" "$base/api/create.php")" 400
+equal "$(status "$base/test-one")" 302
+curl -sS -I "$base/test-one" | grep -i 'Location: https://example.org'
+equal "$(status -b "$cookie" -d "form=url_password&alias=test-one&password=strong-url-password" "$base/update_url.php")" 403
+equal "$(status -b "$cookie" --data-urlencode "csrf=$csrf" -d "form=url_password&alias=test-one&password=strong-url-password" "$base/update_url.php")" 303
+equal "$(status "$base/test-one-")" 404
+equal "$(status "$base/includes/dynstats.php?alias=test-one")" 404
+equal "$(status "$base/test-one")" 302
+curl -sS -I "$base/test-one" | grep -i 'Location: /password.php?alias=test-one'
+curl -fsS -c "$tmp/guest" "$base/password.php?alias=test-one" > "$tmp/protected"
+guest_csrf=$(get_csrf "$tmp/protected")
+equal "$(status -b "$tmp/guest" --data-urlencode "csrf=$guest_csrf" -d "urlPass=wrong" "$base/password.php?alias=test-one")" 200
+grep -q 'incorrect password' "$tmp/body"
+equal "$(status -b "$tmp/guest" --data-urlencode "csrf=$guest_csrf" -d "urlPass=strong-url-password" "$base/password.php?alias=test-one")" 302
+equal "$(status -b "$cookie" "$base/admin/logout.php")" 403
+equal "$(status -b "$cookie" --data-urlencode "csrf=$csrf" "$base/admin/logout.php")" 302
+equal "$(status -b "$cookie" "$base/admin/")" 302
+echo "Original login, shorten, redirect, protected link, and logout workflows passed."
