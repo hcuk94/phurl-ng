@@ -18,6 +18,7 @@ if (isset($_POST['form']) && $_POST['form'] == "login") {
 	// Remove some unwanted characters
 	$uname = trim(request_string($_POST['uname'] ?? ""));
 	$password = request_string($_POST['password'] ?? "");
+    if (strlen($uname)>45 || strlen($password)>512 || !throttle_login($uname)) { http_response_code(429); exit('Try again later.'); }
 
 	if (
 	(!isset($uname) || $uname == "") || 
@@ -31,6 +32,7 @@ if (isset($_POST['form']) && $_POST['form'] == "login") {
 	} else {
 		$db_result = db_query("SELECT id,uname,email,suspended,password FROM ".DB_PREFIX."users WHERE uname=? AND id<>1", [$uname]);
         $db_row = db_fetch_assoc($db_result);
+        if (!$db_row) { hashPassword($password); }
         if ($db_row && verifyPassword($password, $db_row['password'])) {
             if ((string)$db_row['suspended'] === '0') {
 				$dbId = $db_row['id'];
@@ -39,10 +41,11 @@ if (isset($_POST['form']) && $_POST['form'] == "login") {
 				$_ERROR[] = "Login complete";
 				$session = bin2hex(random_bytes(32));
 				session_regenerate_id(true);
+                unset($_SESSION['csrf']);
 				$_SESSION[base64_encode('user')] = $session;
 				$ipAddr = $_SERVER['REMOTE_ADDR'];
 				clean_old_sessions();
-				db_query("INSERT INTO ".DB_PREFIX."session (session, uId, ip, time) VALUES (?, ?, ?, ?)", [$session, $dbId, $ipAddr, time()]) or die(db_error());
+				db_query("INSERT INTO ".DB_PREFIX."session (session, uId, ip, time) VALUES (?, ?, ?, ?)", [hash('sha256', $session), $dbId, '', time()]) or die(db_error());
 				header('Location: '.get_phurl_option('site_url').'/admin/');
 				exit;
 			} else {
@@ -120,6 +123,7 @@ print_errors();
 ?>
 <div id="login">
 <h2>User Login</h2>
+<p><a href="/password_reset.php">Forgot your password?</a></p>
 <form method="post" action="admin/login.php">
 <?php
 if (isset($_POST['form']) && $_POST['form'] == "login") {

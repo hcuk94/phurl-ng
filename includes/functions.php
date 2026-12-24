@@ -282,9 +282,9 @@ function require_admin() {
 function is_login() {
 	if (isset($_SESSION[base64_encode('user')])) {
 		$session = $_SESSION[base64_encode('user')];
-		$session = trim(request_string($session ?? ""));
+        if (!is_string($session) || !preg_match('/^[a-f0-9]{64}$/D', $session)) { return false; }
 		clean_old_sessions();
-		$db_result = db_query("SELECT uId,ip,time FROM ".DB_PREFIX."session WHERE session=?", [$session]);
+		$db_result = db_query("SELECT uId,ip,time FROM ".DB_PREFIX."session WHERE session=?", [hash('sha256', $session)]);
 		if (db_num_rows($db_result) != 1) {
 			// User's session has expired.
 			return false;
@@ -319,16 +319,19 @@ function require_login() {
 	}
 }
 function clean_old_sessions() {
-	db_query("DELETE FROM ".DB_PREFIX."session WHERE time<=?", [strtotime("-1 week")]);
+	db_query("DELETE FROM ".DB_PREFIX."session WHERE time<=?", [time() - 86400]);
 }
 function logout() {
 	if (isset($_SESSION[base64_encode('user')])) {
 		$session = $_SESSION[base64_encode('user')];
-		$session = trim(request_string($session ?? ""));
-		db_query("DELETE FROM ".DB_PREFIX."session WHERE session=?", [$session]);
+        if (!is_string($session) || !preg_match('/^[a-f0-9]{64}$/D', $session)) { return false; }
+		db_query("DELETE FROM ".DB_PREFIX."session WHERE session=?", [hash('sha256', $session)]);
 		clean_old_sessions();
-		session_destroy();
-		header("Location: ".get_phurl_option('site_url'));
+		$_SESSION = [];
+        setcookie(session_name(), '', ['expires'=>time()-3600, 'path'=>'/', 'secure'=>true, 'httponly'=>true, 'samesite'=>'Lax']);
+        session_destroy();
+		header("Location: ".get_phurl_option('site_url'), true, 303);
+        exit;
 	}
 }
 function phurl_match_case($i=0) {
@@ -428,3 +431,28 @@ function consume_api_limit($key) {
     $pdo->commit(); return true;
 }
 
+
+function consume_auth_attempt($bucket, $limit) {
+    global $pdo;
+    $key = hash('sha256', $bucket);
+    $now = time();
+    $pdo->beginTransaction();
+    // Expired records are periodically removed; requests do not store raw identities.
+    db_query("DELETE FROM ".DB_PREFIX."auth_attempts WHERE expires <= ?", [$now]);
+    db_query("INSERT IGNORE INTO ".DB_PREFIX."auth_attempts (bucket,expires,attempts) VALUES (?,?,0)", [$key,$now+900]);
+    $row = db_fetch_assoc(db_query("SELECT attempts FROM ".DB_PREFIX."auth_attempts WHERE bucket=? FOR UPDATE", [$key]));
+    if (!$row || (int)$row['attempts'] >= $limit) {
+        $pdo->rollBack(); return false;
+    }
+    db_query("UPDATE ".DB_PREFIX."auth_attempts SET attempts=attempts+1 WHERE bucket=?", [$key]);
+    $pdo->commit(); return true;
+}
+function throttle_login($username) {
+    // REMOTE_ADDR only: do not trust client-controlled forwarded headers.
+    return consume_auth_attempt('login-source:'.($_SERVER['REMOTE_ADDR'] ?? ''), 60)
+        && consume_auth_attempt('login-user:'.strtolower($username), 12);
+}
+function throttle_password_link($code) {
+    return consume_auth_attempt('link-source:'.($_SERVER['REMOTE_ADDR'] ?? ''), 60)
+        && consume_auth_attempt('link-code:'.$code, 15);
+}

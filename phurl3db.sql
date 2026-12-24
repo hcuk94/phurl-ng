@@ -57,7 +57,9 @@ CREATE TABLE IF NOT EXISTS `phurl_passReset` (
   `temp_pass` varchar(255) NOT NULL,
   `create_time` datetime NOT NULL,
   `ip` text NOT NULL,
-  `hash` varchar(255) NOT NULL
+  `hash` char(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  PRIMARY KEY (uId),
+  UNIQUE KEY (hash)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 -- --------------------------------------------------------
@@ -162,3 +164,11 @@ CREATE TABLE IF NOT EXISTS `phurl_users` (
 -- Dumping data for table `phurl_users`
 --
 
+
+-- Bounded security rate-limit counters, without raw request identities.
+CREATE TABLE IF NOT EXISTS phurl_auth_attempts (
+  bucket char(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL PRIMARY KEY,
+  expires int unsigned NOT NULL,
+  attempts int unsigned NOT NULL,
+  KEY (expires)
+) ENGINE=InnoDB;

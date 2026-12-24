@@ -10,6 +10,7 @@ if ($link['password'] === '') { resolve_link($link); }
 $incorrect = false;
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     require_csrf();
+    if (strlen(request_string($_POST['urlPass'] ?? '')) > 512 || !throttle_password_link($link['code'])) { http_response_code(429); exit('Try again later.'); }
     if (verifyPassword($_POST['urlPass'] ?? '', $link['password'])) {
         resolve_link($link);
     }

@@ -35,6 +35,6 @@ equal "$(status -b "$tmp/guest" --data-urlencode "csrf=$guest_csrf" -d "urlPass=
 grep -q 'incorrect password' "$tmp/body"
 equal "$(status -b "$tmp/guest" --data-urlencode "csrf=$guest_csrf" -d "urlPass=strong-url-password" "$base/password.php?alias=test-one")" 302
 equal "$(status -b "$cookie" "$base/admin/logout.php")" 403
-equal "$(status -b "$cookie" --data-urlencode "csrf=$csrf" "$base/admin/logout.php")" 302
+equal "$(status -b "$cookie" --data-urlencode "csrf=$csrf" "$base/admin/logout.php")" 303
 equal "$(status -b "$cookie" "$base/admin/")" 302
 echo "Original login, shorten, redirect, protected link, and logout workflows passed."

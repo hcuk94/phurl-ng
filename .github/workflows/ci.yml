@@ -44,9 +44,11 @@ jobs:
           mysql -h 127.0.0.1 -u phurl -pci-test-only phurl3 < phurl3db.sql
           printf '%s\n' 'ci-strong-test-password-only' | php scripts/create-admin.php
           php tests/security.php
+          mysql -h 127.0.0.1 -u phurl -pci-test-only phurl3 -e "UPDATE phurl_options SET value='sender@example.invalid' WHERE \`option\`='pr_email'"
       - name: HTTP smoke (development server)
         run: |
-          php -S 127.0.0.1:8080 scripts/router.php > /tmp/phurl-server.log 2>&1 &
+          export PHURL_TEST_MAIL_CAPTURE=/tmp/phurl-ci-mail
+          php -d "sendmail_path=bash $PWD/tests/sendmail.sh" -S 127.0.0.1:8080 scripts/router.php > /tmp/phurl-server.log 2>&1 &
           for i in {1..10}; do curl -fsS http://127.0.0.1:8080/ > /tmp/phurl-home && break || sleep 1; done
           grep -q 'Shorten' /tmp/phurl-home
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/phurl3db.sql)" = 404
@@ -54,6 +56,7 @@ jobs:
           test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:8080/api/create.php)" = 403
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/missing)" = 404
           bash tests/http.sh
+          bash tests/reset.sh
       - name: Server error log
         if: failure()
         run: tail -100 /tmp/phurl-server.log || true
