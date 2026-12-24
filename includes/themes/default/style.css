@@ -338,3 +338,11 @@ a:focus-visible, button:focus-visible, input:focus-visible { outline: 2px solid 
 .user-admin-form input:not([type=checkbox]) { box-sizing: border-box; max-width: 100%; padding: 7px; }
 .user-admin-form button { justify-self: start; }
 .user-admin details summary { cursor: pointer; font-weight: bold; }
+
+#shorten #shorten-options { display: block; text-align: left; max-width: 500px; margin: 20px auto; }
+#shorten #show-options { display: list-item; text-decoration: none; cursor: pointer; font-weight: bold; margin: 0 0 8px; }
+.shorten-choices { border: 1px solid #d2dce3; border-radius: 5px; padding: 12px; display: grid; gap: 10px; }
+.shorten-choice { display: flex; align-items: center; gap: 8px; line-height: 1.5; }
+.shorten-choice input { margin: 0; }
+.custom-alias-label { font-size: .9em; color: #505c64; }
+#custom-alias { max-width: 100%; box-sizing: border-box; padding: 7px; }

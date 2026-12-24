@@ -1,39 +1,33 @@
-
+<?php $consecutiveDefault=get_phurl_option('shortcode_type')==='c'; ?>
 <div id="shorten">
-	<img src="<?php echo h(get_phurl_option('theme_path')); ?>enter-url-here.png" alt="Enter web address here" />
-<form id="surlform">	
-<div id="url-box">
-		<div id="input"><input type="text" id="url" aria-label="Web address to shorten" autocomplete="off" /></div>
-		<button id="button">Shorten</button>
-		<button type="button" id="hbutton">View Stats</button>
-		<div class="clear"></div>
-	</div>
-</form>
-<section id="shorten-result" aria-live="polite" hidden>
-<h3>Short URL has been created!</h3>
-<p>Original address: <span id="result-original"></span> (<span id="result-original-length"></span> characters)</p>
-<p>Short URL: <a id="result-short"></a> (<span id="result-short-length"></span> characters)</p>
-<button type="button" id="copy-short">Copy short URL</button> <span id="copy-message" role="status"></span>
-</section>
-	
-	<button type="button" id="show-options" aria-expanded="false" aria-controls="shorten-options">[+] Show Shortening Options</button>
-	<div id="shorten-options" hidden>
-		<table>
-            <tr><td><label for="alias-default">Site default</label></td><td><input id="alias-default" type="radio" name="alias-type" value="default" checked /></td></tr>
-			<tr>
-				<td><label for="alias-short">Consecutive (Short)</label></td>
-				<td><input id="alias-short" type="radio" name="alias-type" value="short" /></td>
-			</tr>
-			<tr>
-				<td><label for="alias-long">Random (Longer)</label></td>
-				<td><input id="alias-long" type="radio" name="alias-type" value="long" /></td>
-			</tr>
-			<tr>
-				<td><label for="alias-custom">Custom</label></td>
-				<td><input id="alias-custom" type="radio" name="alias-type" value="custom" /> <input type="text" id="custom-alias" maxlength="40" aria-label="Custom alias" disabled /></td>
-			</tr>
-		</table>
-	</div>
+    <img src="<?php echo h(get_phurl_option('theme_path')); ?>enter-url-here.png" alt="Enter web address here">
+    <form id="surlform" method="post" action="/api/create.php">
+        <input type="hidden" name="csrf" value="<?php echo htmlspecialchars(csrf_token(),ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8'); ?>">
+        <input type="hidden" name="response" value="html">
+        <div id="url-box">
+            <div id="input"><input type="text" name="url" id="url" aria-label="Web address to shorten" autocomplete="off" inputmode="url" required maxlength="4096"></div>
+            <button id="button" type="submit">Shorten</button>
+            <button type="button" id="hbutton">View Stats</button>
+            <div class="clear"></div>
+        </div>
+        <details id="shorten-options">
+            <summary id="show-options">Shortening options</summary>
+            <fieldset class="shorten-choices">
+                <legend>Short URL format</legend>
+                <label class="shorten-choice"><input id="alias-short" type="radio" name="mode" data-mode="short" value="<?php echo $consecutiveDefault?'default':'short'; ?>"<?php if ($consecutiveDefault): ?> checked<?php endif; ?>> Consecutive (short)</label>
+                <label class="shorten-choice"><input id="alias-long" type="radio" name="mode" data-mode="long" value="<?php echo $consecutiveDefault?'long':'default'; ?>"<?php if (!$consecutiveDefault): ?> checked<?php endif; ?>> Random (longer)</label>
+                <label class="shorten-choice"><input id="alias-custom" type="radio" name="mode" data-mode="custom" value="custom"> Custom alias</label>
+                <label class="custom-alias-label" for="custom-alias">Custom alias (only when Custom is selected)</label>
+                <input type="text" id="custom-alias" name="a" maxlength="40" autocomplete="off" placeholder="my-link">
+            </fieldset>
+        </details>
+    </form>
+    <section id="shorten-result" aria-live="polite" hidden>
+    <h3>Short URL has been created!</h3>
+    <p>Original address: <span id="result-original"></span> (<span id="result-original-length"></span> characters)</p>
+    <p>Short URL: <a id="result-short"></a> (<span id="result-short-length"></span> characters)</p>
+    <button type="button" id="copy-short">Copy short URL</button> <span id="copy-message" role="status"></span>
+    </section>
 </div>
 
 <?php
