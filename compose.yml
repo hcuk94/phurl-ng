@@ -3,6 +3,7 @@ services:
     build: .
     restart: unless-stopped
     environment:
+      PHURL_REPUTATION_DENY_HOSTS: ${PHURL_REPUTATION_DENY_HOSTS:-}
       PHURL_DB_HOST: db
       PHURL_DB_NAME: phurl3
       PHURL_DB_USER: phurl

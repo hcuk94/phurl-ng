@@ -15,6 +15,7 @@ COPY includes/config.php includes/functions.php includes/version.php includes/st
 COPY includes/themes/default/header.php includes/themes/default/footer.php includes/themes/default/phurl.js includes/themes/default/style.css includes/themes/default/enter-url-here.png includes/themes/default/
 COPY includes/themes/default/forms/shorten.php includes/themes/default/forms/
 COPY images/ images/
+COPY includes/DestinationReputation.php includes/
 COPY scripts/create-admin.php /opt/phurl/create-admin.php
 # Keep the initializer outside the HTTP document root.
 RUN sed -i "s|__DIR__.'/../includes/|'/var/www/html/includes/|g" /opt/phurl/create-admin.php \
