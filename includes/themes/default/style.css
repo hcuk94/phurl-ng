@@ -431,3 +431,6 @@ a:focus-visible, button:focus-visible, input:focus-visible { outline: 2px solid 
 .setting-notice { padding: 10px; margin: 12px auto; max-width: 720px; border: 1px solid; overflow-wrap: anywhere; }
 .setting-success { color: #14532d; background: #ecfdf3; border-color: #86c69a; }
 .setting-info { color: #334155; background: #f1f5f9; border-color: #cbd5e1; }
+
+/* Alternative themes supply a text heading and visible URL label. */
+.theme-shorten-heading, .theme-url-label { display: none; }

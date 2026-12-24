@@ -22,14 +22,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['form'] ?? '') === 'check_u
     }
 }
 $WORKING_DIR = '../';
-if (file_exists("../".get_phurl_option('theme_path') . "header.php")) {
-        include ("../".get_phurl_option('theme_path') . "header.php");
-
-} else {
-        die ("<h2>Could not load theme</h2>");
-}
 $settingNotice = null;
 $settingNoticeClass = 'setting-info';
+$availableThemes = phurl_themes();
 $shortCodeType = array('r'=>'random', 'c'=>'consecutive');
 $db_result = db_query("SELECT * FROM ".DB_PREFIX."options");
 while ($db_row = db_fetch_assoc($db_result)) {
@@ -39,7 +34,15 @@ if (isset($_POST['form']) && isset($_POST['data'])) {
 	require_csrf();
 	$form = strtolower(trim(request_string($_POST['form'] ?? "")));
 	$data = trim(request_string($_POST['data'] ?? ""));
-	if (in_array($form, array('theme_path','phurl_version', 'phurl_numericalversion'))) {
+	if ($form === 'theme_path') {
+        $themePath = phurl_theme_path($data, $availableThemes);
+        if ($themePath === null) {
+            $_ERROR[] = 'Select an available theme.';
+        } else {
+            $data = $themePath;
+            if ($data === ($options['theme_path'] ?? '')) $settingNotice = 'No changes were made.';
+        }
+    } elseif (in_array($form, array('phurl_version', 'phurl_numericalversion'))) {
 		$_ERROR[] = "The options you tried to edit is restricted on this panel. If you need to edit one of these, please do it manually.<br />";
 	} elseif (!in_array($form, array('shortcode_type', 'site_url', 'site_title', 'site_slogan', 'api_limit', 'pr_email', 'user_sett'))) {
 		$_ERROR[] = "The option you tried to edit is unknown.<br />";
@@ -61,8 +64,10 @@ if (isset($_POST['form']) && isset($_POST['data'])) {
 		$settingNotice = "Settings updated successfully. You may need to refresh to see changes.";
 		$settingNoticeClass = 'setting-success';
 		$options[$form] = $data;
+        unset($_CACHE['option'][$form]);
 	}
 }
+include __DIR__.'/../includes/themes/default/header.php';
 ?>
 <div id="panel">
 <h3>Site admin</h3>
@@ -102,8 +107,16 @@ Site url: <input type="text" name="data" value="<?php echo htmlspecialchars((str
 </form>
 <br />
 <form method="post" action="admin/site.php"><input type="hidden" name="csrf" value="<?php echo h(csrf_token()); ?>">
-Theme path: <input type="text" name="data" value="<?php echo htmlspecialchars((string)$options['theme_path'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>" size="32" disabled="disabled"><br />
-<input type="submit" name="submit" value="Update" disabled="disabled">
+<label for="theme-select">Theme:</label>
+<select id="theme-select" name="data">
+<?php foreach ($availableThemes as $id => $theme): ?>
+<option value="<?php echo h($id); ?>"<?php if ($id === phurl_theme_id((string)($options['theme_path'] ?? ''), $availableThemes)) echo ' selected'; ?>><?php echo h($theme['name']); ?></option>
+<?php endforeach; ?>
+</select><br />
+<?php if (!in_array((string)($options['theme_path'] ?? ''), array_map(static fn($id) => phurl_theme_path($id, $availableThemes), array_keys($availableThemes)), true)): ?>
+<p>Configured theme unavailable: the Classic v3 fallback is active. Select an installed theme to save a new setting.</p>
+<?php endif; ?>
+<input type="submit" name="submit" value="Update">
 <input type="hidden" name="form" value="theme_path">
 </form>
 <br />
@@ -172,9 +185,5 @@ foreach ($userSett as $value => $name) {
 
 </div>
 <?php
-if (file_exists("../".get_phurl_option('theme_path') . "footer.php")) {
-        include ("../".get_phurl_option('theme_path') . "footer.php");
-} else {
-        die ("<h2>Could not load theme</h2>");
-}
+include __DIR__.'/../includes/themes/default/footer.php';
 ?>

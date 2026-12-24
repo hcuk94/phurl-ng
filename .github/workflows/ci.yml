@@ -44,6 +44,7 @@ jobs:
           php tests/version.php
           php tests/country-proxy.php
           php tests/click-budget.php
+          php tests/theme-registry.php
           if [[ "$GITHUB_REF_TYPE" == tag ]]; then test "$GITHUB_REF_NAME" = "v$(tr -d '\n' < VERSION)"; fi
       - name: Initialize database and run security smoke
         run: |
