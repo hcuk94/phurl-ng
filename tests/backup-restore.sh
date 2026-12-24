@@ -106,6 +106,40 @@ test "${#key}" = 64
 equal "$(status -H "Authorization: Bearer $key" "$base/api/stats.php?alias=backup-ordinary")" 200
 clicks=$(node -e 'console.log(JSON.parse(require("fs").readFileSync(process.argv[1])).clicks)' "$scratch/body")
 test "$clicks" = 2
+# Optional versioned moderation/report fixtures are exercised when present.
+# Fail on a broken route if files are present; only the pre-feature baseline skips.
+moderation_fixture=0
+report_fixture=0
+if [[ -f admin/moderation.php ]]; then
+  moderation_fixture=1
+  equal "$(status -b "$cookie" --data-urlencode "csrf=$csrf" -d 'url=https://example.invalid/backup-quarantined&mode=custom&a=backup-quarantined&response=json' "$base/api/create.php")" 200
+  equal "$(status -b "$cookie" "$base/admin/moderation.php?alias=backup-quarantined")" 200
+  moderation_id=$(sed -n 's/.*name="id" value="\([0-9]*\)".*/\1/p' "$scratch/body" | head -1)
+  test -n "$moderation_id"
+  equal "$(status -b "$cookie" --data-urlencode "csrf=$csrf" -d "id=$moderation_id&action=quarantine&confirm=yes&reason=backup-moderation-fixture" "$base/admin/moderation.php")" 303
+  equal "$(status "$base/backup-quarantined")" 404
+else
+  echo 'Baseline has no moderation route; v2 fixture skipped.'
+fi
+if [[ -f report.php || -f admin/reports.php ]]; then
+  test -f report.php
+  test -f admin/reports.php
+  test "$moderation_fixture" = 1
+  report_fixture=1
+  curl -fsS -c "$scratch/reporter" "$base/report.php" > "$scratch/report-form"
+  report_csrf=$(get_csrf "$scratch/report-form")
+  test -n "$report_csrf"
+  equal "$(status -b "$scratch/reporter" --data-urlencode "csrf=$report_csrf" -d 'alias=backup-quarantined&category=other&details=backup-report-fixture' "$base/report.php")" 303
+  equal "$(status -b "$cookie" "$base/admin/reports.php?status=pending")" 200
+  grep -q 'backup-report-fixture' "$scratch/body"
+  report_id=$(sed -n 's/.*name="id" value="\([0-9]*\)".*/\1/p' "$scratch/body" | head -1)
+  test -n "$report_id"
+  equal "$(status -b "$cookie" --data-urlencode "csrf=$csrf" -d "id=$report_id&action=review&confirm=yes&reason=backup-review-fixture" "$base/admin/reports.php")" 303
+  equal "$(status -b "$cookie" --data-urlencode "csrf=$csrf" -d "id=$report_id&action=resolve&confirm=yes&reason=backup-resolve-fixture" "$base/admin/reports.php")" 303
+  equal "$(status "$base/backup-quarantined")" 404
+else
+  echo 'Baseline has no public/admin abuse reporting routes; v3 fixture skipped.'
+fi
 # Check packaged migration tool when this script is run on a versioned candidate.
 if [[ -f scripts/migrate.php ]]; then src exec -T app php /opt/phurl/migrate.php --check; fi
 # Stop application writes before capturing the complete database.
@@ -151,3 +185,27 @@ equal "$(status "$base/backup-expired")" 404
 equal "$(status "$base/backup-deleted")" 404
 equal "$(status -b "$cookie" --data-urlencode "csrf=$csrf" -d 'url=https://example.invalid/reuse&response=json&mode=custom&a=backup-deleted' "$base/api/create.php")" 409
 echo 'Fresh isolated restore: login, retained bearer token, click counts, redirects, password, expiry and reserved tombstone verified.'
+
+# Verify public behavior and administrator audit history survived the restore.
+if [[ "$moderation_fixture" = 1 ]]; then
+  equal "$(status "$base/backup-quarantined")" 404
+  ! grep -Fq 'https://example.invalid/backup-quarantined' "$scratch/body"
+  ! grep -qi '^Location:' "$scratch/headers"
+  equal "$(status "$base/backup-quarantined-")" 404
+  equal "$(status -b "$cookie" "$base/admin/moderation.php?alias=backup-quarantined")" 200
+  grep -q 'Quarantined' "$scratch/body"
+  grep -q 'backup-moderation-fixture' "$scratch/body"
+  echo 'Restored quarantine remains enforced; administrator moderation audit retained.'
+fi
+if [[ "$report_fixture" = 1 ]]; then
+  equal "$(status "$base/admin/reports.php?status=resolved")" 302
+  equal "$(status -b "$cookie" "$base/admin/reports.php?status=resolved")" 200
+  grep -q 'backup-report-fixture' "$scratch/body"
+  grep -q 'Reviewed UTC' "$scratch/body"
+  grep -q 'backup-review-fixture' "$scratch/body"
+  grep -q 'Resolved UTC' "$scratch/body"
+  grep -q 'backup-resolve-fixture' "$scratch/body"
+  equal "$(status -b "$cookie" "$base/admin/reports.php?status=pending")" 200
+  grep -q '0 report(s)' "$scratch/body"
+  echo 'Restored resolved report retains public submission, reviewer/resolver audit and queue status.'
+fi
