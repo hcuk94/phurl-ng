@@ -91,7 +91,7 @@ run_case() {
             invalid=$((invalid+1))
         fi
     done
-    printf '%s concurrency results: admitted=%d limited=%d incorrect/status/error=%d successful-valid=%d\n' "$kind" "$allowed" "$denied" "$invalid" "$good"
+    printf '%s concurrency results: admitted=%d limited=%d unexpected_or_transport_errors=%d successful-valid=%d\n' "$kind" "$allowed" "$denied" "$invalid" "$good"
     (( allowed == limit && denied == number-limit && invalid == 0 && good > 0 )) || return 1
     fixture "prime-$kind" || return 1
     # Same IP should still be able to use an unrelated correct credential

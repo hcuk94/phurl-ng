@@ -1,9 +1,10 @@
 name: Authentication concurrency
 on:
   push:
-    branches: [stasiek/issue-60-auth-baseline]
+    branches: [master]
   pull_request:
-    branches: [master, 'stasiek/issue-33-rate-limits']
+    branches: [master]
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
