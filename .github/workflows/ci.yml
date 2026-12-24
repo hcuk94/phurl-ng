@@ -117,6 +117,8 @@ jobs:
           docker compose exec -T -e PHURL_TEST_RELEASE_CACHE=1 app php < tests/release-cache-fixture.php
           docker compose exec -T app php -r 'require "/var/www/html/includes/config.php"; require "/var/www/html/includes/functions.php"; db_connect(); db_query("UPDATE ".DB_PREFIX."options SET value=? WHERE `option`=?", ["https://localhost:18443","site_url"]);'
           PHURL_TEST_RELEASE_CACHE=1 node tests/browser.mjs
+      - name: Default public and explicit intranet destination policy
+        run: bash tests/destination-literals-http.sh
       - name: Enforce local reputation policy in isolated containers
         run: PHURL_REPUTATION_TEST=1 BASE_URL=http://localhost:18080 bash tests/reputation-http.sh
       - name: Isolated application diagnostics

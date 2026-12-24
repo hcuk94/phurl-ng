@@ -31,6 +31,27 @@ foreach ([
 ] as $index => [$value, $expected]) {
     $assertPolicy(UrlPolicy::validWebDestination($value), $expected, "destination #".$index);
 }
+// The origin syntax check deliberately stays separate from destination policy.
+foreach ([
+    ['https://8.8.8.8/',true,true], ['https://[2606:4700::1111]/',true,true],
+    ['https://[::ffff:8.8.8.8]/',true,true],
+    ['https://10.0.0.1/',false,true], ['https://172.16.0.1/',false,true],
+    ['https://192.168.1.1/',false,true], ['https://127.0.0.1/',false,true],
+    ['https://169.254.169.254/',false,true], ['https://100.64.1.1/',false,true],
+    ['https://[::ffff:127.0.0.1]/',false,true], ['https://[::1]/',false,true],
+    ['https://[fd00::1]/',false,true], ['https://[fe80::1]/',false,true],
+    ['https://localhost/',false,true], ['https://localhost./',false,true],
+    ['https://0.0.0.0/',false,false], ['https://224.0.0.1/',false,false],
+    ['https://255.255.255.255/',false,false], ['https://192.0.2.1/',false,false],
+    ['https://[2001:db8::1]/',false,false], ['https://[ff02::1]/',false,false],
+    ['https://[::]/',false,false], ['https://[2002:7f00:1::]/',false,false],
+    ['https://[64:ff9b::7f00:1]/',false,false], ['https://127.1/',false,false],
+    ['https://0x7f000001/',false,false], ['https://2130706433/',false,false],
+    ['https://example.invalid/',true,true],
+] as [$url,$public,$intranet]) {
+    $assertPolicy(UrlPolicy::validWebTarget($url,false),$public,"public target ".$url);
+    $assertPolicy(UrlPolicy::validWebTarget($url,true),$intranet,"intranet target ".$url);
+}
 foreach ([
     ['mailto:contact+tag@example.invalid', true],
     ['MAILTO:one.two@example.invalid', true],

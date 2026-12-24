@@ -249,7 +249,7 @@ function valid_mailto_destination($url) {
     return \Phurl\Links\UrlPolicy::validMailtoDestination($url);
 }
 function valid_destination($url) {
-    return valid_web_destination($url) || (PHURL_ALLOW_MAILTO && valid_mailto_destination($url));
+    return \Phurl\Links\UrlPolicy::validWebTarget($url,PHURL_ALLOW_INTRANET_LITERALS) || (PHURL_ALLOW_MAILTO && valid_mailto_destination($url));
 }
 function valid_site_origin($url) {
     if (!valid_web_destination($url)) { return false; }
@@ -290,7 +290,7 @@ function get_link($alias) {
     $result = db_query("SELECT * FROM ".DB_PREFIX."urls WHERE BINARY code=? OR BINARY alias=?", [$alias,$alias]);
     if (db_num_rows($result) !== 1) { return false; }
     $link = db_fetch_assoc($result);
-    if (!$link || $link['url'] === '' || phurl_link_expired($link['expire_date'])) { return false; }
+    if (!$link || $link['url'] === '' || phurl_link_expired($link['expire_date']) || !valid_destination($link['url'])) { return false; }
     if (destination_reputation($link['url']) !== \Phurl\Security\ReputationVerdict::Allowed) { return false; }
     return $link;
 }

@@ -19,6 +19,41 @@ final class UrlPolicy
         if (!$parts || !isset($parts['scheme'], $parts['host']) || isset($parts['user']) || isset($parts['pass'])) { return false; }
         return in_array(strtolower($parts['scheme']), ['http','https'], true) && filter_var($url, FILTER_VALIDATE_URL) !== false;
     }
+    /** Destination policy only; a private address can still be the site's own origin. */
+    public static function validWebTarget(mixed $url, bool $allowIntranet=false): bool {
+        if (!self::validWebDestination($url)) { return false; }
+        $host=self::canonicalHost((string)parse_url($url,PHP_URL_HOST));
+        if ($host===null) { return false; }
+        if ($host==='localhost' || str_ends_with($host,'.localhost')) { return $allowIntranet; }
+        if (filter_var($host,FILTER_VALIDATE_IP)===false) { return true; } // no DNS resolution
+        $packed=inet_pton($host);
+        if ($packed===false) { return false; }
+        // Treat IPv4-mapped IPv6 exactly as the corresponding IPv4 literal.
+        if (strlen($packed)===16 && substr($packed,0,12)===str_repeat("\0",10)."\xff\xff") {
+            $packed=substr($packed,12);
+        }
+        $first=ord($packed[0]); $second=ord($packed[1]);
+        $address=inet_ntop($packed);
+        if (strlen($packed)===4) {
+            // Unspecified/current-net and multicast/reserved/broadcast are not intranet targets.
+            if ($first===0 || $first>=224) { return false; }
+            if (filter_var($address,FILTER_VALIDATE_IP,FILTER_FLAG_GLOBAL_RANGE)!==false) { return true; }
+            return $allowIntranet && (
+                $first===10 || $first===127 || ($first===172 && $second>=16 && $second<=31) ||
+                ($first===192 && $second===168) || ($first===169 && $second===254) ||
+                ($first===100 && $second>=64 && $second<=127)
+            );
+        }
+        // IPv6 global unicast only; exclude embedded-address transition
+        // mechanisms whose apparent prefix cannot establish a global target.
+        if (($first&0xe0)===0x20 && substr($packed,0,2)!=="\x20\x02" &&
+            substr($packed,0,4)!=="\x20\x01\0\0" &&
+            filter_var($address,FILTER_VALIDATE_IP,FILTER_FLAG_GLOBAL_RANGE)!==false) { return true; }
+        return $allowIntranet && (
+            $packed===str_repeat("\0",15)."\x01" ||
+            ($first&0xfe)===0xfc || ($first===0xfe && ($second&0xc0)===0x80)
+        );
+    }
     /**
      * Normalize a destination without I/O, retaining only supported syntax.
      * The result is data for storage/client redirects, not a fetched endpoint.
