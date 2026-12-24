@@ -42,7 +42,10 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
 }
 $apiKey = authenticated_api_key(true);
 if ($apiKey === false) { respond_create('08', null, 401); }
-if (!consume_api_limit($apiKey)) { respond_create('11', null, 429); }
+if (!consume_api_limit($apiKey, $retryAfter)) {
+    header('Retry-After: '.(string)(int)$retryAfter);
+    respond_create('11', null, 429);
+}
 $url = trim(request_string($_POST['url'] ?? ''));
 $alias = trim(request_string($_POST['a'] ?? ''));
 $mode = request_string($_POST['mode'] ?? 'default');

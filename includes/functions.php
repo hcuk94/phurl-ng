@@ -1,4 +1,6 @@
 <?php
+require_once __DIR__.'/UrlPolicy.php';
+require_once __DIR__.'/country-attribution.php';
 // Session defaults apply before any HTML is sent.
 ini_set('display_errors', '0');
 ini_set('session.use_strict_mode', '1');
@@ -223,20 +225,13 @@ function require_csrf() {
     }
 }
 function valid_alias($alias) {
-    return is_string($alias) && preg_match('/^[a-zA-Z0-9_](?:[a-zA-Z0-9_-]{0,38}[a-zA-Z0-9_])?$/D', $alias)
-        && !in_array(strtolower($alias), ['admin','api','assets','includes','images','index','go','password','password_reset','update_url'], true);
+    return \Phurl\Links\UrlPolicy::validAlias($alias);
 }
 function valid_web_destination($url) {
-    if (!is_string($url) || strlen($url) > 4096 || preg_match('/[\x00-\x20\x7f\\\\]/', $url)) { return false; }
-    $parts = parse_url($url);
-    if (!$parts || !isset($parts['scheme'], $parts['host']) || isset($parts['user']) || isset($parts['pass'])) { return false; }
-    return in_array(strtolower($parts['scheme']), ['http','https'], true) && filter_var($url, FILTER_VALIDATE_URL) !== false;
+    return \Phurl\Links\UrlPolicy::validWebDestination($url);
 }
-// A deliberately conservative subset of RFC 6068: one plain ASCII mailbox.
-// No escaped bytes, list of recipients, message headers, subject or body.
 function valid_mailto_destination($url) {
-    if (!is_string($url) || strlen($url)>261 || !preg_match('~^mailto:([A-Za-z0-9._+-]+@[A-Za-z0-9.-]+)$~iD', $url, $matches)) { return false; }
-    return filter_var($matches[1], FILTER_VALIDATE_EMAIL) !== false;
+    return \Phurl\Links\UrlPolicy::validMailtoDestination($url);
 }
 function valid_destination($url) {
     return valid_web_destination($url) || (PHURL_ALLOW_MAILTO && valid_mailto_destination($url));
@@ -275,8 +270,10 @@ function get_link($alias) {
     return $link;
 }
 function record_click($code) {
-    // Keep aggregate statistics without forwarding user data to external services.
-    db_query("INSERT INTO ".DB_PREFIX."stats (alias,country,clicks) SELECT code, 'Unknown', 1 FROM ".DB_PREFIX."urls WHERE BINARY code=? AND url<>'' ON DUPLICATE KEY UPDATE clicks=clicks+1", [$code]);
+    // Only store a coarse country code from an explicitly trusted offline proxy,
+    // or Unknown. Never store visitor addresses or forward them for analytics.
+    $country=phurl_click_country($_SERVER);
+    db_query("INSERT INTO ".DB_PREFIX."stats (alias,country,clicks) SELECT code, ?, 1 FROM ".DB_PREFIX."urls WHERE BINARY code=? AND url<>'' ON DUPLICATE KEY UPDATE clicks=clicks+1", [$country,$code]);
 }
 function phurl_click_summary(string $code): array {
     $rows=db_query("SELECT country,SUM(clicks) AS clicks,SUM(SUM(clicks)) OVER () AS total FROM ".DB_PREFIX."stats WHERE BINARY alias=? GROUP BY country ORDER BY clicks DESC,country ASC LIMIT 5", [$code]);
@@ -441,22 +438,134 @@ function authenticated_api_key($allowBrowser) {
     }
     return false;
 }
-function consume_api_limit($key) {
-    global $pdo;
-    $limit = max(1, min(10000, (int)get_phurl_option('api_limit')));
-    $pdo->beginTransaction();
-    db_query("INSERT IGNORE INTO ".DB_PREFIX."api (apiKey,time,remain) VALUES (?,?,?)", [$key,time(),$limit]);
-    $row = db_fetch_assoc(db_query("SELECT remain,time FROM ".DB_PREFIX."api WHERE apiKey=? FOR UPDATE", [$key]));
-    if ((int)$row['time'] <= time()-3600) {
-        db_query("UPDATE ".DB_PREFIX."api SET remain=?, time=? WHERE apiKey=?", [$limit-1,time(),$key]);
-    } elseif ((int)$row['remain'] > 0) {
-        db_query("UPDATE ".DB_PREFIX."api SET remain=remain-1 WHERE apiKey=?", [$key]);
-    } else {
-        $pdo->rollBack(); return false;
+// Use the transport peer selected by the web server, not request headers.
+// A trusted reverse proxy may resolve the client address at the web-server
+// boundary. IPv4-mapped IPv6 shares the IPv4 bucket; IPv6 is grouped per /64.
+// Missing/invalid peer addresses share an intentionally conservative bucket.
+function api_rate_source(array $server): string {
+    $address = $server['REMOTE_ADDR'] ?? '';
+    $packed = is_string($address) && filter_var($address, FILTER_VALIDATE_IP) !== false ? inet_pton($address) : false;
+    if ($packed === false) { return 'unknown'; }
+    if (strlen($packed) === 4) { return 'v4:'.bin2hex($packed); }
+    if (substr($packed, 0, 12) === str_repeat("\0", 10)."\xff\xff") {
+        return 'v4:'.bin2hex(substr($packed, 12));
     }
-    $pdo->commit(); return true;
+    return 'v6-64:'.bin2hex(substr($packed, 0, 8));
 }
 
+function api_rate_bucket(string $bucket): string {
+    return hash('sha256', 'phurl:api-rate:v1:'.$bucket);
+}
+
+function api_rate_setting(string $name, int $default): int {
+    $value = getenv($name);
+    if ($value === false || $value === '') { return $default; }
+    // Invalid operator settings must not silently turn limits into unlimited ones.
+    if (!ctype_digit($value) || (int)$value < 1 || (int)$value > 100000) {
+        http_response_code(503); exit('Invalid rate-limit configuration.');
+    }
+    return (int)$value;
+}
+
+// An account retains its existing configurable hourly allowance, shared
+// across browser sessions, API tokens and both API endpoints. Guest traffic
+// has an additional global ceiling and per-source limit, so one guest
+// cannot exhaust the guest allowance and guests cannot take every slot.
+function consume_api_limit($key, &$retryAfter = null): bool {
+    $id = db_query("SELECT id FROM ".DB_PREFIX."users WHERE apiKey=? AND (id=1 OR suspended='0')", [$key])->fetchColumn();
+    $retryAfter = 1;
+    if ($id === false) { return false; }
+    $accountLimit = max(1, min(10000, (int)get_phurl_option('api_limit')));
+    $globalLimit = api_rate_setting('PHURL_RATE_GLOBAL_LIMIT', 10000);
+    $guestGlobalLimit = api_rate_setting('PHURL_RATE_GUEST_GLOBAL_LIMIT', 1000);
+    $guestSourceLimit = api_rate_setting('PHURL_RATE_GUEST_SOURCE_LIMIT', 20);
+    if ($guestGlobalLimit >= $globalLimit || $guestSourceLimit > $guestGlobalLimit) {
+        http_response_code(503); exit('Invalid rate-limit configuration.');
+    }
+    $buckets = ['instance' => $globalLimit];
+    if ((int)$id === 1) {
+        $buckets['guest-global'] = $guestGlobalLimit;
+        $buckets['guest-source:'.api_rate_source($_SERVER)] = min($accountLimit, $guestSourceLimit);
+    } else {
+        $buckets['account:'.(int)$id] = $accountLimit;
+    }
+    return consume_api_rate_buckets($buckets, $retryAfter);
+}
+
+// Keep PDO exceptions visible to this small transaction so a deadlock or
+// serialization failure can be retried safely. The shared db_query helper
+// deliberately terminates on database errors and is unchanged elsewhere.
+function api_rate_query(string $sql, array $parameters = []): PDOStatement {
+    global $pdo;
+    $statement = $pdo->prepare($sql);
+    foreach ($parameters as $index => $parameter) {
+        $statement->bindValue($index+1, $parameter, is_int($parameter) ? PDO::PARAM_INT : PDO::PARAM_STR);
+    }
+    $statement->execute();
+    return $statement;
+}
+
+function api_rate_retryable(PDOException $e): bool {
+    return (string)$e->getCode() === '40001';
+}
+
+// Reuse the indexed expiry table (separate, hashed API namespace). Lock the
+// instance bucket first on every request, so concurrent requests cannot
+// bypass a ceiling. All increments commit together, or none do.
+function consume_api_rate_buckets(array $buckets, &$retryAfter): bool {
+    global $pdo;
+    db_connect();
+    for ($attempt = 0; $attempt < 3; $attempt++) {
+        $now = time();
+        $expires = (intdiv($now, 3600)+1)*3600;
+        $retryAfter = max(1, $expires-$now);
+        try {
+            // No phantom reads are needed: the upsert locks each unique
+            // bucket. READ COMMITTED avoids gap locks from unrelated expiry
+            // scans and concurrent creation of previously unseen buckets.
+            api_rate_query("SET TRANSACTION ISOLATION LEVEL READ COMMITTED");
+            $pdo->beginTransaction();
+            foreach ($buckets as $bucket => $limit) {
+                $hash = api_rate_bucket($bucket);
+                api_rate_query("INSERT INTO ".DB_PREFIX."auth_attempts (bucket,expires,attempts) VALUES (?,?,0) ON DUPLICATE KEY UPDATE bucket=bucket", [$hash,$expires]);
+                $row = api_rate_query("SELECT attempts,expires FROM ".DB_PREFIX."auth_attempts WHERE bucket=? FOR UPDATE", [$hash])->fetch(PDO::FETCH_ASSOC);
+                if (!$row) { $pdo->rollBack(); return false; }
+                $attempts = (int)$row['expires'] <= $now ? 0 : (int)$row['attempts'];
+                if ($attempts >= $limit) {
+                    $retryAfter = max(1, (int)$row['expires']-time());
+                    $pdo->rollBack();
+                    return false;
+                }
+                $bucketExpires = (int)$row['expires'] <= $now ? $expires : (int)$row['expires'];
+                api_rate_query("UPDATE ".DB_PREFIX."auth_attempts SET attempts=?,expires=? WHERE bucket=?", [$attempts+1,$bucketExpires,$hash]);
+            }
+            $pdo->commit();
+            $retryAfter = 0;
+            break;
+        } catch (PDOException $e) {
+            if ($pdo->inTransaction()) { $pdo->rollBack(); }
+            if ($attempt === 2 || !api_rate_retryable($e)) {
+                error_log('Phurl API rate limit database error SQLSTATE '.(string)$e->getCode());
+                db_die(__FILE__, __LINE__, '');
+            }
+            usleep(random_int(1000, 20000));
+        }
+    }
+    // Cleanup only after a successful quota commit; denial never creates
+    // buckets, and cleanup contention cannot invalidate a successful charge.
+    // READ COMMITTED avoids expiry-range gap locks. The row limit bounds work.
+    try {
+        api_rate_query("SET TRANSACTION ISOLATION LEVEL READ COMMITTED");
+        $pdo->beginTransaction();
+        api_rate_query("DELETE FROM ".DB_PREFIX."auth_attempts WHERE expires<=? ORDER BY expires LIMIT 256", [$now]);
+        $pdo->commit();
+    } catch (PDOException $e) {
+        if ($pdo->inTransaction()) { $pdo->rollBack(); }
+        // Opportunistic cleanup can be retried on a later accepted request.
+        error_log('Phurl API rate limit cleanup deferred SQLSTATE '.(string)$e->getCode());
+    }
+    return true;
+}
 
 function consume_auth_attempt($bucket, $limit) {
     global $pdo;
