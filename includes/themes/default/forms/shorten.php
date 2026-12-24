@@ -1,6 +1,7 @@
 <?php $consecutiveDefault=get_phurl_option('shortcode_type')==='c'; ?>
 <div id="shorten">
     <img src="<?php echo h(get_phurl_option('theme_path')); ?>enter-url-here.png" alt="Enter web address here">
+    <?php if (PHURL_ALLOW_MAILTO): ?><p>HTTP, HTTPS or a single plain mailto address.</p><?php endif; ?>
     <form id="surlform" method="post" action="/api/create.php">
         <input type="hidden" name="csrf" value="<?php echo htmlspecialchars(csrf_token(),ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8'); ?>">
         <input type="hidden" name="response" value="html">
