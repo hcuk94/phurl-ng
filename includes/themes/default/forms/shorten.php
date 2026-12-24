@@ -20,6 +20,17 @@
                 <label class="custom-alias-label" for="custom-alias">Custom alias (only when Custom is selected)</label>
                 <input type="text" id="custom-alias" name="a" maxlength="40" autocomplete="off" placeholder="my-link">
             </fieldset>
+            <?php if (is_login()): ?>
+            <fieldset class="shorten-choices shorten-protection">
+                <legend>Optional link protection</legend>
+                <label for="create-expiry">Expire at (UTC)</label>
+                <input type="datetime-local" id="create-expiry" name="expire_date" step="1" aria-describedby="create-expiry-help">
+                <small id="create-expiry-help">Leave blank for no expiry.</small>
+                <label for="create-password">Link password</label>
+                <input type="password" id="create-password" name="password" minlength="12" maxlength="512" autocomplete="new-password" aria-describedby="create-password-help">
+                <small id="create-password-help">Leave blank for a public link. A password must be 12–512 bytes; it will not be shown after submission.</small>
+            </fieldset>
+            <?php endif; ?>
         </details>
     </form>
     <section id="shorten-result" aria-live="polite" hidden>

@@ -76,6 +76,13 @@ try {
   await evaluate("document.querySelector('button[name=confirm]').click()");
   await waitFor("document.body.textContent.includes('0 URL(s) found.') && document.querySelector('#url_list tbody') !== null");
   assert.equal(await evaluate("fetch('/browser-test').then(r=>r.status)"),404);
+  await navigate('/?atomic-creation-fixture=1',"document.querySelector('#surlform') !== null && document.readyState==='complete'");
+  await evaluate(`(()=>{document.querySelector('#shorten-options').open=true;document.querySelector('#url').value='https://example.org/browser-atomic';document.querySelector('#alias-custom').click();document.querySelector('#custom-alias').value='browser-atomic';document.querySelector('#create-expiry').value='2099-06-01T12:30:45';document.querySelector('#create-password').value='ci-browser-protection-only';document.querySelector('#button').click();})()`);
+  await waitFor("document.querySelector('#url').value==='https://localhost:18443/browser-atomic'");
+  assert.equal(await evaluate("document.querySelector('#create-password').value==='' && !document.body.textContent.includes('ci-browser-protection-only')"),true,'Client result does not expose password');
+  await navigate('/browser-atomic',"location.pathname==='/password.php' && document.body.textContent.includes('password protected')");
+  await navigate('/browser-atomic-',"location.pathname==='/browser-atomic-' && document.querySelector('#expire-date')!==null");
+  assert.equal(await evaluate("document.querySelector('#expire-date').value.startsWith('2099-06-01T12:30:45')"),true,'Client creation persisted expiry with protection');
   await call('Network.setCacheDisabled',{cacheDisabled:true});
   await call('Network.setBlockedURLs',{urls:['http://*','https://example.org/*','https://example.net/*','*phurl.*.js']});
   await navigate('/?no-js-fixture=1',"document.querySelector('#surlform') !== null && document.readyState==='complete'");
@@ -83,6 +90,11 @@ try {
   await evaluate("(()=>{document.querySelector('#shorten-options').open=true;document.querySelector('#url').value='https://example.org/nojs-browser';document.querySelector('#alias-custom').checked=true;document.querySelector('#custom-alias').value='nojs-browser-fixture';document.querySelector('#button').click();})()");
   await waitFor("location.pathname==='/api/create.php' && document.querySelector('#server-short-link')!==null");
   assert.equal(await evaluate("document.querySelector('#server-short-link').href==='https://localhost:18443/nojs-browser-fixture'"),true,'Native POST works without theme JavaScript');
+  await navigate('/?no-js-protected=1',"location.pathname==='/' && document.querySelector('#surlform') !== null && document.readyState==='complete'");
+  await evaluate("(()=>{document.querySelector('#shorten-options').open=true;document.querySelector('#url').value='https://example.org/nojs-protected';document.querySelector('#alias-custom').checked=true;document.querySelector('#custom-alias').value='nojs-protected';document.querySelector('#create-expiry').value='2099-06-01T12:30';document.querySelector('#create-password').value='ci-native-browser-protection';document.querySelector('#button').click();})()");
+  await waitFor("location.pathname==='/api/create.php' && document.querySelector('#server-short-link')!==null");
+  assert.equal(await evaluate("document.querySelector('#server-short-link').href==='https://localhost:18443/nojs-protected' && !document.body.textContent.includes('ci-native-browser-protection')"),true,'Native creation applies protection without echoing password');
+  await navigate('/nojs-protected',"location.pathname==='/password.php' && document.body.textContent.includes('password protected')");
   assert.deepEqual(errors,[]);
   console.log('Real HTTPS browser: original theme, login, bookmarklet prefill, shortening/result, structured live stats, redirect, search and confirmation deletion passed.');
 } finally {ws?.close();chrome?.kill();proxy.close();rmSync(dir,{force:true,recursive:true});}

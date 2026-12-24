@@ -164,8 +164,8 @@ function generate_code_rand() {
 	}
 	return $short;
 }
-function insert_url($url, $code, $alias, $apiKey) {
-	db_query("INSERT INTO ".DB_PREFIX."urls (url, code, alias, date_added, api, password, ip) VALUES (?, ?, ?, NOW(), ?, '', '')", [$url, $code, $alias, $apiKey]) or db_die(__FILE__, __LINE__, db_error());
+function insert_url($url, $code, $alias, $apiKey, ?string $expiry = null, string $passwordHash = '') {
+	db_query("INSERT INTO ".DB_PREFIX."urls (url, code, alias, date_added, api, password, ip, expire_date) VALUES (?, ?, ?, NOW(), ?, ?, '', ?)", [$url, $code, $alias, $apiKey, $passwordHash, $expiry]) or db_die(__FILE__, __LINE__, db_error());
 	return db_insert_id();
 }
 function update_url($id, $alias) {
@@ -197,6 +197,10 @@ function print_errors() {
         	}
 		echo "</span>\n";
 	}
+}
+function valid_link_password(string $password): bool {
+    $length = strlen($password);
+    return $length >= 12 && $length <= 512;
 }
 function hashPassword($password, $customSalt = '') {
     return password_hash(request_string($password), PASSWORD_ARGON2ID);

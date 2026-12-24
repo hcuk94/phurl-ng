@@ -346,3 +346,7 @@ a:focus-visible, button:focus-visible, input:focus-visible { outline: 2px solid 
 .shorten-choice input { margin: 0; }
 .custom-alias-label { font-size: .9em; color: #505c64; }
 #custom-alias { max-width: 100%; box-sizing: border-box; padding: 7px; }
+
+.shorten-protection { margin-top: 12px; min-width: 0; }
+.shorten-protection input { box-sizing: border-box; max-width: 100%; min-width: 0; padding: 7px; }
+.shorten-protection small { color: #505c64; }
