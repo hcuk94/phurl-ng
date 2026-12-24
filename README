@@ -66,6 +66,13 @@ See [the Phurl 2.4.2 compatibility review](docs/legacy-gap-analysis.md)
 for the recovered features, intentional security differences and remaining
 historical migration work. Search, pagination and confirmed link deletion
 are available in the administration panel; deleted links' identifiers
-remain reserved to prevent reassignment.
+remain reserved to prevent reassignment. HTTP and HTTPS are supported by
+default. Deployments migrating legacy mail links may explicitly set
+`PHURL_ALLOW_MAILTO=1` in their environment (including private Compose
+`.env`). Only a single plain ASCII email address is accepted, with no
+percent escapes, additional recipients or message headers; turning the
+setting off also disables resolution of existing mail links. Phurl never
+sends email or contacts a destination when resolving these links. Old
+FTP, media and custom-app schemes remain unsupported.
 
 Project versions use [Phurl-ng SemVer and release guidance](docs/releasing.md).

@@ -12,7 +12,7 @@ function respond_create($error, $url = null, $status = 400) {
         header('Content-Type: text/html; charset=UTF-8');
         define('PHURL',true);
         include __DIR__.'/../includes/themes/default/header.php';
-        $messages=['01'=>'Enter a web address.','02'=>'Enter a valid HTTP or HTTPS address.','04'=>'You cannot shorten an address from this site.','05'=>'Choose a valid shortening format and alias.','06'=>'This alias is already reserved.','07'=>'Use the shortening form.','08'=>'Sign in to shorten a URL.','11'=>'Shortening limit reached. Please try again later.'];
+        $messages=['01'=>'Enter a web address.','02'=>'Enter a supported destination address.','04'=>'You cannot shorten an address from this site.','05'=>'Choose a valid shortening format and alias.','06'=>'This alias is already reserved.','07'=>'Use the shortening form.','08'=>'Sign in to shorten a URL.','11'=>'Shortening limit reached. Please try again later.'];
         ?>
         <section class="stats-panel" id="server-shorten-result">
         <?php if ($url===null): ?>
