@@ -91,6 +91,13 @@ try {
     await call('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});
     await navigate('/admin/',"location.pathname==='/admin/' && document.querySelector('#url_list')!==null && document.readyState==='complete'");
     await themeScreenshot(theme+'-admin-desktop');
+    assert.equal(await evaluate("getComputedStyle(document.querySelector('#url_list th:last-child')).whiteSpace==='nowrap' && getComputedStyle(document.querySelector('#url_list tbody td:first-child')).whiteSpace==='nowrap'"),true,'IDs and action headings do not split across lines');
+    await navigate('/admin/users.php',"location.pathname==='/admin/users.php' && document.querySelector('#user-list')!==null && document.readyState==='complete'");
+    assert.equal(await evaluate(`(()=>{const row=document.querySelector('#user-list .user-actions form')?.closest('td');const a=row?.querySelector('a'),b=row?.querySelector('button');if(!a||!b||b.form.method!=='post'||!b.form.querySelector('input[name=csrf]'))return false;const sa=getComputedStyle(a),sb=getComputedStyle(b);return ['fontSize','fontWeight','lineHeight','color','backgroundColor','paddingTop','borderTopWidth'].every(k=>sa[k]===sb[k]);})()`),true,'User actions have consistent styling without weakening POST/CSRF');
+    await themeScreenshot(theme+'-users-desktop');
+    await call('Emulation.setDeviceMetricsOverride',{width:375,height:812,deviceScaleFactor:1,mobile:true});
+    await waitFor("innerWidth===375");
+    assert.equal(await evaluate("document.documentElement.scrollWidth<=innerWidth && document.querySelector('.user-table-scroll').scrollWidth>=document.querySelector('.user-table-scroll').clientWidth"),true,'User table scrolls inside page at mobile widths');
     await call('Emulation.clearDeviceMetricsOverride');
   }
   if (process.env.PHURL_TEST_RELEASE_CACHE==='1') {

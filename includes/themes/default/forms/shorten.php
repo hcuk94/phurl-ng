@@ -13,7 +13,7 @@
             <button type="button" id="hbutton" hidden>View Stats</button>
             <div class="clear"></div>
         </div>
-        <details id="shorten-options">
+        <details id="shorten-options"<?php if (($activeTheme ?? 'default') === 'classic-v2') echo ' open'; ?>>
             <summary id="show-options">Shortening options</summary>
             <fieldset class="shorten-choices">
                 <legend>Short URL format</legend>

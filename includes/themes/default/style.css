@@ -1,5 +1,5 @@
 body {
-  font: 13px "Trebuchet MS";
+  font: 13px "Trebuchet MS", Arial, sans-serif;
   color: #000;
   background-color: #fff;
   padding: 0px;
@@ -434,3 +434,15 @@ a:focus-visible, button:focus-visible, input:focus-visible { outline: 2px solid 
 
 /* Alternative themes supply a text heading and visible URL label. */
 .theme-shorten-heading, .theme-url-label { display: none; }
+
+/* Administrative tables keep identifiers/actions readable and scroll locally.
+ * POST actions retain native buttons but visually match neighbouring links. */
+#url_list th, #user-list th { white-space: nowrap; overflow-wrap: normal; }
+#url_list td:first-child, #url_list td:last-child, #user-list td:first-child { white-space: nowrap; overflow-wrap: normal; }
+#user-list tbody tr:nth-child(even) { background: #f7f9fa; }
+#user-list th, #user-list td { border-bottom: 1px solid #d2dce3; padding: 9px; vertical-align: top; overflow-wrap: anywhere; }
+#panel .user-actions { display: table-cell; }
+#panel .user-actions form { display: inline; margin: 0; }
+#panel .user-actions a, #panel .user-actions button { display: inline-block; font: inherit; line-height: inherit; color: #0000cc; background: transparent; border: 0; padding: 0; margin: 0 .5em .25em 0; text-decoration: none; cursor: pointer; }
+#panel .user-actions a:hover, #panel .user-actions button:hover { color: #0000cc; background: transparent; text-decoration: underline; }
+@media (max-width: 650px) { #user-list { min-width: 620px; } }

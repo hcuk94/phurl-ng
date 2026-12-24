@@ -46,3 +46,6 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
     #shorten { padding: 16px; }
     #shorten #url-box #button, #shorten #url-box #hbutton { padding: 8px 7px; }
 }
+
+#panel .user-actions a, #panel .user-actions button { color: var(--accent-dark); }
+#panel .user-actions a:hover, #panel .user-actions button:hover { color: var(--accent-dark); background: transparent; text-decoration: underline; }

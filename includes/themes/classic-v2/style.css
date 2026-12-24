@@ -32,6 +32,7 @@ h2 { font: bold 17px "Trebuchet MS", sans-serif; letter-spacing: 1px; padding: 0
 #bookmarklets { max-width: none; margin: 16px 0; padding: 5px; background: #eee; }
 #bookmarklets h3 { margin: 0 0 4px; }
 #panel, .user-admin { font: 14px Arial, sans-serif; margin: 0; }
-#url_list th, #url_list td { padding: 3px; background: #eee; border: 1px solid #fff; color: #000; }
+#url_list th, #url_list td, #user-list th, #user-list td { padding: 3px; background: #eee; border: 1px solid #fff; color: #000; }
+#url_list, #user-list { min-width: 620px; }
 #url_list th { font-weight: bold; }
 #footer { border: 0; margin-top: 16px; }
