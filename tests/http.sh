@@ -22,6 +22,12 @@ key=$(sed -n 's/.*id="new-api-key">\([a-f0-9]\{64\}\)<.*/\1/p' "$tmp/body")
 test "${#key}" = 64
 equal "$(status -H "Authorization: Bearer $key" -d "url=https://example.net&response=json&a=api-test" "$base/api/create.php")" 200
 equal "$(status -H "Authorization: Bearer $key" "$base/api/stats.php?alias=api-test")" 200
+curl -fsS -D "$tmp/api-headers" -o "$tmp/api-json" -H "Authorization: Bearer $key" "$base/api/stats.php?alias=api-test"
+grep -qi "^Content-Type: application/json" "$tmp/api-headers"
+grep -qi "^X-Content-Type-Options: nosniff" "$tmp/api-headers"
+node -e 'const r=JSON.parse(require("fs").readFileSync(process.argv[1])); if (r.code!=="200" || "api" in r.data || "password" in r.data || "ip" in r.data) process.exit(1);' "$tmp/api-json"
+equal "$(status -H "Authorization: Bearer $key" -d "url=example.org&response=json&a=scheme-test" "$base/api/create.php")" 200
+curl -sS -I "$base/scheme-test" | grep -i "Location: https://example.org"
 equal "$(status -b "$cookie" "$base/admin/api.php")" 200
 ! grep -q "$key" "$tmp/body"
 equal "$(status -b "$cookie" --data-urlencode "csrf=$csrf" -d "form=rotate_token" "$base/admin/api.php")" 200

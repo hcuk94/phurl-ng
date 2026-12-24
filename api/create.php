@@ -22,7 +22,8 @@ if (!consume_api_limit($apiKey)) { respond_create('11', null, 429); }
 $url = trim(request_string($_POST['url'] ?? ''));
 $alias = trim(request_string($_POST['a'] ?? ''));
 if ($url === '') { respond_create('01'); }
-if (!preg_match('~^[a-z][a-z0-9+.-]*:~i', $url)) { $url = 'https://'.$url; }
+// This URL is stored and used only for a client redirect, never a server-side request.
+if (!preg_match('~^[a-z][a-z0-9+.-]*:~i', $url)) { $url = 'https://'.$url; } // nosemgrep: php.lang.security.injection.tainted-url-host.tainted-url-host
 if (!valid_destination($url)) { respond_create('02'); }
 if (strcasecmp((string)parse_url($url, PHP_URL_HOST), (string)get_hostname()) === 0) { respond_create('04'); }
 if ($alias !== '' && !valid_alias($alias)) { respond_create('05'); }

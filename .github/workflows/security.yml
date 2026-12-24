@@ -51,6 +51,12 @@ jobs:
           severity: HIGH,CRITICAL
           ignore-unfixed: false
           exit-code: '0'
+      - name: Summarize runtime remediation candidates
+        if: hashFiles('trivy-app.sarif') != ''
+        run: |
+          trivy image --scanners vuln --severity HIGH,CRITICAL --format json --skip-db-update --output /tmp/trivy-app.json phurl-security:local
+          node tests/trivy-summary.mjs /tmp/trivy-app.json
+          docker run --rm --entrypoint dpkg-query phurl-security:local -W
       - name: Upload container findings
         if: always() && hashFiles('trivy-app.sarif') != ''
         uses: github/codeql-action/upload-sarif@b14c7811d99f9972fdf29f4247b2cde20f3df329 # v4.35.0

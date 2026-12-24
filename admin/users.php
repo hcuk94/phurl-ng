@@ -98,7 +98,7 @@ $db_result = db_query("SELECT * FROM ".DB_PREFIX."users ORDER BY id ASC LIMIT ?,
 while ($row = db_fetch_assoc($db_result)) {
 if ($row['id'] != 1) {
 	echo "<tr>";
-	echo "<td>".(int)$row['id']."</td>\n";
+	echo "<td>".htmlspecialchars((string)(int)$row['id'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8')."</td>\n";
 	echo "<td>".htmlspecialchars((string)$row['uname'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8')."</td>\n";
 	echo "<td>".htmlspecialchars((string)$row['fname'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8')."</td>\n";
 	echo "<td>".htmlspecialchars((string)$row['lname'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8')."</td>\n";
