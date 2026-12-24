@@ -410,20 +410,93 @@ function authenticated_api_key($allowBrowser) {
     }
     return false;
 }
-function consume_api_limit($key) {
-    global $pdo;
-    $limit = max(1, min(10000, (int)get_phurl_option('api_limit')));
-    $pdo->beginTransaction();
-    db_query("INSERT IGNORE INTO ".DB_PREFIX."api (apiKey,time,remain) VALUES (?,?,?)", [$key,time(),$limit]);
-    $row = db_fetch_assoc(db_query("SELECT remain,time FROM ".DB_PREFIX."api WHERE apiKey=? FOR UPDATE", [$key]));
-    if ((int)$row['time'] <= time()-3600) {
-        db_query("UPDATE ".DB_PREFIX."api SET remain=?, time=? WHERE apiKey=?", [$limit-1,time(),$key]);
-    } elseif ((int)$row['remain'] > 0) {
-        db_query("UPDATE ".DB_PREFIX."api SET remain=remain-1 WHERE apiKey=?", [$key]);
-    } else {
-        $pdo->rollBack(); return false;
+// Use the transport peer selected by the web server, not request headers.
+// A trusted reverse proxy may resolve the client address at the web-server
+// boundary. IPv4-mapped IPv6 shares the IPv4 bucket; IPv6 is grouped per /64.
+// Missing/invalid peer addresses share an intentionally conservative bucket.
+function api_rate_source(array $server): string {
+    $address = $server['REMOTE_ADDR'] ?? '';
+    $packed = is_string($address) && filter_var($address, FILTER_VALIDATE_IP) !== false ? inet_pton($address) : false;
+    if ($packed === false) { return 'unknown'; }
+    if (strlen($packed) === 4) { return 'v4:'.bin2hex($packed); }
+    if (substr($packed, 0, 12) === str_repeat("\0", 10)."\xff\xff") {
+        return 'v4:'.bin2hex(substr($packed, 12));
     }
-    $pdo->commit(); return true;
+    return 'v6-64:'.bin2hex(substr($packed, 0, 8));
+}
+
+function api_rate_bucket(string $bucket): string {
+    return hash('sha256', 'phurl:api-rate:v1:'.$bucket);
+}
+
+function api_rate_setting(string $name, int $default): int {
+    $value = getenv($name);
+    if ($value === false || $value === '') { return $default; }
+    // Invalid operator settings must not silently turn limits into unlimited ones.
+    if (!ctype_digit($value) || (int)$value < 1 || (int)$value > 100000) {
+        http_response_code(503); exit('Invalid rate-limit configuration.');
+    }
+    return (int)$value;
+}
+
+// An account retains its existing configurable hourly allowance, shared
+// across browser sessions, API tokens and both API endpoints. Guest traffic
+// has an additional global ceiling and per-source limit, so one guest
+// cannot exhaust the guest allowance and guests cannot take every slot.
+function consume_api_limit($key, &$retryAfter = null): bool {
+    $id = db_query("SELECT id FROM ".DB_PREFIX."users WHERE apiKey=? AND (id=1 OR suspended='0')", [$key])->fetchColumn();
+    $retryAfter = 1;
+    if ($id === false) { return false; }
+    $accountLimit = max(1, min(10000, (int)get_phurl_option('api_limit')));
+    $globalLimit = api_rate_setting('PHURL_RATE_GLOBAL_LIMIT', 10000);
+    $guestGlobalLimit = api_rate_setting('PHURL_RATE_GUEST_GLOBAL_LIMIT', 1000);
+    $guestSourceLimit = api_rate_setting('PHURL_RATE_GUEST_SOURCE_LIMIT', 20);
+    if ($guestGlobalLimit >= $globalLimit || $guestSourceLimit > $guestGlobalLimit) {
+        http_response_code(503); exit('Invalid rate-limit configuration.');
+    }
+    $buckets = ['instance' => $globalLimit];
+    if ((int)$id === 1) {
+        $buckets['guest-global'] = $guestGlobalLimit;
+        $buckets['guest-source:'.api_rate_source($_SERVER)] = min($accountLimit, $guestSourceLimit);
+    } else {
+        $buckets['account:'.(int)$id] = $accountLimit;
+    }
+    return consume_api_rate_buckets($buckets, $retryAfter);
+}
+
+// Reuse the indexed expiry table (separate, hashed API namespace). Lock the
+// instance bucket first on every request, so concurrent requests cannot
+// bypass a ceiling. All increments commit together, or none do. In particular,
+// a denied request must not allocate an unlimited number of source buckets.
+function consume_api_rate_buckets(array $buckets, &$retryAfter): bool {
+    global $pdo;
+    $now = time();
+    $expires = (intdiv($now, 3600)+1)*3600;
+    $retryAfter = max(1, $expires-$now);
+    // Small, independently committed cleanup of stale buckets. The indexed
+    // expiry column keeps it bounded; opportunistic cleanup is not retention
+    // scheduling when a deployment is idle.
+    db_query("DELETE FROM ".DB_PREFIX."auth_attempts WHERE expires<=? ORDER BY expires LIMIT 256", [$now]);
+    $pdo->beginTransaction();
+    foreach ($buckets as $bucket => $limit) {
+        $hash = api_rate_bucket($bucket);
+        // ON DUPLICATE KEY UPDATE obtains an exclusive row lock; INSERT IGNORE
+        // alone could lead to competing shared-lock upgrades under concurrency.
+        db_query("INSERT INTO ".DB_PREFIX."auth_attempts (bucket,expires,attempts) VALUES (?,?,0) ON DUPLICATE KEY UPDATE bucket=bucket", [$hash,$expires]);
+        $row = db_fetch_assoc(db_query("SELECT attempts,expires FROM ".DB_PREFIX."auth_attempts WHERE bucket=? FOR UPDATE", [$hash]));
+        if (!$row) { $pdo->rollBack(); return false; }
+        $attempts = (int)$row['expires'] <= $now ? 0 : (int)$row['attempts'];
+        if ($attempts >= $limit) {
+            $retryAfter = max(1, (int)$row['expires']-time());
+            $pdo->rollBack();
+            return false;
+        }
+        $bucketExpires = (int)$row['expires'] <= $now ? $expires : (int)$row['expires'];
+        db_query("UPDATE ".DB_PREFIX."auth_attempts SET attempts=?,expires=? WHERE bucket=?", [$attempts+1,$bucketExpires,$hash]);
+    }
+    $pdo->commit();
+    $retryAfter = 0;
+    return true;
 }
 
 
