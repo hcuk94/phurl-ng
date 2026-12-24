@@ -43,6 +43,7 @@ jobs:
           test -z "$(git ls-files | grep -i -E '(^|/)jquery[^/]*\.js$' || true)"
           php tests/version.php
           php tests/country-proxy.php
+          php tests/click-budget.php
           if [[ "$GITHUB_REF_TYPE" == tag ]]; then test "$GITHUB_REF_NAME" = "v$(tr -d '\n' < VERSION)"; fi
       - name: Initialize database and run security smoke
         run: |
@@ -112,6 +113,8 @@ jobs:
           test -z "$(docker port "$(docker compose ps -q app)")"
           test -z "$(docker port "$(docker compose ps -q db)")"
           test "$(docker port "$(docker compose ps -q web)" 8080/tcp)" = 127.0.0.1:18080
+      - name: Bound analytics under concurrent traffic and database contention
+        run: bash tests/click-budget-http.sh
       - name: Real browser over isolated HTTPS
         run: |
           docker compose exec -T -e PHURL_TEST_RELEASE_CACHE=1 app php < tests/release-cache-fixture.php
