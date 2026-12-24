@@ -28,6 +28,7 @@ jobs:
       PHURL_ADMIN_USER: testadmin
       PHURL_ADMIN_EMAIL: admin@example.invalid
       PHURL_SITE_URL: https://short.example
+      PHURL_ALLOW_MAILTO: "1"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: shivammathur/setup-php@db91e1a0e48e84637d325a7ee4d2677e146ceec4 # 2.36.0
@@ -47,6 +48,7 @@ jobs:
           mysql -h 127.0.0.1 -u phurl -pci-test-only phurl3 < phurl3db.sql
           printf '%s\n' 'ci-strong-test-password-only' | php scripts/create-admin.php
           php tests/security.php
+          PHURL_ALLOW_MAILTO=0 php tests/security.php
           mysql -h 127.0.0.1 -u phurl -pci-test-only phurl3 -e "UPDATE phurl_options SET value='sender@example.invalid' WHERE \`option\`='pr_email'"
       - name: HTTP smoke (development server)
         run: |

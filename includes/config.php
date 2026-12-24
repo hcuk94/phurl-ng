@@ -28,7 +28,8 @@ if (!preg_match('/^[A-Za-z0-9_]+$/D', DB_PREFIX) || !preg_match('/^[A-Za-z0-9_]+
 }
 
 // Do *NOT* mess with anything below
-define('URL_PROTOCOLS', 'http|https');
+// Legacy mail links are opt-in; never enable arbitrary external handlers.
+define('PHURL_ALLOW_MAILTO', getenv('PHURL_ALLOW_MAILTO') === '1');
 $_ERROR = array();
 $_ENABLE_GEO = false;
 require_once __DIR__.'/version.php';
