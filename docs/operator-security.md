@@ -111,7 +111,7 @@ authorized to moderate.
 - Permanent link deletion retains reserved identifiers, preventing takeover
   of old short URLs. Backups may still contain previous records; preserve
   backup confidentiality and apply your retention policy. No access logs are
-  collected by the standard Apache virtual host, but proxy, error and
+  collected by the bundled internal Nginx frontend, but proxy, error and
   infrastructure logs must be configured and protected separately.
 
 If you are evaluating this software with other people later on, agree how

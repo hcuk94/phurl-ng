@@ -26,7 +26,7 @@ case "${1:-}" in
   common=(--pull --no-cache --load --platform "linux/$CANDIDATE_ARCH" --provenance=false --sbom=false --label "org.opencontainers.image.revision=$GITHUB_SHA")
   docker buildx build "${common[@]}" --file docker/experimental-alpine/Dockerfile.fpm --build-arg "PHP_BASE=$php_base" --tag "$app" .
   docker buildx build "${common[@]}" --file docker/experimental-alpine/Dockerfile.nginx --build-arg "ALPINE_BASE=$alpine_base" --tag "$web" .
-  docker buildx build "${common[@]}" --file Dockerfile --tag "$baseline" .
+  docker buildx build "${common[@]}" --file Dockerfile.apache-comparison --tag "$baseline" .
   docker buildx build "${common[@]}" --file Dockerfile.db --tag "$db" .
   for kind in app web baseline db; do
     tag=$(tag_for "$kind")
@@ -69,7 +69,7 @@ case "${1:-}" in
     cat "$report/$kind.findings.json"
   done
   {
-    echo '### Experimental image footprint and scan comparison (not release approval)'
+    echo '### Supported runtime footprint and Apache comparison (not release approval)'
     echo '| Component | Architecture | Image ID | Local bytes | Archive bytes |'
     echo '|---|---|---|---:|---:|'
     tail -n+2 "$report/sizes.tsv" | awk -F '\t' '{print "| "$1" | "$2" | "$3" | "$4" | "$5" |"}'
@@ -93,7 +93,7 @@ case "${1:-}" in
   started=0
   transition_override=''
   baseline_comp=()
-  comp=(docker compose --project-name "$project" -f compose.alpine.yml -f "$override")
+  comp=(docker compose --project-name "$project" -f compose.yml -f "$override")
   cleanup() {
     local status=$?
     trap - EXIT
@@ -260,7 +260,7 @@ networks:
     labels:
       org.phurl.candidate.fixture: "${PHURL_CANDIDATE_OWNER:?Missing disposable fixture owner}"
 YAML
-  baseline_comp=(docker compose --project-name "$project" -f compose.yml -f "$transition_override")
+  baseline_comp=(docker compose --project-name "$project" -f compose.apache-comparison.yml -f "$transition_override")
   export PHURL_REPUTATION_DENY_HOSTS=blocked.example.invalid
   volume_name() {
     docker inspect -f '{{range .Mounts}}{{if eq .Destination "/var/lib/mysql"}}{{.Name}}{{end}}{{end}}' "$1"

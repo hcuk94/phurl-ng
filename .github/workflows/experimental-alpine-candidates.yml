@@ -1,4 +1,4 @@
-name: Experimental Alpine runtime comparison
+name: Supported Alpine runtime qualification
 on:
   push:
     branches: [master]
@@ -44,14 +44,14 @@ jobs:
         run: bash scripts/experimental-alpine-candidates.sh scan
       - name: Exercise the same images using isolated Compose
         run: bash scripts/experimental-alpine-candidates.sh smoke
-      - name: Enforce exact candidate image vulnerability gates
+      - name: Enforce exact supported image vulnerability gates
         if: always() && !cancelled()
         run: bash scripts/experimental-alpine-candidates.sh gate
       - name: Retain per-architecture candidate evidence
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: phurl-experimental-alpine-${{ matrix.arch }}
+          name: phurl-supported-alpine-${{ matrix.arch }}
           path: ${{ runner.temp }}/phurl-alpine-report/
           if-no-files-found: error
           retention-days: 14

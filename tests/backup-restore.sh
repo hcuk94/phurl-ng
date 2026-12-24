@@ -18,9 +18,9 @@ done
 export PHURL_ADMIN_USER=backupadmin PHURL_ADMIN_EMAIL=backup-admin@example.invalid PHURL_SITE_URL=https://backup.example.invalid
 export PHURL_BIND_ADDRESS=127.0.0.1
 # The same freshly built app and DB image tags are reused by both projects.
-case "${PHURL_BACKUP_RUNTIME:-apache}" in
-  apache) compose_file=compose.yml; app_services=(app);;
-  alpine) compose_file=compose.alpine.yml; app_services=(app web);;
+case "${PHURL_BACKUP_RUNTIME:-alpine}" in
+  apache) compose_file=compose.apache-comparison.yml; app_services=(app);;
+  alpine) compose_file=compose.yml; app_services=(app web);;
   *) exit 2;;
 esac
 cat > "$scratch/images.yml" <<YAML
@@ -30,7 +30,7 @@ services:
   db:
     image: $source_project-db:fixture
 YAML
-if [[ "$compose_file" == compose.alpine.yml ]]; then
+if [[ "$compose_file" == compose.yml ]]; then
   cat >> "$scratch/images.yml" <<YAML
   web:
     image: $source_project-web:fixture
@@ -176,7 +176,7 @@ cmp -s "$scratch/backup.sql" "$scratch/restored.sql"
 echo 'Complete source/restored schema and row dumps match.'
 dst up -d --no-build --wait "${app_services[@]}"
 test "$(docker inspect -f '{{.Image}}' "$(src ps -aq app)")" = "$(docker inspect -f '{{.Image}}' "$(dst ps -q app)")"
-if [[ "$compose_file" == compose.alpine.yml ]]; then
+if [[ "$compose_file" == compose.yml ]]; then
   test "$(docker inspect -f '{{.Image}}' "$(src ps -aq web)")" = "$(docker inspect -f '{{.Image}}' "$(dst ps -q web)")"
   test -z "$(docker port "$(dst ps -q app)")"
   test -z "$(docker port "$(dst ps -q db)")"

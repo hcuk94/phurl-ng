@@ -1,4 +1,4 @@
-# Standalone Alpine deployment candidate. Development preview; not yet the default.
+# Supported Alpine PHP-FPM and Nginx runtime (development preview).
 services:
   app:
     build:
