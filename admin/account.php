@@ -21,7 +21,7 @@ if (($_POST['form'] ?? '') === 'passwordChange') {
     } elseif ($first !== $second || strlen($first) < 12 || strlen($first) > 512) {
         $_ERROR[] = 'Passwords must match and be 12–512 characters.';
     } else {
-        db_query("UPDATE ".DB_PREFIX."users SET password=?, salt='' WHERE id=?", [hashPassword($first), $_USER['id']]);
+        db_query("UPDATE ".DB_PREFIX."users SET password=?, salt='', api_token_hash=NULL WHERE id=?", [hashPassword($first), $_USER['id']]);
         db_query("DELETE FROM ".DB_PREFIX."session WHERE uId=?", [$_USER['id']]);
         session_destroy();
         header('Location: /admin/login.php', true, 303);
@@ -52,7 +52,7 @@ switch ($_USER['type']) {
 		echo "User type: Admin<br />\n";
 		break;
 }
-echo "<br />\nAPI Key: ".h($_USER['apiKey'])."<br />\n";
+echo '<br>Manage API credentials on the <a href="/admin/api.php">Developer</a> page.';
 ?>
 <h3>Change your password</h3>
 <form method="post" action="admin/account.php">

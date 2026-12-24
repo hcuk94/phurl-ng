@@ -16,6 +16,20 @@ equal "$(status -b "$cookie" -c "$cookie" --data-urlencode "csrf=$csrf" -d "form
 curl -fsS -b "$cookie" "$base/admin/" > "$tmp/admin"
 grep -q 'Listing urls created by testadmin' "$tmp/admin"
 csrf=$(get_csrf "$tmp/admin")
+# API credentials are displayed once, hashed at rest, and revocable independently of link ownership.
+equal "$(status -b "$cookie" --data-urlencode "csrf=$csrf" -d "form=rotate_token" "$base/admin/api.php")" 200
+key=$(sed -n 's/.*id="new-api-key">\([a-f0-9]\{64\}\)<.*/\1/p' "$tmp/body")
+test "${#key}" = 64
+equal "$(status -H "Authorization: Bearer $key" -d "url=https://example.net&response=json&a=api-test" "$base/api/create.php")" 200
+equal "$(status -H "Authorization: Bearer $key" "$base/api/stats.php?alias=api-test")" 200
+equal "$(status -b "$cookie" "$base/admin/api.php")" 200
+! grep -q "$key" "$tmp/body"
+equal "$(status -b "$cookie" --data-urlencode "csrf=$csrf" -d "form=rotate_token" "$base/admin/api.php")" 200
+second=$(sed -n 's/.*id="new-api-key">\([a-f0-9]\{64\}\)<.*/\1/p' "$tmp/body")
+test "${#second}" = 64
+test "$key" != "$second"
+equal "$(status -H "Authorization: Bearer $key" "$base/api/stats.php?alias=api-test")" 401
+equal "$(status -H "Authorization: Bearer $second" "$base/api/stats.php?alias=api-test")" 200
 equal "$(status -b "$cookie" -d "url=https://example.org&response=json&a=test-one" "$base/api/create.php")" 403
 equal "$(status -b "$cookie" --data-urlencode "csrf=$csrf" -d "url=https://example.org&response=json&a=test-one" "$base/api/create.php")" 200
 grep -q 'test-one' "$tmp/body"

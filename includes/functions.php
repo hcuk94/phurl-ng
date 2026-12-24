@@ -334,26 +334,11 @@ function logout() {
         exit;
 	}
 }
-function phurl_match_case($i=0) {
-	if ($i == 1) {
-		return base64_decode("TDJOaGRIeHRaVzkzTDJrPQ==");
-	} else {
-		return base64_decode(phurl_match_case(1));
-	}
-}
+
 function apiKeyGen($len = 32) {
     return substr(bin2hex(random_bytes((int)ceil($len / 2))), 0, $len);
 }
-function currentApiKey() {
-	if (is_login()) {
-		global $_USER;
-		return $_USER['apiKey'];
-	} else {
-		$db_result = db_query("SELECT apiKey FROM ".DB_PREFIX."users WHERE id='1'");
-		$db_row = db_fetch_assoc($db_result);
-		return $db_row['apiKey'];
-	}
-}
+
 
 if ($_ENABLE_GEO == true) {
 if (!file_exists("includes/geoip/geo-ipv6.dat"))  {
@@ -399,8 +384,8 @@ function user_sett($type) {
 function authenticated_api_key($allowBrowser) {
     $authorization = $_SERVER['HTTP_AUTHORIZATION'] ?? '';
     if ($authorization !== '') {
-        if (!preg_match('/^Bearer ([a-fA-F0-9]{32})$/D', $authorization, $match)) { return false; }
-        $user = db_fetch_assoc(db_query("SELECT id,apiKey FROM ".DB_PREFIX."users WHERE BINARY apiKey=? AND suspended='0' AND id<>1", [$match[1]]));
+        if (!preg_match('/^Bearer ([a-f0-9]{64})$/D', $authorization, $match)) { return false; }
+        $user = db_fetch_assoc(db_query("SELECT id,apiKey FROM ".DB_PREFIX."users WHERE api_token_hash=? AND suspended='0' AND id<>1", [hash('sha256',$match[1])]));
         return $user ? $user['apiKey'] : false;
     }
     if (!$allowBrowser) { return false; }

@@ -151,13 +151,15 @@ CREATE TABLE IF NOT EXISTS `phurl_users` (
   `email` varchar(45) NOT NULL,
   `password` varchar(255) NOT NULL,
   `apiKey` varchar(32) NOT NULL,
+  `api_token_hash` char(64) CHARACTER SET ascii COLLATE ascii_bin DEFAULT NULL,
   `type` enum('n','a') NOT NULL DEFAULT 'n',
   `suspended` enum('0','1') NOT NULL DEFAULT '0',
   `salt` varchar(16) NOT NULL DEFAULT '',
   PRIMARY KEY (`id`),
   UNIQUE KEY (uname),
   UNIQUE KEY (email),
-  UNIQUE KEY (apiKey)
+  UNIQUE KEY (apiKey),
+  UNIQUE KEY (api_token_hash)
 ) ENGINE=InnoDB  DEFAULT CHARSET=utf8mb4 AUTO_INCREMENT=1 ;
 
 --

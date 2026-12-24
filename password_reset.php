@@ -42,7 +42,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($row) {
                 $user = db_fetch_assoc(db_query("SELECT id FROM ".DB_PREFIX."users WHERE id=? AND suspended='0' AND id<>1 FOR UPDATE", [$row['uId']]));
                 if ($user) {
-                    db_query("UPDATE ".DB_PREFIX."users SET password=?, salt='' WHERE id=?", [hashPassword($first),$user['id']]);
+                    db_query("UPDATE ".DB_PREFIX."users SET password=?, salt='', api_token_hash=NULL WHERE id=?", [hashPassword($first),$user['id']]);
                     db_query("DELETE FROM ".DB_PREFIX."session WHERE uId=?", [$user['id']]);
                     db_query("DELETE FROM ".DB_PREFIX."passReset WHERE uId=?", [$user['id']]);
                     $pdo->commit();
