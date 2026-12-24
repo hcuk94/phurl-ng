@@ -8,9 +8,9 @@ $path = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH);
 $alias = is_string($path) ? substr($path, 1) : '';
 if (str_ends_with($alias, '-')) {
     $alias = substr($alias, 0, -1);
-    if (!valid_alias($alias)) { http_response_code(404); exit('Link not found.'); }
+    if (!valid_alias($alias)) { header('Cache-Control: no-store'); http_response_code(404); exit('Statistics unavailable or private. If you own this link, sign in and try again.'); }
     $link = get_link($alias);
-    if (!$link || ($link['password'] !== '' && (!is_login() || !hash_equals((string)$link['api'], (string)$_USER['apiKey'])))) { http_response_code(404); exit('Link not found.'); }
+    if (!$link || ($link['password'] !== '' && (!is_login() || !hash_equals((string)$link['api'], (string)$_USER['apiKey'])))) { header('Cache-Control: no-store'); http_response_code(404); exit('Statistics unavailable or private. If you own this link, sign in and try again.'); }
     define('PHURL', true);
     include __DIR__.'/includes/themes/default/header.php';
     include __DIR__.'/includes/stats.php';
