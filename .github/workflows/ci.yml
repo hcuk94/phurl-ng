@@ -42,6 +42,7 @@ jobs:
           node --check includes/themes/default/phurl.js
           test -z "$(git ls-files | grep -i -E '(^|/)jquery[^/]*\.js$' || true)"
           php tests/version.php
+          test -z "$(git ls-files admin/old.index.php includes/saltgen.php includes/geoip/ includes/check_url.txt includes/isoregion.php includes/style.css)"
           php tests/country-proxy.php
           php tests/click-budget.php
           if [[ "$GITHUB_REF_TYPE" == tag ]]; then test "$GITHUB_REF_NAME" = "v$(tr -d '\n' < VERSION)"; fi
@@ -60,6 +61,9 @@ jobs:
           for i in {1..10}; do curl -fsS http://127.0.0.1:8080/ > /tmp/phurl-home && break || sleep 1; done
           grep -q 'Shorten' /tmp/phurl-home
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/phurl3db.sql)" = 404
+          for path in admin/old.index.php includes/saltgen.php includes/geoip/download.php includes/geoip/geoip.inc includes/check_url.txt includes/isoregion.php includes/style.css images/form_bg.jpg; do
+            test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/$path)" = 404
+          done
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/api/create.php)" = 405
           test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:8080/api/create.php)" = 403
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/missing)" = 404
@@ -105,6 +109,9 @@ jobs:
           BASE_URL=http://localhost:18080 bash tests/admin-users.sh
           PHURL_CONCURRENCY_TEST=1 BASE_URL=http://localhost:18080 bash tests/concurrency.sh
           test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:18080/phurl3db.sql)" = 404
+          for path in admin/old.index.php includes/saltgen.php includes/geoip/download.php includes/geoip/geoip.inc includes/check_url.txt includes/isoregion.php includes/style.css images/form_bg.jpg; do
+            test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:18080/$path)" = 404
+          done
           test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:18080/includes/config.php)" = 404
           test "$(docker compose exec -T app id -u)" != 0
           test "$(docker inspect -f '{{.HostConfig.ReadonlyRootfs}}' "$(docker compose ps -q app)")" = true
