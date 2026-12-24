@@ -83,16 +83,16 @@ include __DIR__.'/../includes/themes/default/header.php';
 ?>
 <div id="panel">
 <?php if ($editExpiry): ?>
-<h3>Edit expiry for <?php echo h($editExpiry['alias'] !== '' ? $editExpiry['alias'] : $editExpiry['code']); ?></h3>
+<h3>Edit expiry for <?php echo htmlspecialchars((string)($editExpiry['alias'] !== '' ? $editExpiry['alias'] : $editExpiry['code']), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?></h3>
 <p>Clear the expiry or choose a future date to reactivate an expired link. Its original destination, password and statistics remain unchanged.</p>
-<form method="post" action="<?php echo h(listing_url($filters)); ?>">
+<form method="post" action="<?php echo htmlspecialchars((string)(listing_url($filters)), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>">
 <label for="edit-expire-date">Expire at (UTC)</label>
-<input id="edit-expire-date" type="datetime-local" step="1" name="expire_date" value="<?php echo h($editExpiry['expire_date'] === null || $editExpiry['expire_date'] === '0000-00-00 00:00:00' ? '' : str_replace(' ','T',$editExpiry['expire_date'])); ?>">
-<input type="hidden" name="csrf" value="<?php echo h(csrf_token()); ?>">
+<input id="edit-expire-date" type="datetime-local" step="1" name="expire_date" value="<?php echo htmlspecialchars((string)($editExpiry['expire_date'] === null || $editExpiry['expire_date'] === '0000-00-00 00:00:00' ? '' : str_replace(' ','T',$editExpiry['expire_date'])), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>">
+<input type="hidden" name="csrf" value="<?php echo htmlspecialchars((string)(csrf_token()), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>">
 <input type="hidden" name="form" value="edit_expiry">
-<input type="hidden" name="id" value="<?php echo h((string)(int)$editExpiry['id']); ?>">
+<input type="hidden" name="id" value="<?php echo htmlspecialchars((string)((string)(int)$editExpiry['id']), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>">
 <button type="submit">Save expiry</button>
-<a href="<?php echo h(listing_url($filters)); ?>">Cancel</a>
+<a href="<?php echo htmlspecialchars((string)(listing_url($filters)), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>">Cancel</a>
 </form>
 <?php elseif ($delete): ?>
 <h3>Delete shortened URL?</h3>
@@ -149,7 +149,7 @@ include __DIR__.'/../includes/themes/default/header.php';
 <td><?php echo htmlspecialchars($row['url'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?></td>
 <td><?php echo htmlspecialchars($row['date_added'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?></td>
 <td><?php echo htmlspecialchars($never ? 'Never' : $row['expire_date'].($expired ? ' (expired)' : ''), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?></td>
-<td><?php if (!$expired): ?><a href="/<?php echo htmlspecialchars(rawurlencode($alias), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>" target="_blank" rel="noopener noreferrer">Open</a> | <a href="/<?php echo htmlspecialchars(rawurlencode($alias), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>-">Stats</a><?php else: ?>Expired<?php if (hash_equals((string)$row['api'], $owner)): ?> | <a href="<?php echo h(listing_url(array_merge($filters,['edit_expiry'=>(int)$row['id']]))); ?>">Edit expiry</a><?php endif; ?><?php endif; ?></td>
+<td><?php if (!$expired): ?><a href="/<?php echo htmlspecialchars(rawurlencode($alias), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>" target="_blank" rel="noopener noreferrer">Open</a> | <a href="/<?php echo htmlspecialchars(rawurlencode($alias), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>-">Stats</a><?php else: ?>Expired<?php if (hash_equals((string)$row['api'], $owner)): ?> | <a href="<?php echo htmlspecialchars((string)(listing_url(array_merge($filters,['edit_expiry'=>(int)$row['id']]))), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>">Edit expiry</a><?php endif; ?><?php endif; ?></td>
 <?php if ($all): ?><td><?php echo htmlspecialchars((int)$row['owner_id']===1 ? 'User not logged in' : ($row['uname'] ?? 'Unknown'), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?></td><?php endif; ?>
 <td><a href="<?php echo htmlspecialchars(listing_url(array_merge($filters,['delete'=>(int)$row['id']])), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>">Delete</a></td>
 </tr>
