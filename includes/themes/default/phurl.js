@@ -12,6 +12,65 @@ document.addEventListener('DOMContentLoaded', () => {
         const totalText = document.getElementById('stats-total');
         const empty = document.getElementById('stats-empty');
         const regions = document.querySelector('#stats-regions tbody');
+        const mapPanel = document.getElementById('stats-map-panel');
+        const piePanel = document.getElementById('stats-pie-panel');
+        const renderGeography = data => {
+            const counts = new Map();
+            if (!Array.isArray(data.countries) || data.countries.length > 676 || !['all','listed'].includes(data.countryScope)) return;
+            for (const item of data.countries) {
+                if (!item || typeof item.code !== 'string' || !/^[A-Z]{2}$/.test(item.code) || !Number.isSafeInteger(item.clicks) || item.clicks < 0 || item.clicks > data.clicks || counts.has(item.code)) return;
+                counts.set(item.code,item.clicks);
+            }
+            const shapes = Array.from(document.querySelectorAll('#stats-world-map [data-country]'));
+            const max = Math.max(0,...shapes.map(shape=>counts.get(shape.dataset.country)||0));
+            for (const shape of shapes) {
+                const clicks=counts.get(shape.dataset.country)||0;
+                const level=max>0&&clicks>0?Math.min(5,Math.max(1,Math.ceil(clicks/max*5))):0;
+                shape.setAttribute('class','stats-map-shape stats-map-'+level);
+                const title=shape.querySelector('title');
+                if (title) title.textContent=shape.dataset.name+': '+clicks+' clicks';
+            }
+            const mapEmpty=document.getElementById('stats-map-empty');
+            if (mapEmpty) mapEmpty.hidden=max>0;
+            const scope=document.getElementById('stats-map-scope');
+            if (scope) scope.textContent=data.countryScope==='all'?'(all recorded countries)':'(top listed countries)';
+            const details=document.getElementById('stats-country-details');
+            if (details) details.hidden=data.countryScope!=='all';
+            const allCountries=document.getElementById('stats-countries');
+            if (allCountries && data.countryScope!=='all') allCountries.replaceChildren();
+            if (allCountries && data.countryScope==='all') {
+                const rows=[];
+                for (const [code,clicks] of counts) {
+                    const tr=document.createElement('tr'), th=document.createElement('th'), td=document.createElement('td');
+                    th.scope='row'; th.textContent=code; td.textContent=String(clicks); tr.append(th,td); rows.push(tr);
+                }
+                if (!rows.length) { const tr=document.createElement('tr'), td=document.createElement('td'); td.colSpan=2; td.textContent='No country data yet.'; tr.append(td); rows.push(tr); }
+                allCountries.replaceChildren(...rows);
+            }
+            const pie=document.getElementById('stats-pie'), legend=document.getElementById('stats-pie-legend');
+            if (!pie || !legend) return;
+            pie.querySelectorAll('.stats-pie-slice').forEach(el=>el.remove());
+            const segments=[];let remaining=data.clicks,offset=0;
+            for (const region of data.regions) {
+                const clicks=Math.min(remaining,region.clicks);
+                if (clicks>0) { segments.push({country:region.country,clicks}); remaining-=clicks; }
+            }
+            if (remaining>0) segments.push({country:'Other regions',clicks:remaining});
+            const items=[];
+            for (const [i,segment] of segments.entries()) {
+                const size=100*segment.clicks/Math.max(1,data.clicks);
+                const circle=document.createElementNS('http://www.w3.org/2000/svg','circle');
+                for (const [key,value] of Object.entries({class:'stats-pie-slice stats-pie-'+i,cx:60,cy:60,r:42,pathLength:100,'stroke-dasharray':size.toFixed(6)+' '+Math.max(0,100-size).toFixed(6),'stroke-dashoffset':(-offset).toFixed(6),transform:'rotate(-90 60 60)'})) circle.setAttribute(key,String(value));
+                const title=document.createElementNS('http://www.w3.org/2000/svg','title');
+                title.textContent=segment.country+': '+segment.clicks+' clicks'; circle.append(title); pie.append(circle);
+                const li=document.createElement('li'), key=document.createElement('i');
+                key.className='stats-pie-key stats-pie-'+i; li.append(key,document.createTextNode(' '+title.textContent)); items.push(li);
+                offset+=size;
+            }
+            legend.replaceChildren(...items);
+            const pieEmpty=document.getElementById('stats-pie-empty');
+            if (pieEmpty) pieEmpty.hidden=segments.length>0;
+        };
         let active = true;
         const refresh = async () => {
             if (!active || document.hidden || !totalText || !regions) return;
@@ -21,6 +80,8 @@ document.addEventListener('DOMContentLoaded', () => {
                     active = false;
                     totalText.textContent = 'Unavailable';
                     regions.replaceChildren();
+                    if (mapPanel) { mapPanel.hidden=true; mapPanel.replaceChildren(); }
+                    if (piePanel) { piePanel.hidden=true; piePanel.replaceChildren(); }
                     if (empty) empty.hidden = true;
                     return;
                 }
@@ -46,6 +107,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 totalText.textContent = String(data.clicks);
                 if (empty) empty.hidden = data.clicks > 0;
                 regions.replaceChildren(...rows);
+                renderGeography(data);
             } catch (_) { /* Keep the last valid server-rendered statistics. */ }
         };
         refresh(); setInterval(refresh, 9000);

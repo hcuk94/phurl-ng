@@ -2,6 +2,7 @@
 require __DIR__.'/../includes/config.php';
 require __DIR__.'/../includes/functions.php';
 require __DIR__.'/url-policy.php';
+require __DIR__.'/../includes/stats-geography.php';
 function test($condition, $message) {
     if (!$condition) { fwrite(STDERR, "FAIL: $message\n"); exit(1); }
 }
@@ -37,5 +38,22 @@ $pdo->beginTransaction();
 for ($n=1;$n<=6;$n++){ db_query("INSERT INTO ".DB_PREFIX."stats (alias,country,clicks) VALUES (?,?,?)", ['summary-fixture','Region'.$n,$n]); }
 $summary=phurl_click_summary('summary-fixture');
 test($summary['clicks']===21 && count($summary['regions'])===5 && $summary['regions'][0]['clicks']===6,'aggregate total includes omitted regions');
+$geometry=phurl_map_geometry();
+test(count($geometry)===177,'offline map geometry present');
+test(count(array_filter($geometry,fn($shape)=>$shape['code']==='FR'))===1,'France (historical exception) mapped');
+test(count(array_filter($geometry,fn($shape)=>$shape['code']==='GB'))===1,'UK mapped');
+foreach ($geometry as $shape) {
+    test(preg_match('/^[MLZ0-9.,-]+$/D',$shape['d'])===1,'map path contains only projected geometry');
+}
+foreach (['GB'=>10,'FR'=>7,'US'=>5,'DE'=>4,'ES'=>3,'IT'=>2,'Unknown'=>8] as $country=>$clicks) {
+    db_query("INSERT INTO ".DB_PREFIX."stats (alias,country,clicks) VALUES (?,?,?)",['geo-fixture',$country,$clicks]);
+}
+$geoSummary=phurl_click_summary('geo-fixture');
+$public=phurl_country_summary('geo-fixture',false,$geoSummary);
+$owner=phurl_country_summary('geo-fixture',true,$geoSummary);
+test(count($public)===4 && count($owner)===6,'public top-five exposure and complete owner geography');
+test(array_column($owner,'clicks','code')['GB']===10 && !isset(array_column($owner,'clicks','code')['Unknown']),'known country count and honest unknown');
+test(array_sum(array_column(phurl_pie_segments($geoSummary),'clicks'))===$geoSummary['clicks'],'pie preserves total including other');
+test(phurl_map_level(0,10)===0 && phurl_map_level(1,10)===1 && phurl_map_level(10,10)===5,'bounded relative map levels');
 $pdo->rollBack();
 echo "Security and database smoke passed.\n";
