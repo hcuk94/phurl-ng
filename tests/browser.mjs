@@ -49,7 +49,7 @@ try {
   await navigate('/','location.pathname==="/" && document.querySelector("#surlform") !== null && document.readyState==="complete"');
   assert.equal(await evaluate("document.querySelector('#shorten img').naturalWidth > 0"),true,'Original graphic loads');
   assert.equal(await evaluate("getComputedStyle(document.getElementById('header')).opacity"),'1');
-  await evaluate(`(()=>{document.querySelector('#show-options').click();document.querySelector('#custom-alias').value='browser-test';document.querySelector('#url').value='https://example.org/browser-fixture';document.querySelector('#button').click();})()`);
+  await evaluate(`(()=>{document.querySelector('#show-options').click();document.querySelector('#alias-custom').click();document.querySelector('#custom-alias').value='browser-test';document.querySelector('#url').value='https://example.org/browser-fixture';document.querySelector('#button').click();})()`);
   await waitFor("document.querySelector('#url').value === 'https://localhost:18443/browser-test'");
   await evaluate("document.querySelector('#hbutton').click()");
   await waitFor("location.pathname==='/browser-test-' && document.body.textContent.includes('Statistics for')");
