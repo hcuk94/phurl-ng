@@ -45,6 +45,10 @@ grep -qi "^X-Content-Type-Options: nosniff" "$tmp/api-headers"
 node -e 'const r=JSON.parse(require("fs").readFileSync(process.argv[1])); if (r.code!=="200" || !r.url.endsWith("/api-test") || "api" in r.data || "password" in r.data || "ip" in r.data) process.exit(1);' "$tmp/api-json"
 equal "$(status -H "Authorization: Bearer $key" -d "url=example.org&response=json&a=scheme-test" "$base/api/create.php")" 200
 curl -sS -I "$base/scheme-test" | grep -i "Location: https://example.org"
+# Unconfigured installations never trust a visitor-controlled country header.
+equal "$(status -H 'X-Phurl-Country: GB' -H 'X-Forwarded-For: 127.0.0.1' "$base/scheme-test")" 302
+curl -fsS "$base/includes/dynstats.php?alias=scheme-test" > "$tmp/default-country.json"
+node -e 'const r=JSON.parse(require("fs").readFileSync(process.argv[1]));if(r.clicks!==1 || r.countries.length!==0 || !r.regions[0].country.startsWith("Unknown")) process.exit(1)' "$tmp/default-country.json"
 # Test both the default denial and the explicit compatibility setting, never
 # follow a mailto redirect or invoke a real mail client.
 if [[ "${PHURL_ALLOW_MAILTO:-0}" == 1 ]]; then

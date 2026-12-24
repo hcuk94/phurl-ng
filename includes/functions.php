@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__.'/UrlPolicy.php';
+require_once __DIR__.'/country-attribution.php';
 // Session defaults apply before any HTML is sent.
 ini_set('display_errors', '0');
 ini_set('session.use_strict_mode', '1');
@@ -265,8 +266,10 @@ function get_link($alias) {
     return $link;
 }
 function record_click($code) {
-    // Keep aggregate statistics without forwarding user data to external services.
-    db_query("INSERT INTO ".DB_PREFIX."stats (alias,country,clicks) SELECT code, 'Unknown', 1 FROM ".DB_PREFIX."urls WHERE BINARY code=? AND url<>'' ON DUPLICATE KEY UPDATE clicks=clicks+1", [$code]);
+    // Only store a coarse country code from an explicitly trusted offline proxy,
+    // or Unknown. Never store visitor addresses or forward them for analytics.
+    $country=phurl_click_country($_SERVER);
+    db_query("INSERT INTO ".DB_PREFIX."stats (alias,country,clicks) SELECT code, ?, 1 FROM ".DB_PREFIX."urls WHERE BINARY code=? AND url<>'' ON DUPLICATE KEY UPDATE clicks=clicks+1", [$country,$code]);
 }
 function phurl_click_summary(string $code): array {
     $rows=db_query("SELECT country,SUM(clicks) AS clicks,SUM(SUM(clicks)) OVER () AS total FROM ".DB_PREFIX."stats WHERE BINARY alias=? GROUP BY country ORDER BY clicks DESC,country ASC LIMIT 5", [$code]);

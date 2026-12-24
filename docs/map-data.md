@@ -20,7 +20,7 @@ The map is illustrative, uses Natural Earth's de facto boundaries and
 cannot represent every tiny territory at this scale. An unknown code or
 a country without a mapped outline remains unplotted. There are no third-party
 chart images, requests or tracking scripts. The figures use existing
-aggregate country rows; new location collection is not enabled by this
-change. The owner receives all valid recorded country counts; a public
+aggregate country rows. Optional new country attribution is described in
+[country attribution](country-attribution.md); it remains disabled by default. The owner receives all valid recorded country counts; a public
 statistics view exposes only the same five listed regions as before.
 The pie chart includes an explicit Other regions segment when necessary.
