@@ -1,0 +1,78 @@
+# Database schema lifecycle
+
+Schema versions are independent of the application `VERSION`. The fresh-install
+SQL records versions 1, 2 and 3 in `phurl_schema_migrations`: version 1 is the foundational modern Phurl-ng schema, version 2 adds moderation history; version 3 adds abuse reports. Neither is the historic Phurl database.
+
+## Preflight and upgrade
+
+Only adopt a retained **modern Phurl-ng** database initialized from the
+immediately preceding, hardened schema. This command is not an import utility
+for historical Phurl installations, and does not alter or migrate their data.
+Legacy import work is tracked separately (#5).
+
+1. Verify the exact application revision producing the retained volume. Stop
+   public traffic and other application/worker processes before applying schema
+   changes. Take a consistent database backup using MariaDB's supported backup
+   tools, record its matching application revision, and verify restore to an
+   isolated database. Keep the backup and its credentials private.
+2. Use an isolated restored copy first. The migration CLI reads the same
+   `PHURL_DB_*` configuration (including password-file support) as the app.
+   A dedicated operator can use temporary appropriately privileged DB credentials.
+   It needs permission to read table metadata and data, create migration tables, and insert their markers. Never pass credentials as CLI arguments.
+
+   Native: `php scripts/migrate.php --check`
+
+   Docker (after building the candidate app image, with DB available but public
+   traffic stopped): `docker compose run --rm --no-deps app php /opt/phurl/migrate.php --check`
+
+   Exit status **0** means current schema, **2** means recognized schema needs an upgrade (unversioned requires explicit adoption), **1** means a refusal or error. The check
+   compares expected tables, column types/nullability, case-sensitive identifier
+   collations, indexes and unsupported constraints/triggers. It is not proof of
+   data provenance or proof that an arbitrary historical database is compatible.
+3. Only after verified backup, rehearsal and explicit confirmation of its
+   provenance, adopt a recognized unversioned schema:
+
+   Native: `php scripts/migrate.php --apply --adopt-unversioned`
+
+   Docker: `docker compose run --rm --no-deps app php /opt/phurl/migrate.php --apply --adopt-unversioned`
+
+   For an already-versioned schema, use `--apply` without `--adopt-unversioned`. This creates only additive migration tables and version rows; existing application records are unchanged. Run `--check` again and verify login, create/redirect,
+   password-protected links, retained statistics and reserved deleted aliases
+   before allowing traffic. Repeating `--apply` succeeds without changes once
+   the current version is present.
+4. New installations use the provided fresh SQL; no adoption is needed. Do
+   not replay the initialization SQL over a populated database.
+
+There is no startup auto-migration. MariaDB DDL commits implicitly: if a
+migration is interrupted, check again and inspect results before retrying. An
+empty migration table from interruption of version 1 can be adopted explicitly
+after the same preflight. A newer, unknown or inconsistent version, changed
+schema or missing table is refused rather than silently repaired. Do not edit
+version rows to bypass validation. If an error cannot be understood, stop,
+restore the matched application revision and verified database backup, and
+rehearse a corrected migration. A binary rollback alone cannot guarantee a
+database rollback.
+
+## Adding subsequent migrations
+
+Keep a frozen prior-schema fixture, use monotonic ordered identifiers and
+validate each migration's source/target version. Prefer small additive changes
+that are safe to retry across DDL implicit commits; explicitly document
+backfill, verification and rollback procedures. Record a version only after
+validating its expected postconditions; do not discard or renumber history.
+Update both the fresh schema and runner contract together and cover retained
+data, fresh initialization, reruns, interruption and mismatch refusal in CI.
+Existing application records (identifiers, ownership, credentials, alias
+tombstones and statistics) must survive synthetic upgrade tests.
+
+## Version 2: reversible administrator moderation
+
+Version 2 adds only `link_moderation`, an append-only event table. It upgrades recognized version 1 with `--apply` after backup and stopping application traffic. Unversioned modern installations require `--apply --adopt-unversioned` and advance through both versions. An empty table created during an interrupted v2 migration can be resumed; an unexpected populated table without the v2 stamp is refused. Do not downgrade to an earlier app: it does not enforce quarantine. Restore a verified backup only under maintenance and account for moderation events created after the backup.
+
+Use Site Administration → Link moderation and enter an exact code or alias. Review the destination as plain text, enter a reason and confirm quarantine or reactivation. Both operations leave the original owner, password, expiry and click count untouched. Quarantine hides destination access and statistics for both alias and code; expired and deleted links do not become active merely from reactivation. A permanent deletion preserves the previously recorded moderation audit while preventing reactivation. Do not include personal information or secrets in audit reasons; establish a local access/retention policy before public deployment. The latest 100 events for a link are displayed to administrators; no automatic deletion is introduced. Public report intake is provided by version 3; automatic provider-based moderation and operational retention controls remain open in #32. Quarantine is link-specific, not a site-wide destination ban; use the independent reputation policy for destination-level controls.
+
+## Version 3: public abuse reports and manual review
+
+Version 3 adds only `abuse_reports` and advances v2 with `--apply`, including restart recovery for empty pre-stamp DDL and refusal of unexpected nonempty report history. Version 0/1 also upgrades in order. Stop traffic, take a verified backup and rehearse first. A public footer link accepts a short code or alias, category and optional bounded details; it never requests a destination, email or other contact data. Reports for missing/deleted links receive the same neutral confirmation as existing links but are not retained. The form asks reporters not to include personal details, credentials or secrets. No automatic link action occurs.
+
+Existing shared counters provide 5 valid submissions per source/15 minutes and 100 per instance/15 minutes. Counters retain hashed source identifiers temporarily (not anonymous against guessing), and use the direct server remote address; forwarding headers are ignored. Global-first quota consumption bounds distinct source counter creation. Behind a proxy, configure trusted network topology with care: shared addresses can share a source budget. Database failures stop submissions rather than skipping limits. The queue has a hard 10,000 retained-report cap including resolved entries; once reached all valid submissions get temporary-unavailable, not silent acceptance. Operators should monitor the displayed queue size, define privacy-appropriate report retention and securely archive/delete older resolved records via their documented maintenance process before the cap. A configurable retention/purge interface and monitoring alert remain future work. Establish a published local abuse contact for urgent alternative reporting. For false-positive appeals, choose Other safety concern / appeal in the same form and include the short code (no contact details); admins review manually, then use Link moderation for any separate quarantine/reactivation. No email is sent. Only active admins can read and transition reports; a report is first reviewed, then resolved, preserving actor, UTC time and reason for each step. Reports and moderation records may contain user-entered sensitive details despite warnings; restrict admin access and backups. Do not use old binaries without moderation enforcement after migration.

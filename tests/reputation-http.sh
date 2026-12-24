@@ -1,0 +1,67 @@
+#!/usr/bin/env bash
+set -euo pipefail
+# This script recreates only the explicitly opted-in disposable CI application container.
+test "${PHURL_REPUTATION_TEST:-}" = 1
+base=${BASE_URL:-}
+test "$base" = http://localhost:18080
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+cookie="$tmp/cookie"
+get_csrf() { sed -n 's/.*name="csrf-token" content="\([^"]*\)".*/\1/p' "$1" | head -1; }
+request() { curl --noproxy '*' --connect-timeout 5 --max-time 15 -sS -o "$tmp/body" -w '%{http_code}' "$@"; }
+equal() { if [[ "$1" != "$2" ]]; then echo "Expected HTTP $2, got $1"; exit 1; fi; }
+login() {
+  rm -f "$cookie"
+  curl --noproxy '*' -fsS -c "$cookie" "$base/admin/login.php" > "$tmp/login"
+  csrf=$(get_csrf "$tmp/login")
+  test -n "$csrf"
+  equal "$(request -b "$cookie" -c "$cookie" --data-urlencode "csrf=$csrf" -d 'form=login&uname=testadmin&password=ci-strong-test-password-only' "$base/admin/login.php")" 302
+  curl --noproxy '*' -fsS -b "$cookie" "$base/admin/" > "$tmp/admin"
+  csrf=$(get_csrf "$tmp/admin")
+  test -n "$csrf"
+}
+create() {
+  request -H "Authorization: Bearer $key" --data-urlencode "url=$1" -d "response=json&a=$2" "$base/api/create.php"
+}
+login
+equal "$(request -b "$cookie" --data-urlencode "csrf=$csrf" -d form=rotate_token "$base/admin/api.php")" 200
+key=$(sed -n 's/.*id="new-api-key">\([a-f0-9]\{64\}\)<.*/\1/p' "$tmp/body")
+test "${#key}" = 64
+equal "$(create https://blocked.example.invalid/fixture-private-value reputation-old)" 200
+equal "$(create https://blocked.example.invalid/fixture-protected-value reputation-protected)" 200
+equal "$(create https://notblocked.example.invalid/fixture reputation-allowed)" 200
+equal "$(request -b "$cookie" --data-urlencode "csrf=$csrf" -d 'form=url_password&alias=reputation-protected&password=ci-link-test-password' "$base/update_url.php")" 303
+equal "$(request -I "$base/reputation-old")" 302
+equal "$(request "$base/reputation-protected")" 302
+
+PHURL_REPUTATION_DENY_HOSTS=blocked.example.invalid docker compose up -d --no-deps --force-recreate --wait app
+equal "$(create https://blocked.example.invalid/fixture-private-value reputation-new)" 403
+grep -Fq '"error":["12"]' "$tmp/body"
+! grep -q 'fixture-private-value' "$tmp/body"
+equal "$(create https://child.blocked.example.invalid/fixture reputation-child)" 403
+grep -Fq '"error":["12"]' "$tmp/body"
+equal "$(create https://notblocked.example.invalid/new reputation-good)" 200
+equal "$(request -I "$base/reputation-old")" 404
+equal "$(request "$base/reputation-old")" 404
+! grep -q 'fixture-private-value' "$tmp/body"
+equal "$(request "$base/reputation-protected")" 404
+equal "$(request "$base/password.php?alias=reputation-protected")" 404
+equal "$(request -d 'urlPass=ci-link-test-password' "$base/password.php?alias=reputation-protected")" 404
+equal "$(request "$base/reputation-old-")" 404
+equal "$(request -H "Authorization: Bearer $key" "$base/api/stats.php?alias=reputation-old")" 404
+equal "$(request -I "$base/reputation-allowed")" 302
+login
+equal "$(request -b "$cookie" --data-urlencode "csrf=$csrf" -d 'url=https://blocked.example.invalid/fixture-private-value&response=html' "$base/api/create.php")" 403
+grep -Fq 'Destination unavailable under the site safety policy.' "$tmp/body"
+! grep -q 'fixture-private-value' "$tmp/body"
+
+PHURL_REPUTATION_DENY_HOSTS=invalid/host docker compose up -d --no-deps --force-recreate --wait app
+equal "$(request -I "$base/reputation-allowed")" 404
+equal "$(create https://allowed.invalid/fixture reputation-malformed)" 503
+grep -Fq '"error":["13"]' "$tmp/body"
+
+PHURL_REPUTATION_DENY_HOSTS= docker compose up -d --no-deps --force-recreate --wait app
+equal "$(request -I "$base/reputation-old")" 302
+equal "$(request -H "Authorization: Bearer $key" "$base/api/stats.php?alias=reputation-old")" 200
+grep -Fq '"clicks":0' "$tmp/body"
+echo 'Local reputation HTTP fixtures passed.'

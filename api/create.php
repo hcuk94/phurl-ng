@@ -8,16 +8,19 @@ $submittedDestination='';
 function respond_create($error, $url = null, $status = 400) {
     global $response,$submittedDestination;
     http_response_code($url === null ? $status : 200);
+    $settingsMessages=['14'=>'Enter a valid future expiry in UTC.','15'=>'Link password must be 12–512 bytes.','16'=>'Sign in to set a link password or expiry.'];
     if ($response==='html') {
         header('Content-Type: text/html; charset=UTF-8');
         define('PHURL',true);
         include __DIR__.'/../includes/themes/default/header.php';
-        $messages=['01'=>'Enter a web address.','02'=>'Enter a valid HTTP or HTTPS address.','04'=>'You cannot shorten an address from this site.','05'=>'Choose a valid shortening format and alias.','06'=>'This alias is already reserved.','07'=>'Use the shortening form.','08'=>'Sign in to shorten a URL.','11'=>'Shortening limit reached. Please try again later.'];
+        $messages=['01'=>'Enter a web address.','02'=>'Enter a supported destination address.','04'=>'You cannot shorten an address from this site.','05'=>'Choose a valid shortening format and alias.','06'=>'This alias is already reserved.','07'=>'Use the shortening form.','08'=>'Sign in to shorten a URL.','11'=>'Shortening limit reached. Please try again later.'];
+        $messages['12']='Destination unavailable under the site safety policy.';
+        $messages['13']='Link safety checks unavailable. Please try again later.';
         ?>
         <section class="stats-panel" id="server-shorten-result">
         <?php if ($url===null): ?>
         <h3>Unable to shorten URL</h3>
-        <p><?php echo htmlspecialchars($messages[$error] ?? 'Please try again.',ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8'); ?></p>
+        <p><?php echo htmlspecialchars($settingsMessages[$error] ?? $messages[$error] ?? 'Please try again.',ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8'); ?></p>
         <?php else: ?>
         <h3>Short URL has been created!</h3>
         <p>Original address: <?php echo htmlspecialchars($submittedDestination,ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8'); ?> (<?php echo htmlspecialchars((string)strlen($submittedDestination),ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8'); ?> characters)</p>
@@ -41,7 +44,10 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
 }
 $apiKey = authenticated_api_key(true);
 if ($apiKey === false) { respond_create('08', null, 401); }
-if (!consume_api_limit($apiKey)) { respond_create('11', null, 429); }
+if (!consume_api_limit($apiKey, $retryAfter)) {
+    header('Retry-After: '.(string)(int)$retryAfter);
+    respond_create('11', null, 429);
+}
 $url = trim(request_string($_POST['url'] ?? ''));
 $alias = trim(request_string($_POST['a'] ?? ''));
 $mode = request_string($_POST['mode'] ?? 'default');
@@ -53,9 +59,31 @@ if ($url === '') { respond_create('01'); }
 // This URL is stored and used only for a client redirect, never a server-side request.
 if (!preg_match('~^[a-z][a-z0-9+.-]*:~i', $url)) { $url = 'https://'.$url; } // nosemgrep: php.lang.security.injection.tainted-url-host.tainted-url-host
 if (!valid_destination($url)) { respond_create('02'); }
+$reputation = destination_reputation($url);
+if ($reputation === \Phurl\Security\ReputationVerdict::Blocked) { respond_create('12', null, 403); }
+if ($reputation === \Phurl\Security\ReputationVerdict::Unavailable) { respond_create('13', null, 503); }
 $submittedDestination=$url;
 if (strcasecmp((string)parse_url($url, PHP_URL_HOST), (string)get_hostname()) === 0) { respond_create('04'); }
 if ($alias !== '' && !valid_alias($alias)) { respond_create('05'); }
+
+// Parse optional settings, check ownership and hash before taking the allocation lock.
+// The link is inserted with its final protection rather than exposed before a second edit.
+$expiryInput = $_POST['expire_date'] ?? '';
+$password = $_POST['password'] ?? '';
+if (!is_string($expiryInput)) { respond_create('14'); }
+if (!is_string($password)) { respond_create('15'); }
+try {
+    $expiry = parse_link_expiry($expiryInput);
+} catch (InvalidArgumentException $e) {
+    respond_create('14');
+}
+if ($expiry !== null && strcmp($expiry, gmdate('Y-m-d H:i:s')) <= 0) { respond_create('14'); }
+if ($password !== '' && !valid_link_password($password)) { respond_create('15'); }
+$hasSettings = $expiry !== null || $password !== '';
+$ownerExists = $hasSettings && db_query("SELECT id FROM ".DB_PREFIX."users WHERE apiKey=? AND id<>1 AND suspended='0'", [$apiKey])->fetchColumn() !== false;
+if ($hasSettings && !$ownerExists) { respond_create('16', null, 403); }
+$passwordHash = $password === '' ? '' : hashPassword($password);
+unset($password, $_POST['password']);
 
 global $pdo;
 // Serialize short-code and alias allocation on the existing settings row.
@@ -66,10 +94,13 @@ if ($alias !== '' && (code_exists($alias) || alias_exists($alias))) {
 }
 // 2.4.2 reused an existing destination if no custom alias was requested.
 // Limit this to the same authenticated owner, and exclude protected, expired
-// or deleted links. Never reveal another user's or an anonymous prior link.
-if ($mode === 'default' && $alias === '' && db_query("SELECT id FROM ".DB_PREFIX."users WHERE apiKey=? AND id<>1 AND suspended='0'", [$apiKey])->fetchColumn() !== false) {
-    $existing = db_fetch_assoc(db_query("SELECT code,alias FROM ".DB_PREFIX."urls WHERE api=? AND BINARY url=? AND url<>'' AND password='' AND (expire_date IS NULL OR expire_date>NOW()) ORDER BY id LIMIT 1", [$apiKey,$url]));
+// or deleted links. An unprotected link must have exactly the requested expiry.
+// Never reveal another user's or an anonymous prior link.
+if ($mode === 'default' && $alias === '' && $passwordHash === '' && db_query("SELECT id FROM ".DB_PREFIX."users WHERE apiKey=? AND id<>1 AND suspended='0'", [$apiKey])->fetchColumn() !== false) {
+    $existing = db_fetch_assoc(db_query("SELECT id,code,alias FROM ".DB_PREFIX."urls WHERE api=? AND BINARY url=? AND url<>'' AND password='' AND expire_date <=> ? AND (expire_date IS NULL OR expire_date>UTC_TIMESTAMP()) ORDER BY id LIMIT 1", [$apiKey,$url,$expiry]));
     if ($existing) {
+        // Do not return a known-quarantined identifier as a successful creation.
+        if (link_is_quarantined($existing['id'])) { $pdo->rollBack(); respond_create('12', null, 403); }
         $pdo->commit();
         $code = $existing['alias'] !== '' ? $existing['alias'] : $existing['code'];
         respond_create(null, rtrim(get_phurl_option('site_url'), '/').'/'.$code);
@@ -87,6 +118,6 @@ for ($attempt = 0; $attempt < 100; $attempt++) {
     $code = null;
 }
 if ($code === null) { $pdo->rollBack(); respond_create('06', null, 503); }
-insert_url($url, $code, $alias, $apiKey);
+insert_url($url, $code, $alias, $apiKey, $expiry, $passwordHash);
 $pdo->commit();
 respond_create(null, rtrim(get_phurl_option('site_url'), '/').'/'.($alias !== '' ? $alias : $code));

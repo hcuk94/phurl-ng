@@ -175,3 +175,43 @@ CREATE TABLE IF NOT EXISTS phurl_auth_attempts (
   attempts int unsigned NOT NULL,
   KEY (expires)
 ) ENGINE=InnoDB;
+
+-- Phurl-ng forward migration baseline, version independent of application VERSION.
+CREATE TABLE IF NOT EXISTS phurl_schema_migrations (
+  version smallint unsigned NOT NULL PRIMARY KEY,
+  name varchar(80) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  applied_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+INSERT INTO phurl_schema_migrations (version, name) VALUES (1, 'baseline-phurl-ng');
+
+-- Append-only administrator moderation history; application records remain unchanged.
+CREATE TABLE phurl_link_moderation (
+  event_id bigint unsigned NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  link_id int unsigned NOT NULL,
+  actor_id int NOT NULL,
+  action enum('quarantine','reactivate') NOT NULL,
+  reason varchar(500) NOT NULL,
+  occurred_at datetime NOT NULL,
+  KEY link_events (link_id,event_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+INSERT INTO phurl_schema_migrations (version, name) VALUES (2, 'link-moderation-events');
+
+-- Bounded public reports; reporter contact and IP are never stored here.
+CREATE TABLE phurl_abuse_reports (
+  report_id bigint unsigned NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  link_id int unsigned NOT NULL,
+  category enum('phishing','malware','spam','illegal','other') NOT NULL,
+  details varchar(500) NOT NULL,
+  created_at datetime NOT NULL,
+  status enum('pending','reviewed','resolved') NOT NULL DEFAULT 'pending',
+  reviewed_by int NULL,
+  reviewed_at datetime NULL,
+  review_reason varchar(500) NULL,
+  resolved_by int NULL,
+  resolved_at datetime NULL,
+  resolve_reason varchar(500) NULL,
+  KEY report_queue (status,report_id),
+  KEY report_link (link_id,report_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+INSERT INTO phurl_schema_migrations (version,name) VALUES (3,'abuse-report-queue');

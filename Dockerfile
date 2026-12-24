@@ -7,17 +7,19 @@ RUN apt-get update && apt-get upgrade -y --no-install-recommends && \
 COPY --chmod=0644 docker/phurl.conf /etc/apache2/sites-available/000-default.conf
 COPY --chmod=0644 docker/php.ini /usr/local/etc/php/conf.d/phurl.ini
 WORKDIR /var/www/html
-COPY index.php go.php password.php password_reset.php update_url.php ./
+COPY index.php go.php password.php password_reset.php update_url.php report.php ./
 COPY --chmod=0444 VERSION ./VERSION
 COPY admin/ admin/
 COPY api/ api/
-COPY includes/config.php includes/functions.php includes/version.php includes/stats.php includes/dynstats.php includes/theme-assets.php includes/theme-asset.php includes/
+COPY includes/config.php includes/UrlPolicy.php includes/functions.php includes/version.php includes/stats.php includes/dynstats.php includes/theme-assets.php includes/theme-asset.php includes/
 COPY includes/themes/default/header.php includes/themes/default/footer.php includes/themes/default/phurl.js includes/themes/default/style.css includes/themes/default/enter-url-here.png includes/themes/default/
 COPY includes/themes/default/forms/shorten.php includes/themes/default/forms/
 COPY images/ images/
+COPY includes/DestinationReputation.php includes/
 COPY scripts/create-admin.php /opt/phurl/create-admin.php
+COPY scripts/migrate.php /opt/phurl/migrate.php
 # Keep the initializer outside the HTTP document root.
-RUN sed -i "s|__DIR__.'/../includes/|'/var/www/html/includes/|g" /opt/phurl/create-admin.php \
+RUN sed -i "s|__DIR__.'/../includes/|'/var/www/html/includes/|g" /opt/phurl/create-admin.php /opt/phurl/migrate.php \
     && chmod -R a=rX /var/www/html /opt/phurl
 ENV APACHE_RUN_DIR=/tmp APACHE_LOCK_DIR=/tmp APACHE_PID_FILE=/tmp/apache2.pid
 EXPOSE 8080

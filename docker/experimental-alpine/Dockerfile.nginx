@@ -1,0 +1,13 @@
+# Static-only front end, from the supported official Alpine image and main repository.
+ARG ALPINE_BASE=alpine:3.25.1
+FROM ${ALPINE_BASE}
+RUN apk upgrade --no-cache && apk add --no-cache nginx
+COPY --chmod=0444 docker/experimental-alpine/nginx.conf /etc/nginx/nginx.conf
+WORKDIR /var/www/html
+COPY includes/themes/default/style.css includes/themes/default/phurl.js includes/themes/default/enter-url-here.png includes/themes/default/
+COPY images/ images/
+RUN chmod -R a=rX /var/www/html
+USER nginx
+EXPOSE 8080
+HEALTHCHECK --interval=10s --timeout=3s --retries=6 CMD ["wget","-q","--spider","http://127.0.0.1:8080/"]
+CMD ["nginx","-g","daemon off;"]

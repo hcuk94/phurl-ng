@@ -1,0 +1,25 @@
+# Experimental candidate only; CI resolves the official tag to an immutable index digest.
+ARG PHP_BASE=php:8.4.29-fpm-alpine3.25
+FROM ${PHP_BASE}
+RUN apk upgrade --no-cache && docker-php-ext-install -j2 pdo_mysql
+COPY --chmod=0644 docker/experimental-alpine/phurl-fpm.conf /usr/local/etc/php-fpm.d/zz-phurl.conf
+COPY --chmod=0644 docker/php.ini /usr/local/etc/php/conf.d/phurl.ini
+WORKDIR /var/www/html
+COPY index.php go.php password.php password_reset.php update_url.php report.php ./
+COPY --chmod=0444 VERSION ./VERSION
+COPY admin/ admin/
+COPY api/ api/
+COPY includes/config.php includes/UrlPolicy.php includes/functions.php includes/version.php includes/stats.php includes/dynstats.php includes/theme-assets.php includes/theme-asset.php includes/
+COPY includes/themes/default/header.php includes/themes/default/footer.php includes/themes/default/phurl.js includes/themes/default/style.css includes/themes/default/enter-url-here.png includes/themes/default/
+COPY includes/themes/default/forms/shorten.php includes/themes/default/forms/
+COPY images/ images/
+COPY includes/DestinationReputation.php includes/
+COPY scripts/create-admin.php /opt/phurl/create-admin.php
+COPY scripts/migrate.php /opt/phurl/migrate.php
+# Keep the initializer outside the HTTP document root.
+RUN sed -i "s|__DIR__.'/../includes/|'/var/www/html/includes/|g" /opt/phurl/create-admin.php /opt/phurl/migrate.php \
+    && chmod -R a=rX /var/www/html /opt/phurl
+USER www-data
+EXPOSE 9000
+HEALTHCHECK --interval=10s --timeout=3s --retries=6 CMD ["php","-r","$s=@fsockopen('127.0.0.1',9000,$errno,$errstr,2); exit($s ? 0 : 1);"]
+CMD ["php-fpm","-F"]

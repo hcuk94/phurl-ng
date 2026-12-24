@@ -44,6 +44,10 @@ try {
   await call('Network.enable');
   await call('Network.setBlockedURLs',{urls:['http://*','https://example.org/*','https://example.net/*']});
   await navigate('/admin/login.php','document.querySelector("input[value=Login]") !== null');
+  await call('Emulation.setDeviceMetricsOverride',{width:375,height:812,deviceScaleFactor:1,mobile:true});
+  await waitFor("innerWidth===375 && document.readyState==='complete'");
+  assert.equal(await evaluate("document.documentElement.scrollWidth<=innerWidth && document.querySelector('#login-password').labels.length===1 && document.querySelector('#login-password').autocomplete==='current-password' && document.querySelector('#logo a').pathname==='/'"),true,'Legacy login remains discoverable, labelled and mobile-safe');
+  await call('Emulation.clearDeviceMetricsOverride');
   await evaluate(`(()=>{const f=document.querySelector('input[name=form][value=login]').form;f.elements.uname.value='testadmin';f.elements.password.value='ci-strong-test-password-only';f.querySelector('input[type=submit]').click();})()`);
   await waitFor("location.pathname==='/admin/' && document.body.textContent.includes('Listing urls created by testadmin')");
   await navigate('/#phurl-url=https%3A%2F%2Fexample.org%2Fbrowser-fixture&phurl-custom=1', "location.pathname==='/' && document.querySelector('#surlform') !== null && document.readyState==='complete'");
@@ -69,6 +73,10 @@ try {
   assert.equal(redirect,'opaqueredirect');
   await waitFor("Number(document.querySelector('#stats-total').textContent)>0 && document.querySelector('#stats-regions progress') !== null && document.querySelector('#stats-regions tbody').textContent.includes('Unknown')");
   await navigate('/admin/',"location.pathname==='/admin/' && document.querySelector('#search_alias') !== null");
+  await call('Emulation.setDeviceMetricsOverride',{width:375,height:812,deviceScaleFactor:1,mobile:true});
+  await waitFor("innerWidth===375 && document.readyState==='complete'");
+  assert.equal(await evaluate("document.documentElement.scrollWidth<=innerWidth && document.querySelector('#search_alias').getBoundingClientRect().right<=innerWidth && getComputedStyle(document.querySelector('#panel')).overflowX==='auto'"),true,'Legacy search fields stay visible while wide results scroll inside the panel');
+  await call('Emulation.clearDeviceMetricsOverride');
   await evaluate("(()=>{const f=document.querySelector('#search_alias');f.value='browser-test';f.form.querySelector('button[type=submit]').click();})()");
   await waitFor("document.body.textContent.includes('1 URL(s) found.') && document.querySelector('#url_list tbody').textContent.includes('browser-test')");
   await evaluate("Array.from(document.querySelectorAll('#url_list tbody a')).find(a=>a.textContent==='Delete').click()");
@@ -76,6 +84,13 @@ try {
   await evaluate("document.querySelector('button[name=confirm]').click()");
   await waitFor("document.body.textContent.includes('0 URL(s) found.') && document.querySelector('#url_list tbody') !== null");
   assert.equal(await evaluate("fetch('/browser-test').then(r=>r.status)"),404);
+  await navigate('/?atomic-creation-fixture=1',"document.querySelector('#surlform') !== null && document.readyState==='complete'");
+  await evaluate(`(()=>{document.querySelector('#shorten-options').open=true;document.querySelector('#url').value='https://example.org/browser-atomic';document.querySelector('#alias-custom').click();document.querySelector('#custom-alias').value='browser-atomic';document.querySelector('#create-expiry').value='2099-06-01T12:30:45';document.querySelector('#create-password').value='ci-browser-protection-only';document.querySelector('#button').click();})()`);
+  await waitFor("document.querySelector('#url').value==='https://localhost:18443/browser-atomic'");
+  assert.equal(await evaluate("document.querySelector('#create-password').value==='' && !document.body.textContent.includes('ci-browser-protection-only')"),true,'Client result does not expose password');
+  await navigate('/browser-atomic',"location.pathname==='/password.php' && document.body.textContent.includes('password protected')");
+  await navigate('/browser-atomic-',"location.pathname==='/browser-atomic-' && document.querySelector('#expire-date')!==null");
+  assert.equal(await evaluate("document.querySelector('#expire-date').value.startsWith('2099-06-01T12:30:45')"),true,'Client creation persisted expiry with protection');
   await call('Network.setCacheDisabled',{cacheDisabled:true});
   await call('Network.setBlockedURLs',{urls:['http://*','https://example.org/*','https://example.net/*','*phurl.*.js']});
   await navigate('/?no-js-fixture=1',"document.querySelector('#surlform') !== null && document.readyState==='complete'");
@@ -83,6 +98,44 @@ try {
   await evaluate("(()=>{document.querySelector('#shorten-options').open=true;document.querySelector('#url').value='https://example.org/nojs-browser';document.querySelector('#alias-custom').checked=true;document.querySelector('#custom-alias').value='nojs-browser-fixture';document.querySelector('#button').click();})()");
   await waitFor("location.pathname==='/api/create.php' && document.querySelector('#server-short-link')!==null");
   assert.equal(await evaluate("document.querySelector('#server-short-link').href==='https://localhost:18443/nojs-browser-fixture'"),true,'Native POST works without theme JavaScript');
+  await navigate('/?no-js-protected=1',"location.pathname==='/' && document.querySelector('#surlform') !== null && document.readyState==='complete'");
+  await evaluate("(()=>{document.querySelector('#shorten-options').open=true;document.querySelector('#url').value='https://example.org/nojs-protected';document.querySelector('#alias-custom').checked=true;document.querySelector('#custom-alias').value='nojs-protected';document.querySelector('#create-expiry').value='2099-06-01T12:30';document.querySelector('#create-password').value='ci-native-browser-protection';document.querySelector('#button').click();})()");
+  await waitFor("location.pathname==='/api/create.php' && document.querySelector('#server-short-link')!==null");
+  assert.equal(await evaluate("document.querySelector('#server-short-link').href==='https://localhost:18443/nojs-protected' && !document.body.textContent.includes('ci-native-browser-protection')"),true,'Native creation applies protection without echoing password');
+  await navigate('/nojs-protected',"location.pathname==='/password.php' && document.body.textContent.includes('password protected')");
   assert.deepEqual(errors,[]);
   console.log('Real HTTPS browser: original theme, login, bookmarklet prefill, shortening/result, structured live stats, redirect, search and confirmation deletion passed.');
-} finally {ws?.close();chrome?.kill();proxy.close();rmSync(dir,{force:true,recursive:true});}
+} finally {
+  ws?.close();
+  // Chromium's profile can still be written while its child process is exiting.
+  // Wait for termination before removing the directory, with a bounded fallback.
+  const waitForExit = (child, timeoutMs) => {
+    if (child.exitCode !== null || child.signalCode !== null) return Promise.resolve(true);
+    return new Promise(resolve => {
+      let timer;
+      const finish = exited => {
+        clearTimeout(timer);
+        child.removeListener('exit', onExit);
+        resolve(exited);
+      };
+      const onExit = () => finish(true);
+      child.once('exit', onExit);
+      timer = setTimeout(() => finish(false), timeoutMs);
+    });
+  };
+  try {
+    if (chrome && chrome.exitCode === null && chrome.signalCode === null) {
+      chrome.kill();
+      if (!await waitForExit(chrome, 5000)) {
+        chrome.kill('SIGKILL');
+        if (!await waitForExit(chrome, 5000)) throw new Error('Chromium did not terminate after SIGKILL');
+      }
+    }
+  } finally {
+    const closed = new Promise(resolve => proxy.close(resolve));
+    proxy.closeAllConnections();
+    await closed;
+    // Chromium's descendants can briefly release files after the main process.
+    rmSync(dir,{force:true,recursive:true,maxRetries:5,retryDelay:100});
+  }
+}

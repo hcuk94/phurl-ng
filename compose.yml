@@ -3,6 +3,7 @@ services:
     build: .
     restart: unless-stopped
     environment:
+      PHURL_REPUTATION_DENY_HOSTS: ${PHURL_REPUTATION_DENY_HOSTS:-}
       PHURL_DB_HOST: db
       PHURL_DB_NAME: phurl3
       PHURL_DB_USER: phurl
@@ -10,6 +11,10 @@ services:
       PHURL_ADMIN_USER: ${PHURL_ADMIN_USER:-}
       PHURL_ADMIN_EMAIL: ${PHURL_ADMIN_EMAIL:-}
       PHURL_SITE_URL: ${PHURL_SITE_URL:-}
+      PHURL_ALLOW_MAILTO: ${PHURL_ALLOW_MAILTO:-0}
+      PHURL_RATE_GLOBAL_LIMIT: ${PHURL_RATE_GLOBAL_LIMIT:-10000}
+      PHURL_RATE_GUEST_GLOBAL_LIMIT: ${PHURL_RATE_GUEST_GLOBAL_LIMIT:-1000}
+      PHURL_RATE_GUEST_SOURCE_LIMIT: ${PHURL_RATE_GUEST_SOURCE_LIMIT:-20}
     secrets:
       - database_password
     ports:
