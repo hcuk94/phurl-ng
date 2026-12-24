@@ -13,8 +13,11 @@ not real personal or customer URLs. Setup and local HTTPS are described in
    normal account; use unique credentials and a controlled test address.
 2. Paste a test destination (for example
    `https://destination.example.invalid/manual`) and choose **Shorten**.
-   HTTP and HTTPS are supported; a bare hostname receives HTTPS. Phurl
-   validates URL syntax, not destination safety or availability.
+   HTTP and HTTPS are supported by default; a bare hostname receives HTTPS.
+   With explicit operator setting `PHURL_ALLOW_MAILTO=1`, a single plain
+   ASCII email recipient is permitted with no percent escapes, additional
+   recipients or message headers. Other external schemes are not supported.
+   Phurl validates destination syntax, not safety or availability.
 3. Open **Shortening options** if you want a different format: consecutive,
    random or custom alias. The configured site mode is already selected.
    Custom aliases are case-sensitive, 1–40 characters. Use ASCII letters,
@@ -34,22 +37,24 @@ JavaScript; the dynamic result and clipboard helpers use JavaScript.
 Bookmarklets, where supported by your browser, prepare a shortening form;
 they don't silently create a link. Always check the prefilled destination
 before submitting. The actual short link redirects with HTTP 302 and
-Cache-Control: no-store. The destination receives the visitor's browser,
-not a server-side fetch from Phurl.
+Cache-Control: no-store. The browser follows the destination (or invokes its mail handler for an
+allowed mail link); Phurl does not send email or fetch the destination.
 
 ### Expiry and password settings
 
 If you own an active link, open its stats page and edit expiry
 (UTC date and time; leave blank for no expiry). You can set/replace a link
-password of 12–512 characters, or explicitly confirm removing protection.
+password of 12–512 bytes, or explicitly confirm removing protection.
 Visitors to protected links must enter its password, and only the owning
 account can view that link's statistics. Site administrators still have
 access to the full site-wide URL listing; protection is not encryption from
 operators. The first-public-then-edit flow means **not** to use sensitive
 destinations; creation with password/expiry in one transaction is not yet
 supported (see [#35](https://github.com/hcuk94/phurl-ng/issues/35)).
-A past expiry disables the redirect and stats; the owner-only recovery
-workflow is tracked by [#34](https://github.com/hcuk94/phurl-ng/issues/34).
+A past expiry disables the redirect and stats. The owner of an expired,
+undeleted link can use **Edit expiry** in My URLs to clear the expiry or
+set a new future date. The identifiers, password, destination and counts
+are preserved; permanently deleted links cannot be recovered.
 
 Non-protected stats expose the original destination and aggregate click
 counts. Expired, deleted and private-to-other-account stats are deliberately
@@ -62,7 +67,7 @@ or the Unknown region. Clicks do not distinguish unique people from bots.
 | Account | Actions |
 | --- | --- |
 | Visitor | Follow active links, enter a link password if needed, inspect unprotected stats. Browser link creation only if separately enabled; anonymous links have no normal owner-management workflow. |
-| Active normal account | Create links and manage its own active links/settings/deletions. Use Developer API credentials and change own account password. |
+| Active normal account | Create links and manage its own links/settings/deletions, including expiry recovery. Use Developer API credentials and change own account password. |
 | Site administrator | Normal account actions plus all-site URL listing and deletion, site settings, user administration and explicit release check. Site URL listing exposes destination URLs, including protected ones. |
 
 Site administrators use **Site Administration → Site Users** for paginated
@@ -123,7 +128,7 @@ JSON request body is supported.
 
 | Form field | Required? | Current behavior |
 | --- | --- | --- |
-| `url` | yes | HTTP or HTTPS destination (up to 4096 characters after normalization); bare domain receives HTTPS. A destination whose parsed hostname matches the configured site hostname is rejected. |
+| `url` | yes | HTTP or HTTPS destination (up to 4096 bytes after normalization); bare domain receives HTTPS. A destination whose parsed hostname matches the configured site hostname is rejected. Narrow plain-recipient `mailto:` is accepted only with `PHURL_ALLOW_MAILTO=1`. |
 | `mode` | no | `default` (site-configured generation), `short` (consecutive), `long` (random), `custom` (requires `a`). |
 | `a` | for custom | Desired alias; cannot be combined with `short` or `long`. Supplying an alias without a mode is accepted for older clients. |
 | `response` | no | `json` selects JSON; absent/`text` produces plain text. `html` is for the native browser form; machine clients should select JSON or text. |

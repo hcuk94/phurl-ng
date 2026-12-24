@@ -1,0 +1,44 @@
+name: Legacy 2.4.2 data import
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  legacy-import:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        php: ['8.4', '8.5']
+    services:
+      mariadb:
+        image: mariadb:11.4
+        env:
+          MARIADB_ROOT_PASSWORD: ci-root-only
+          MARIADB_DATABASE: phurl_legacy_import_ci
+          MARIADB_USER: phurl_test
+          MARIADB_PASSWORD: ci-legacy-import-only
+        ports: ['3306:3306']
+        options: --health-cmd="healthcheck.sh --connect --innodb_initialized" --health-interval=5s --health-timeout=3s --health-retries=20
+    env:
+      PHURL_LEGACY_IMPORT_FIXTURE: '1'
+      PHURL_DB_HOST: 127.0.0.1
+      PHURL_DB_NAME: phurl_legacy_import_ci
+      PHURL_DB_USER: phurl_test
+      PHURL_DB_PASSWORD: ci-legacy-import-only
+      PHURL_ADMIN_USER: testadmin
+      PHURL_ADMIN_EMAIL: admin@example.invalid
+      PHURL_SITE_URL: https://short.example
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@db91e1a0e48e84637d325a7ee4d2677e146ceec4 # 2.36.0
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: pdo_mysql, mbstring
+          coverage: none
+      - name: Verify historical data import and actual redirects
+        run: |
+          php -l scripts/import-legacy-242.php
+          bash tests/legacy-import.sh

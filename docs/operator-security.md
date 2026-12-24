@@ -33,9 +33,13 @@ shortener's reputation depends on its operators as well as the code.
   through user administration and changes to the reserved anonymous account
   are rejected. Suspension disables account sign-in/API access but **does
   not automatically quarantine the account's existing short URLs**.
-- Redirects validate allowed destination syntax. At this revision only
-  HTTP(S) destinations are accepted; executable schemes and credentials in
-  destination URLs are rejected. A scheme-less web address receives an
+- Redirects validate allowed destination syntax. HTTP(S) is enabled by default;
+  executable schemes and credentials in destination URLs are rejected.
+  An operator can opt in to a single plain ASCII `mailto:` recipient with
+  `PHURL_ALLOW_MAILTO=1`; percent escapes, additional recipients, message
+  headers and other external handlers remain unsupported. Turning the
+  setting off disables resolution of stored mail links. Phurl never sends
+  mail or contacts the destination to resolve a link. A scheme-less web address receives an
   HTTPS scheme. The shortener's own hostname is rejected. The server is
   not a destination crawler: legacy external preview, URL checking and
   region lookup were disabled. A syntactically valid URL can still be
@@ -60,10 +64,9 @@ identifier. Current code has no automated reputation service, public abuse
 intake, reversible quarantine or moderator case history.
 
 For a link that should simply expire, the owner can set an expiry (UTC) from
-its stats page. If a link is already expired, the current preview does not
-give its owner a re-enable workflow; [#34](https://github.com/hcuk94/phurl-ng/issues/34)
-tracks that improvement. Until then, don't count on expiry as reversible
-moderation. Editing expiry/password happens **after creation**, so a newly
+its stats page. Owners can recover expired, undeleted links through Edit
+expiry in My URLs; expiry is not a moderation action and should not be used
+as a substitute for moderation. Editing expiry/password happens **after creation**, so a newly
 created link is initially public; [#35](https://github.com/hcuk94/phurl-ng/issues/35)
 tracks atomic creation controls. Avoid real secrets or sensitive destinations.
 

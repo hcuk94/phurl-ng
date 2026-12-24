@@ -3,7 +3,69 @@
 Scope: the Phurl-ng 0.1.0 development series using the supplied
 [Compose stack](../compose.yml). Do **not** make a preview public, import
 historical/user data into it, or treat the following as a production support
-statement. Start with the [README quickstart](../README).
+statement. Start with the [README](../README).
+
+## Expanded local quickstart
+
+On a trusted Linux test host with Docker Engine, Compose, OpenSSL and Git:
+
+```sh
+git clone https://github.com/hcuk94/phurl-ng.git
+cd phurl-ng
+git rev-parse HEAD
+cat VERSION
+```
+
+Choose a reviewed revision/tag before building. Use a fresh database volume,
+not an existing Phurl database. Below, `short.example.invalid` is a reserved
+example hostname; arrange trusted local DNS/hosts resolution and HTTPS on your
+test machine before signing in (see HTTPS and proxy configuration below).
+
+```sh
+umask 077
+mkdir -m 700 secrets
+openssl rand -hex 32 > secrets/database_password
+openssl rand -hex 32 > secrets/database_root_password
+chmod 444 secrets/database_password secrets/database_root_password
+
+cat > .env <<'EOF'
+PHURL_ADMIN_USER=testadmin
+PHURL_ADMIN_EMAIL=admin@example.invalid
+PHURL_SITE_URL=https://short.example.invalid
+PHURL_BIND_ADDRESS=127.0.0.1
+PHURL_BIND_PORT=18080
+EOF
+chmod 600 .env
+
+docker compose up -d --build --wait
+```
+
+Create the first administrator locally using Bash and a new, strong password
+(the server accepts 12–512 bytes; use a long one). The initializer reads stdin and refuses
+to overwrite an existing administrator:
+
+```bash
+read -r -s -p "Administrator password: " admin_password; echo
+printf '%s\n' "$admin_password" | docker compose exec -T app php /opt/phurl/create-admin.php
+unset admin_password
+```
+
+Verify that the backend is responding, using HTTP only for this local,
+unauthenticated readiness check:
+
+```sh
+curl -fsS http://127.0.0.1:18080/ > /dev/null
+docker compose ps
+```
+
+Then visit `https://short.example.invalid/admin/login.php` through your
+trusted local HTTPS proxy. Sign in, create a synthetic destination such as
+`https://destination.example.invalid/test`, check its redirect without following it,
+and view its stats. Do not disable secure cookies or bypass TLS verification.
+
+The default installation does **not** allow public sign-up or anonymous
+shortening. API keys are generated on your account's Developer page and are
+sent in an Authorization header, never in a URL.
 
 ## Install and first sign-in
 
@@ -13,7 +75,7 @@ statement. Start with the [README quickstart](../README).
   Native CI covers PHP 8.4 and 8.5 with MariaDB 11.4; the provided app image
   is PHP 8.4 / Apache. CI runs the container build on the hosted Linux
   runner; other CPU/platform combinations are not a general support claim.
-- Use an owner-only checkout/secret directory. Run the README commands once
+- Use an owner-only checkout/secret directory. Run the quickstart commands once
   on a clean Compose project. Each deployment gets independent random
   database secrets. The files in the `secrets` directory need to be readable
   by the container accounts; the parent directory must remain mode 0700.
@@ -120,7 +182,7 @@ changing environment variables.
 | Setting | Default or example | Use |
 | --- | --- | --- |
 | `PHURL_BIND_ADDRESS` | `127.0.0.1` | Host-side Compose bind; keep loopback. |
-| `PHURL_BIND_PORT` | `8080` | Host-side HTTP port; quickstart uses 18080. Container listens on 8080. |
+| `PHURL_BIND_PORT` | `8080` | Host-side HTTP port; expanded quickstart uses 18080. Container listens on 8080. |
 | `PHURL_ADMIN_USER` | unset; `testadmin` example | First-admin CLI; valid username 1–45 ASCII letters, digits, underscore, dot or hyphen. |
 | `PHURL_ADMIN_EMAIL` | unset; `admin@example.invalid` example | First-admin CLI email; keep within current 45-character schema column. |
 | `PHURL_SITE_URL` | unset; `https://short.example.invalid` example | Initial absolute HTTPS origin saved by the CLI, not a runtime override. |
@@ -129,6 +191,7 @@ changing environment variables.
 | `PHURL_DB_USER` | `phurl` in Compose; unset in native config | App-specific account; not root. |
 | `PHURL_DB_PASSWORD_FILE` | `/run/secrets/database_password` in Compose | App password file; recommended secret source. |
 | `PHURL_DB_PASSWORD` | unset | Alternative for isolated native tests. Set this **or** the password-file setting, never both. |
+| `PHURL_ALLOW_MAILTO` | `0` | Set `1` for a single plain ASCII `mailto:` recipient; turning off disables resolution of existing mail links. HTTP(S) remains the default. |
 | `PHURL_DB_PREFIX` | `phurl_` | Native config table-prefix override. The provided schema and Compose stack use phurl_; custom schema preparation is not part of quickstart. |
 
 The Compose DB uses `MARIADB_DATABASE=phurl3`, `MARIADB_USER=phurl`,
@@ -192,13 +255,19 @@ import `phurl3db.sql` again on a database you want to keep.** CI's
 For a **synthetic preview database only**, the following manual example uses
 a consistent InnoDB logical dump from the bundled MariaDB container. Run
 from the Compose directory, using the original project; never combine this
-with migration/DDL activity. These are operator rehearsal commands, not yet
-an automated, project-tested backup/restore facility. Consult
+with migration/DDL activity. Stop all application writers. The separate,
+synthetic [backup and restore CI rehearsal](backup-restore-rehearsal.md)
+compares full ordered source and restored schema/data dumps and validates
+retained login, bearer token, link protection, counts, reserved aliases and
+schema version. These manual commands are not that CI script; they remain
+isolated operator examples, not a production restore utility. Consult
 [MariaDB's dump/restore guide](https://mariadb.com/docs/server/clients-and-utilities/backup-restore-and-import-clients/mariadb-dump)
 for other deployments.
 
 ```bash
 umask 077
+# Stop application writers for an isolated consistent dump.
+docker compose stop app
 # Keep backups outside the Git checkout; .gitignore does not cover SQL dumps.
 backup_dir=$(mktemp -d "$HOME"/phurl-preview-backups.XXXXXX)
 dump=$(mktemp "$backup_dir/phurl.XXXXXX.sql")
@@ -248,7 +317,8 @@ docker compose -p "$restore_project" exec -T db sh -eu -c '
 '
 ```
 
-Compare schema and expected fixture counts to the source, then rehearse the
+Run the [schema preflight](schema-migrations.md) on the restored copy before
+starting application traffic. Compare schema and expected fixture counts to the source, then rehearse the
 original login/redirect/password/owner and deleted-alias behavior via an
 isolated application/proxy pointed at the restored project. Use a different
 host port (for example `PHURL_BIND_PORT=18081 docker compose -p "$restore_project" up -d --wait app`)
@@ -268,16 +338,29 @@ or use an unverified tag. Follow the exact supported release's instructions
 once they exist. For now, use a fresh isolated database and build from a
 reviewed Git revision.
 
-There is **no supported in-place upgrade or historical data migration** in
-this preview. Schema initialization is not a migration runner. The
-[legacy import plan](https://github.com/hcuk94/phurl-ng/issues/5) and
-[versioned database upgrades](https://github.com/hcuk94/phurl-ng/issues/37)
-are separate work. Never point a newer preview at an old database volume to
-see what happens. Before a supported upgrade, review its release notes and
-schema preflight, back up, stage with synthetic data and test restore. Roll
-back the app and the compatible matching database state together when a
-migration cannot be reversed. Don't retag or downgrade a migrated volume
-blindly.
+Fresh installations record schema version 1. The explicit [schema lifecycle CLI](schema-migrations.md)
+checks modern Phurl-ng databases and can adopt only the recognized preceding
+unversioned hardened schema. Stop traffic and other writers, build the candidate
+image and rehearse with a verified backup on an isolated restored copy. Run
+`docker compose run --rm --no-deps app php /opt/phurl/migrate.php --check`.
+Exit 0 means current schema, 2 means explicit adoption needed and 1 means
+refusal/error. Only after verifying backup and provenance, use
+`--apply --adopt-unversioned` and repeat the check. The v1 migration adds
+metadata, not a historic data conversion. No startup automatic migration.
+
+The separate [historical 2.4.2 data-only importer](import-legacy-242.md)
+supports bounded NDJSON (1–10,000 links per batch, up to 32 MiB), explicit
+active target owner, read-only check and transactional apply into a separately
+initialized modern database. It preserves supported codes, aliases, destinations
+and valid timestamps, not historical credentials or executable config/SQL.
+Conflicts and unsupported data are refused. Follow its source export and target
+rehearsal instructions; never import a historic SQL dump directly into the
+modern application DB.
+
+These tested preview tools are not general in-place upgrade or production
+support. Roll back the matching app and compatible verified database backup
+together when a migration cannot be reversed. Do not retag or downgrade a
+migrated volume blindly.
 
 ## Diagnostics and test coverage
 
@@ -304,8 +387,10 @@ blindly.
 The repository [CI workflow](../.github/workflows/ci.yml) uses a fresh DB and
 fixtures, verifies a private-file 404 and app non-root/read-only state,
 exercises real HTTP endpoints and runs a browser over isolated HTTPS.
-Its native mail capture is not proof of external mail delivery. The optional
-Nginx and manual backup commands in this guide are not run by current CI.
+Its native mail capture is not proof of external mail delivery. Separate
+workflows exercise [legacy import](import-legacy-242.md), [schema adoption](schema-migrations.md)
+and [backup/restore](backup-restore-rehearsal.md) with synthetic data. The optional
+Nginx and these manual backup commands are not themselves CI scripts.
 For a supported release, independently verify the complete proxy, policy,
 mail (if enabled), backup/restore and upgrade workflow on the exact deployed
 environment. Never point regression scripts at an existing or live instance.
