@@ -51,8 +51,17 @@ if [[ "${PHURL_ALLOW_MAILTO:-0}" == 1 ]]; then
     curl -sS -I "$base/mail-scheme-test" | grep -qi '^Location: mailto:contact+tag@example.invalid'
     curl -fsS "$base/mail-scheme-test-" > "$tmp/mail-stats"
     grep -q 'href="mailto:contact+tag@example.invalid"' "$tmp/mail-stats"
+    # Optional mailto remains gated by the same atomic protection settings.
+    equal "$(status -H "Authorization: Bearer $key" --data-urlencode 'url=mailto:contact+tag@example.invalid' --data-urlencode 'expire_date=2099-06-01T12:30:45' --data-urlencode 'password=ci-mailto-password-only' -d 'response=json&mode=custom&a=mail-protection-test' "$base/api/create.php")" 200
+    ! grep -q 'ci-mailto-password-only' "$tmp/body"
+    curl -sS -I "$base/mail-protection-test" | grep -qi '^Location: /password.php?alias=mail-protection-test'
+    equal "$(status "$base/mail-protection-test-")" 404
+    equal "$(status -H "Authorization: Bearer $key" "$base/api/stats.php?alias=mail-protection-test")" 200
+    ! grep -q 'ci-mailto-password-only' "$tmp/body"
 else
     equal "$(status -H "Authorization: Bearer $key" --data-urlencode 'url=mailto:contact+tag@example.invalid' -d 'response=json&a=mail-scheme-test' "$base/api/create.php")" 400
+    equal "$(status -H "Authorization: Bearer $key" --data-urlencode 'url=mailto:contact+tag@example.invalid' --data-urlencode 'password=ci-mailto-password-only' -d 'response=json&a=mail-protection-test' "$base/api/create.php")" 400
+    equal "$(status "$base/mail-protection-test")" 404
 fi
 for bad in 'mailto:one@example.invalid?bcc=other@example.invalid' 'mailto:one%0d%0a@example.invalid' 'ftp://example.invalid' 'javascript:alert(1)'; do
     equal "$(status -H "Authorization: Bearer $key" --data-urlencode "url=$bad" -d 'response=json' "$base/api/create.php")" 400
