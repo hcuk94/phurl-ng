@@ -67,8 +67,17 @@ try {
   for (const theme of ['classic-v2','default','phurl-ng']) {
     await navigate('/admin/site.php', "document.querySelector('#theme-select')!==null");
     assert.deepEqual(await evaluate("Array.from(document.querySelector('#theme-select').options,o=>o.value)"),['classic-v2','default','phurl-ng']);
-    await evaluate(`(()=>{const s=document.querySelector('#theme-select');s.value=${JSON.stringify(theme)};s.form.querySelector('input[type=submit]').click();})()`);
-    await waitFor(`document.body.dataset.theme===${JSON.stringify(theme)} && document.querySelector('#theme-select').value===${JSON.stringify(theme)}`);
+    // Pass theme names as data through CDP rather than constructing executable JS.
+    const select=await call('Runtime.evaluate',{expression:"document.querySelector('#theme-select')",returnByValue:false});
+    assert.ok(select.result.objectId);
+    await call('Runtime.callFunctionOn',{objectId:select.result.objectId,functionDeclaration:"function(theme){this.value=theme;this.form.querySelector('input[type=submit]').click();}",arguments:[{value:theme}],returnByValue:true});
+    let active;
+    for(let i=0;i<75;i++){
+      try { active=await evaluate("({theme:document.body.dataset.theme, selected:document.querySelector('#theme-select')?.value})"); } catch {}
+      if(active?.theme===theme && active?.selected===theme)break;
+      await sleep(200);
+    }
+    assert.deepEqual(active,{theme,selected:theme},'Theme setting persisted');
     await navigate('/',"location.pathname==='/' && document.querySelector('#surlform')!==null && document.readyState==='complete'");
     await call('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});
     await waitFor("innerWidth===1280 && document.readyState==='complete'");
@@ -76,8 +85,8 @@ try {
     await call('Emulation.setDeviceMetricsOverride',{width:375,height:812,deviceScaleFactor:1,mobile:true});
     await waitFor("innerWidth===375");
     assert.equal(await evaluate("document.documentElement.scrollWidth<=innerWidth && document.querySelector('#url-box').getBoundingClientRect().right<=innerWidth && document.querySelector('#shorten-options')!==null && document.querySelector('#create-password')!==null"),true,'Complete, mobile-safe shortening controls with '+theme);
-    const cssOk=await evaluate(`(async()=>{const urls=Array.from(document.querySelectorAll('link[rel=stylesheet]'),a=>a.href);for(const u of urls){const r=await fetch(u);if(!r.ok||!r.headers.get('cache-control').includes('immutable'))return false;const h=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',await r.arrayBuffer())),b=>b.toString(16).padStart(2,'0')).join('');if(!new URL(u).pathname.includes('.'+h+'.'))return false;}return urls.length===${theme==='default'?1:2};})()`);
-    assert.equal(cssOk,true,'Every stylesheet has an exact fingerprint for '+theme);
+    const cssOk=await evaluate(`(async()=>{const urls=Array.from(document.querySelectorAll('link[rel=stylesheet]'),a=>a.href);for(const u of urls){const r=await fetch(u);if(!r.ok||!r.headers.get('cache-control').includes('immutable'))return false;const h=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',await r.arrayBuffer())),b=>b.toString(16).padStart(2,'0')).join('');if(!new URL(u).pathname.includes('.'+h+'.'))return false;}return urls.length;})()`);
+    assert.equal(cssOk,theme==='default'?1:2,'Every stylesheet has an exact fingerprint for '+theme);
     await themeScreenshot(theme+'-home-mobile');
     await call('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});
     await navigate('/admin/',"location.pathname==='/admin/' && document.querySelector('#url_list')!==null && document.readyState==='complete'");
@@ -91,6 +100,8 @@ try {
     await waitFor("!document.querySelector('#release-check-form button').disabled && document.querySelector('#release-status').textContent.includes('Unable to check GitHub')");
     assert.equal(await evaluate("location.pathname==='/admin/site.php' && document.querySelector('#release-status').textContent.includes('Update available: 99.0.0')"),true,'Manual refresh does not navigate to a blank error page');
   }
+  // Start at a different document, as a real external bookmarklet does.
+  await navigate('/admin/',"location.pathname==='/admin/' && document.querySelector('#url_list')!==null");
   await navigate('/#phurl-url=https%3A%2F%2Fexample.org%2Fbrowser-fixture&phurl-custom=1', "location.pathname==='/' && document.querySelector('#surlform') !== null && document.readyState==='complete'");
   await waitFor("location.hash==='' && document.querySelector('#url').value==='https://example.org/browser-fixture' && document.querySelector('#alias-custom').checked");
   assert.equal(await evaluate("fetch('/browser-test').then(r=>r.status)"),404);
