@@ -18,6 +18,11 @@ done
 export PHURL_ADMIN_USER=backupadmin PHURL_ADMIN_EMAIL=backup-admin@example.invalid PHURL_SITE_URL=https://backup.example.invalid
 export PHURL_BIND_ADDRESS=127.0.0.1
 # The same freshly built app and DB image tags are reused by both projects.
+case "${PHURL_BACKUP_RUNTIME:-apache}" in
+  apache) compose_file=compose.yml; app_services=(app);;
+  alpine) compose_file=compose.alpine.yml; app_services=(app web);;
+  *) exit 2;;
+esac
 cat > "$scratch/images.yml" <<YAML
 services:
   app:
@@ -25,10 +30,16 @@ services:
   db:
     image: $source_project-db:fixture
 YAML
+if [[ "$compose_file" == compose.alpine.yml ]]; then
+  cat >> "$scratch/images.yml" <<YAML
+  web:
+    image: $source_project-web:fixture
+YAML
+fi
 compose() {
   local project=$1 port=$2
   shift 2
-  PHURL_BIND_PORT="$port" docker compose -f compose.yml -f "$scratch/images.yml" -p "$project" "$@"
+  PHURL_BIND_PORT="$port" docker compose -f "$compose_file" -f "$scratch/images.yml" -p "$project" "$@"
 }
 src() { compose "$source_project" 18180 "$@"; }
 dst() { compose "$restore_project" 18181 "$@"; }
@@ -143,7 +154,7 @@ fi
 # Check packaged migration tool when this script is run on a versioned candidate.
 if [[ -f scripts/migrate.php ]]; then src exec -T app php /opt/phurl/migrate.php --check; fi
 # Stop application writes before capturing the complete database.
-src stop app
+src stop "${app_services[@]}"
 db_client src dump > "$scratch/backup.sql"
 test -s "$scratch/backup.sql"
 grep -q 'backup-ordinary' "$scratch/backup.sql"
@@ -163,8 +174,14 @@ db_client dst restore < "$scratch/backup.sql"
 db_client dst dump > "$scratch/restored.sql"
 cmp -s "$scratch/backup.sql" "$scratch/restored.sql"
 echo 'Complete source/restored schema and row dumps match.'
-dst up -d --no-build --wait app
+dst up -d --no-build --wait "${app_services[@]}"
 test "$(docker inspect -f '{{.Image}}' "$(src ps -aq app)")" = "$(docker inspect -f '{{.Image}}' "$(dst ps -q app)")"
+if [[ "$compose_file" == compose.alpine.yml ]]; then
+  test "$(docker inspect -f '{{.Image}}' "$(src ps -aq web)")" = "$(docker inspect -f '{{.Image}}' "$(dst ps -q web)")"
+  test -z "$(docker port "$(dst ps -q app)")"
+  test -z "$(docker port "$(dst ps -q db)")"
+  test "$(docker port "$(dst ps -q web)" 8080/tcp)" = 127.0.0.1:18181
+fi
 if [[ -f scripts/migrate.php ]]; then dst exec -T app php /opt/phurl/migrate.php --check; fi
 
 base=http://localhost:18181
