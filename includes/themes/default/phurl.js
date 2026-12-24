@@ -8,7 +8,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     const toggle = document.getElementById('show-options');
     const options = document.getElementById('shorten-options');
-    if (toggle && options) toggle.addEventListener('click', () => { options.hidden = !options.hidden; options.style.display = options.hidden ? 'none' : 'block'; });
+    if (toggle && options) toggle.addEventListener('click', () => { options.hidden = !options.hidden; options.style.display = options.hidden ? 'none' : 'block'; toggle.setAttribute('aria-expanded', String(!options.hidden)); });
     const statsBox = document.getElementById('dynamicdiv');
     if (statsBox && statsBox.dataset.alias) {
         // Render only text from the same-origin stats response.
@@ -27,6 +27,16 @@ document.addEventListener('DOMContentLoaded', () => {
     const stats = document.getElementById('hbutton');
     const button = document.getElementById('button');
     let short = null;
+    const aliasField = document.getElementById('custom-alias');
+    const selectedMode = () => document.querySelector('input[name="alias-type"]:checked')?.value || 'default';
+    for (const radio of document.querySelectorAll('input[name="alias-type"]')) {
+        radio.addEventListener('change', () => {
+            if (aliasField) {
+                aliasField.disabled = selectedMode() !== 'custom';
+                if (!aliasField.disabled) aliasField.focus();
+            }
+        });
+    }
     if (stats) stats.addEventListener('click', event => {
         event.preventDefault();
         if (short) window.location.assign(new URL(short).pathname + '-');
@@ -34,19 +44,26 @@ document.addEventListener('DOMContentLoaded', () => {
     field.addEventListener('input', () => { short = null; if (button) button.style.display = ''; if (stats) stats.style.display = 'none'; });
     form.addEventListener('submit', async event => {
         event.preventDefault();
-        const alias = document.getElementById('custom-alias')?.value || '';
+        if (button?.disabled || (short && field.value === short)) return;
+        const mode = selectedMode();
+        const alias = mode === 'custom' ? (aliasField?.value.trim() || '') : '';
+        if (mode === 'custom' && !alias) { window.alert('Enter a custom alias.'); aliasField?.focus(); return; }
         const token = document.querySelector('meta[name="csrf-token"]').content;
-        const data = new URLSearchParams({url: field.value, a: alias, response: 'json', csrf: token});
+        const data = new URLSearchParams({url: field.value, a: alias, response: 'json', csrf: token, mode});
+        if (button) button.disabled = true;
         try {
             const reply = await fetch('/api/create.php', {method: 'POST', body: data, redirect: 'error', credentials: 'same-origin'});
-            const result = await reply.json();
-            if (!reply.ok) throw new Error('Unable to shorten URL (' + (result.error || []).join(', ') + ').');
+            const result = reply.headers.get('Content-Type')?.includes('application/json') ? await reply.json() : {};
+            if (!reply.ok) {
+                const messages = {'01':'Enter a web address.','02':'Enter a valid HTTP or HTTPS URL.','04':'You cannot shorten an address from this site.','05':'Choose a valid shortening option and alias.','06':'This alias is already reserved.','08':'Sign in to shorten a URL; anonymous creation may be disabled.','11':'Shortening limit reached. Please try again later.'};
+                throw new Error(messages[result.error?.[0]] || (reply.status===403 ? 'Request expired. Reload the page and try again.' : 'Unable to shorten URL. Please try again.'));
+            }
             const parsed = new URL(result.url);
             if (parsed.origin !== window.location.origin) throw new Error('Invalid short URL.');
             short = parsed.href;
             field.value = short; field.select();
             if (button) button.style.display = 'none';
             if (stats) stats.style.display = 'inline';
-        } catch (error) { window.alert(error.message); }
+        } catch (error) { window.alert(error.message); } finally { if (button) button.disabled = false; }
     });
 });

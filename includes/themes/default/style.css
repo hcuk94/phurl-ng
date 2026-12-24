@@ -233,6 +233,11 @@ border-style: none;
 }
 
 #shorten #show-options {
+    border: 0;
+    background: transparent;
+    font: inherit;
+    color: inherit;
+    padding: 0;
 	text-decoration: underline;
 	cursor: pointer;
 	margin-top: 20px;

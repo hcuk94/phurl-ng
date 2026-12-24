@@ -55,6 +55,14 @@ equal "$(status -b "$other" "$base/admin/?list=all&search_alias=page-target-01")
 grep -q '0 URL(s) found.' "$tmp/body"
 equal "$(status -b "$other" "$base/admin/?list=all&delete=$id")" 404
 equal "$(status -b "$other" --data-urlencode "csrf=$othercsrf" -d "form=delete_url&id=$id&confirm=1" "$base/admin/?list=all")" 404
+json_url() { node -e 'console.log(JSON.parse(require("fs").readFileSync(process.argv[1])).url)' "$tmp/body"; }
+equal "$(status -b "$admin" --data-urlencode "csrf=$csrf" -d 'url=https://example.org/unique-duplicate&response=json' "$base/api/create.php")" 200
+owner_url=$(json_url)
+equal "$(status -b "$other" --data-urlencode "csrf=$othercsrf" -d 'url=https://example.org/unique-duplicate&response=json' "$base/api/create.php")" 200
+other_url=$(json_url)
+test "$owner_url" != "$other_url"
+equal "$(status -b "$other" --data-urlencode "csrf=$othercsrf" -d 'url=https://example.org/unique-duplicate&response=json' "$base/api/create.php")" 200
+test "$other_url" = "$(json_url)"
 equal "$(status -b "$other" --data-urlencode "csrf=$othercsrf" -d 'url=https://example.net/other-fixture&response=json&a=other-owned' "$base/api/create.php")" 200
 curl -fsS -b "$admin" "$base/admin/?list=all&search_alias=other-owned" > "$tmp/othermatch"
 otherid=$(node -e 'const d=require("fs").readFileSync(process.argv[1],"utf8");const m=d.match(/delete=(\d+)/);if(!m)process.exit(1);console.log(m[1]);' "$tmp/othermatch")
@@ -68,5 +76,14 @@ equal "$(status "$base/page-target-01-")" 404
 equal "$(status -b "$admin" --data-urlencode "csrf=$csrf" -d 'url=https://example.net&response=json&a=page-target-01' "$base/api/create.php")" 409
 curl -fsS -b "$admin" "$base/admin/?search_alias=page-target-01" > "$tmp/deleted"
 grep -q '0 URL(s) found.' "$tmp/deleted"
+equal "$(status -b "$admin" --data-urlencode "csrf=$csrf" -d 'form=user_sett&data=01' "$base/admin/site.php")" 200
+curl -fsS -c "$tmp/anon1" "$base/" > "$tmp/anonform"
+anoncsrf=$(get_csrf "$tmp/anonform")
+equal "$(status -b "$tmp/anon1" --data-urlencode "csrf=$anoncsrf" -d 'url=https://example.org/anon-fixture&response=json' "$base/api/create.php")" 200
+anonfirst=$(json_url)
+curl -fsS -c "$tmp/anon2" "$base/" > "$tmp/anonform"
+anoncsrf=$(get_csrf "$tmp/anonform")
+equal "$(status -b "$tmp/anon2" --data-urlencode "csrf=$anoncsrf" -d 'url=https://example.org/anon-fixture&response=json' "$base/api/create.php")" 200
+test "$anonfirst" != "$(json_url)"
 equal "$(status -b "$admin" --data-urlencode "csrf=$csrf" -d 'form=user_sett&data=00' "$base/admin/site.php")" 200
 echo '2.4.2 regression restoration: search, pagination, scoped confirmed delete and non-reusable identifiers passed.'

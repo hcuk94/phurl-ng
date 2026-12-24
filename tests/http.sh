@@ -37,6 +37,24 @@ test "$key" != "$second"
 equal "$(status -H "Authorization: Bearer $key" "$base/api/stats.php?alias=api-test")" 401
 equal "$(status -H "Authorization: Bearer $second" "$base/api/stats.php?alias=api-test")" 200
 equal "$(status -b "$cookie" -d "url=https://example.org&response=json&a=test-one" "$base/api/create.php")" 403
+# Restore the visible shortcode modes and same-owner eligible duplicate reuse.
+get_short() { node -e 'const j=JSON.parse(require("fs").readFileSync(process.argv[1]));console.log(j.url)' "$tmp/body"; }
+equal "$(status -b "$cookie" --data-urlencode "csrf=$csrf" -d 'url=https://example.org/unique-duplicate&response=json' "$base/api/create.php")" 200
+first_url=$(get_short)
+equal "$(status -b "$cookie" --data-urlencode "csrf=$csrf" -d 'url=https://example.org/unique-duplicate&response=json' "$base/api/create.php")" 200
+test "$first_url" = "$(get_short)"
+equal "$(status -b "$cookie" --data-urlencode "csrf=$csrf" -d 'url=https://example.org/unique-duplicate&response=json&mode=short' "$base/api/create.php")" 200
+short_url=$(get_short)
+test "$(printf '%s' "${short_url##*/}" | wc -c)" -eq 1
+test "$short_url" != "$first_url"
+equal "$(status -b "$cookie" --data-urlencode "csrf=$csrf" -d 'url=https://example.org/unique-duplicate&response=json&mode=long' "$base/api/create.php")" 200
+long_url=$(get_short)
+test "$long_url" != "$first_url"
+test "$(printf '%s' "${long_url##*/}" | wc -c)" -eq 5
+equal "$(status -b "$cookie" --data-urlencode "csrf=$csrf" -d 'url=https://example.org&response=json&mode=custom' "$base/api/create.php")" 400
+equal "$(status -b "$cookie" --data-urlencode "csrf=$csrf" -d 'url=https://example.org/unique-duplicate&response=json&mode=custom&a=mode-custom' "$base/api/create.php")" 200
+grep -q 'mode-custom' "$tmp/body"
+equal "$(status -b "$cookie" --data-urlencode "csrf=$csrf" -d 'url=https://example.org&response=json&mode=short&a=bad-mode' "$base/api/create.php")" 400
 equal "$(status -b "$cookie" --data-urlencode "csrf=$csrf" -d "url=https://example.org&response=json&a=test-one" "$base/api/create.php")" 200
 grep -q 'test-one' "$tmp/body"
 equal "$(status -b "$cookie" --data-urlencode "csrf=$csrf" -d "url=https://example.org&response=json&a=test-one" "$base/api/create.php")" 409
