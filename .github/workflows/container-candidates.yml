@@ -1,4 +1,4 @@
-name: Container candidate inventory
+name: Apache comparison inventory (report-only)
 on:
   pull_request:
     branches: [master]
@@ -54,7 +54,7 @@ jobs:
           echo "$RUNNER_TEMP/phurl-trivy/bin" >> "$GITHUB_PATH"
       - name: Inventory, SBOM and vulnerability evidence (report-only)
         run: bash scripts/container-candidates.sh scan
-      - name: Exercise the same images using isolated Compose
+      - name: Exercise comparison images using isolated Compose
         run: bash scripts/container-candidates.sh smoke
       - name: Retain per-architecture candidate evidence
         if: always()

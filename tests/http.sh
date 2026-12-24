@@ -10,7 +10,16 @@ grep -qiE '^HTTP/[^ ]+ 30[18]' "$tmp/admin-redirect"
 grep -qiE '^Location: /admin/
 ?$' "$tmp/admin-redirect"
 # The rendered asset URLs are content-addressed, and stale fingerprints never serve new bytes.
-curl -fsS "$base/" > "$tmp/asset-home"
+curl -fsS -D "$tmp/security-headers" "$base/" > "$tmp/asset-home"
+grep -qiE "^Content-Security-Policy: .*style-src 'self'; style-src-attr 'none'" "$tmp/security-headers"
+! grep -qiE "^Content-Security-Policy: .*unsafe-inline" "$tmp/security-headers"
+grep -qiE '^X-Frame-Options: DENY' "$tmp/security-headers"
+grep -qiE '^Permissions-Policy: .*camera=\(\).*geolocation=\(\)' "$tmp/security-headers"
+curl -fsS -D "$tmp/security-txt-headers" "$base/.well-known/security.txt" > "$tmp/security-txt"
+grep -qiE '^Content-Type: text/plain' "$tmp/security-txt-headers"
+cmp -s .well-known/security.txt "$tmp/security-txt"
+test "$(curl -sS -o /dev/null -w '%{http_code}' "$base/.well-known/other.txt")" = 404
+test "$(curl -sS -o /dev/null -w '%{http_code}' "$base/.well-known/")" = 404
 grep -q 'id="shorten-sign-in-link"' "$tmp/asset-home"
 ! grep -q 'id="surlform"' "$tmp/asset-home"
 ! grep -q 'id="bookmarklets"' "$tmp/asset-home"
@@ -66,6 +75,15 @@ test "${#key}" = 64
 remaining=$((3600-$(date +%s)%3600))
 if (( remaining < 15 )); then sleep "$((remaining+1))"; fi
 equal "$(status -b "$cookie" --data-urlencode "csrf=$csrf" -d 'form=api_limit&data=4' "$base/admin/site.php")" 200
+grep -q 'class="setting-notice setting-success" role="status">Settings updated successfully' "$tmp/body"
+! grep -q 'id="error"' "$tmp/body"
+equal "$(status -b "$cookie" --data-urlencode "csrf=$csrf" -d 'form=api_limit&data=4' "$base/admin/site.php")" 200
+grep -q 'class="setting-notice setting-info" role="status">No changes were made' "$tmp/body"
+! grep -q 'id="error"' "$tmp/body"
+equal "$(status -b "$cookie" --data-urlencode "csrf=$csrf" -d 'form=api_limit&data=0' "$base/admin/site.php")" 200
+grep -q 'id="error"' "$tmp/body"
+grep -q 'Invalid API limit' "$tmp/body"
+! grep -q 'id="setting-notice"' "$tmp/body"
 rate_pids=()
 for i in $(seq 1 8); do
     curl -sS -D "$tmp/rate-parallel-$i.headers" -o "$tmp/rate-parallel-$i.body" -w '%{http_code}\n' -H "Authorization: Bearer $key" "$base/api/stats.php?alias=rate-limit-fixture" > "$tmp/rate-parallel-$i.status" &
@@ -85,13 +103,19 @@ for i in $(seq 1 8); do
 done
 echo "Concurrent API quota boundary: four accepted, four denied."
 equal "$(status -b "$cookie" --data-urlencode "csrf=$csrf" -d 'form=api_limit&data=250' "$base/admin/site.php")" 200
+for self in 'https://short.example/a' 'http://WWW.short.example:8080/a'; do
+    equal "$(status -b "$cookie" --data-urlencode "csrf=$csrf" --data-urlencode "url=$self" -d 'response=json' "$base/api/create.php")" 400
+    node -e 'const r=JSON.parse(require("fs").readFileSync(process.argv[1])); if(r.error?.[0]!=="04")process.exit(1)' "$tmp/body"
+done
+
 equal "$(status -H "Authorization: Bearer $key" -d "url=https://example.net&response=json&a=api-test" "$base/api/create.php")" 200
 equal "$(status -H "Authorization: Bearer $key" "$base/api/stats.php?alias=api-test")" 200
 curl -fsS -D "$tmp/api-headers" -o "$tmp/api-json" -H "Authorization: Bearer $key" "$base/api/stats.php?alias=api-test"
 grep -qi "^Content-Type: application/json" "$tmp/api-headers"
 grep -qi "^X-Content-Type-Options: nosniff" "$tmp/api-headers"
 node -e 'const r=JSON.parse(require("fs").readFileSync(process.argv[1])); if (r.code!=="200" || !r.url.endsWith("/api-test") || "api" in r.data || "password" in r.data || "ip" in r.data) process.exit(1);' "$tmp/api-json"
-equal "$(status -H "Authorization: Bearer $key" -d "url=example.org&response=json&a=scheme-test" "$base/api/create.php")" 200
+equal "$(status -H "Authorization: Bearer $key" -d "url=example.org&response=browser-json&a=scheme-test" "$base/api/create.php")" 200
+node -e 'const r=JSON.parse(require("fs").readFileSync(process.argv[1])); if(r.destination!=="https://example.org" || !r.url.endsWith("/scheme-test"))process.exit(1)' "$tmp/body"
 curl -sS -I "$base/scheme-test" | grep -i "Location: https://example.org"
 # Unconfigured installations never trust a visitor-controlled country header.
 equal "$(status -H 'X-Phurl-Country: GB' -H 'X-Forwarded-For: 127.0.0.1' "$base/scheme-test")" 302

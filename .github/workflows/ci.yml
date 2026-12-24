@@ -86,6 +86,7 @@ jobs:
       - name: Build and start isolated containers
         run: |
           # Reproduce deployment from an owner-only checkout, without altering actual user secrets.
+          cmp compose.yml compose.alpine.yml
           chmod -R go-rwx .
           mkdir -m 700 secrets
           openssl rand -hex 32 > secrets/database_password
@@ -106,6 +107,11 @@ jobs:
           test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:18080/includes/config.php)" = 404
           test "$(docker compose exec -T app id -u)" != 0
           test "$(docker inspect -f '{{.HostConfig.ReadonlyRootfs}}' "$(docker compose ps -q app)")" = true
+          test "$(docker compose exec -T web id -u)" != 0
+          test "$(docker inspect -f '{{.HostConfig.ReadonlyRootfs}}' "$(docker compose ps -q web)")" = true
+          test -z "$(docker port "$(docker compose ps -q app)")"
+          test -z "$(docker port "$(docker compose ps -q db)")"
+          test "$(docker port "$(docker compose ps -q web)" 8080/tcp)" = 127.0.0.1:18080
       - name: Real browser over isolated HTTPS
         run: |
           docker compose exec -T -e PHURL_TEST_RELEASE_CACHE=1 app php < tests/release-cache-fixture.php
@@ -115,7 +121,7 @@ jobs:
         run: PHURL_REPUTATION_TEST=1 BASE_URL=http://localhost:18080 bash tests/reputation-http.sh
       - name: Isolated application diagnostics
         if: failure()
-        run: docker compose logs --no-color --tail=100 app
+        run: docker compose logs --no-color --tail=100 app web db
       - name: Remove test containers
         if: always()
         run: docker compose down -v

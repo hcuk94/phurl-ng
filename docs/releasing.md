@@ -10,6 +10,7 @@ use descriptive prerelease identifiers (e.g. `0.1.0-alpha.1`,
 `0.1.0-rc.1`) before a supported stable release. For each published
 release, set VERSION to the intended exact version in a reviewed PR,
 verify the exact revision's PHP, browser, container and security workflows,
+including native AMD64/ARM64 gates for all three supported runtime images,
 and tag it `v<version>` (e.g. `v0.1.0-rc.1`). Publish a matching
 GitHub Release with compatibility/security notes and mark preview releases
 as prereleases. Do not reuse a version number or retag a published release.
@@ -43,13 +44,13 @@ up, and stage before upgrading.
 ## Historical attribution notice
 
 Preserve the verbatim historical Phurl notice in source distributions:
-[docs/Phurl-2.4.2-LICENSE.txt](Phurl-2.4.2-LICENSE.txt). The application and
+[docs/Phurl-2.4.2-LICENSE.txt](Phurl-2.4.2-LICENSE.txt). The application, web and
 DB images include the same full notice at
 `/usr/share/doc/phurl-ng/Phurl-2.4.2-LICENSE.txt`, outside the HTTP document root.
 Release notes and other accompanying distribution materials should point to
 this notice and retain its copyright, conditions and disclaimer.
 
-Verify candidate images with `bash tests/container-notices.sh <app-image> <db-image>`
+Verify candidate images with `bash tests/container-notices.sh <app-image> <web-image> <db-image>`
 (and any additional supported Phurl-built runtime images). The test uses
 already-built local images and verifies the contents byte-for-byte. No registry
 or database is needed. The notice does not select a licence for new

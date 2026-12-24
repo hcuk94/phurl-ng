@@ -1,25 +1,26 @@
 # Merge and release security gates
 
-This first gate implementation applies to the **experimental Alpine native
-candidate** workflow only. The named AMD64/ARM64 candidate jobs must succeed
-before the experiment can be considered technically validated. The default
-Apache stack continues its full, report-only Semgrep and Trivy scans and SARIF
-upload. It is not production-approved: its residual unfixed HIGH/CRITICAL
-findings remain tracked and no exceptions have been approved.
+The supported container runtime is Alpine PHP-FPM plus internal Nginx and
+MariaDB. Development previews are still not stable release approvals.
+The native AMD64 and ARM64 jobs must scan and exercise the exact supported
+app, web and database images. The previous Debian/Apache application is
+retained only as a separately labelled comparison/reversal fixture; its
+reported findings are not suppressed, but it is not a supported release image.
 
-- The gate verifier validates Semgrep SARIF and fails on active findings or
-  missing/malformed input. The independent default workflow still reports
-  its findings; enabling the strict Semgrep check as a protected default
-  check belongs to the supported-runtime promotion (#53/#44).
-- Each *experimental* runtime image is built from the candidate revision,
-  scanned for OS and library HIGH/CRITICAL findings (including unfixed),
-  checked against its exact local image ID and architecture, and exercised
-  via the same isolated Compose images. Raw JSON and SBOMs are retained.
-  Scanner errors or missing/malformed inventories fail the gate.
-- Do not require or advertise these as supported-release checks until the
-  explicit runtime promotion and protected-check configuration are reviewed.
-  A future registry publication must enforce the same gate against the exact
-  image digests it distributes, not rely on an earlier source build.
+- The source workflow uploads the full Semgrep SARIF report and fails closed
+  on active findings or missing/malformed input.
+- The supported security workflow builds FPM, Nginx and DB, applies strict
+  Trivy HIGH/CRITICAL gates without ignoring unfixed findings, using exact
+  local image identities and the same vulnerability database. Stable SARIF
+  categories trivy-app, trivy-web and trivy-db represent the current supported
+  components (no manual dismissal of historic Apache findings).
+- Native qualification independently builds, scans and tests the same
+  image IDs on AMD64 and ARM64. Package inventories, raw JSON and SBOMs
+  are retained. The Apache comparison evidence remains separate.
+- A future registry distribution must run the same gate against the exact
+  image digests distributed. An earlier successful source build is not
+  sufficient. No registry publication or production deployment is triggered
+  by these workflows.
 
 ## Temporary, reviewed exceptions
 
@@ -86,9 +87,9 @@ unavailable input. Scanner execution itself must also succeed. The gate logs
 blocking findings and every accepted exception separately so release notes
 can report the real state.
 
-## Experimental native Alpine candidate checks
+## Native supported Alpine checks
 
-The experimental comparison workflow runs independently on native AMD64 and
+The supported qualification workflow runs independently on native AMD64 and
 ARM64. Its named **Alpine candidate gate (linux/amd64)** and **Alpine candidate
 gate (linux/arm64)** checks require scanning and smoke-testing the same FPM,
 nginx and database image IDs, and enforce the above policy under scopes
@@ -101,10 +102,7 @@ For example, the strict identity form is:
 node scripts/security-gate.mjs trivy web web-scan.json .github/security-exceptions.json "$WEB_IMAGE_REF" "$WEB_IMAGE_ID" arm64
 ```
 
-These checks do not select Alpine as the supported runtime, waive any
-incumbent Apache findings, publish images, or authorize deployment. The Apache
-comparison inside the experimental workflow and the unchanged default Apache
-security workflow remain report-only. Promotion must configure fail-closed
-checks for the actual supported runtime, define exact release identities and
-verify upgrade/rollback and existing deployment compatibility. Never suppress
-incumbent findings merely to turn its reports green.
+These checks do not waive prior Apache findings, publish images or authorise
+deployment. The Apache comparison evidence is report-only and is retained
+separately, with the same exact-image scanner results. The supported app
+and web must pass even if the comparison image has unfixed findings.

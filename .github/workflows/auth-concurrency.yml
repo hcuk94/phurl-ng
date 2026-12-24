@@ -24,7 +24,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Build fresh isolated Apache and MariaDB
+      - name: Build fresh isolated Alpine PHP-FPM, Nginx and MariaDB
         run: |
           chmod -R go-rwx .
           mkdir -m 700 secrets
@@ -37,7 +37,7 @@ jobs:
         run: bash tests/auth-concurrency.sh
       - name: Diagnostic app and database logs
         if: failure()
-        run: docker compose logs --tail 100 app db
+        run: docker compose logs --tail 100 app web db
       - name: Remove isolated containers and volumes
         if: always()
         run: docker compose down -v
