@@ -20,7 +20,7 @@ function user_admin_fail(int $status,string $message): never {
     global $pdo;
     if ($pdo->inTransaction()) $pdo->rollBack();
     http_response_code($status);
-    exit($message);
+    exit(htmlspecialchars($message,ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8'));
 }
 function user_admin_reauth(int $actor,string $password): void {
     if (strlen($password)>512 || !consume_auth_attempt('admin-user-change:'.$actor,20)) user_admin_fail(429,'Too many attempts. Try again later.');
@@ -115,20 +115,20 @@ include __DIR__.'/../includes/themes/default/header.php';
 <form method="post" action="/admin/users.php" class="user-admin-form">
 <input type="hidden" name="csrf" value="<?php echo htmlspecialchars(csrf_token(),ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8'); ?>">
 <input type="hidden" name="action" value="<?php echo htmlspecialchars($role,ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8'); ?>">
-<input type="hidden" name="target" value="<?php echo (int)$confirmAccount['id']; ?>">
+<input type="hidden" name="target" value="<?php echo htmlspecialchars((string)(int)$confirmAccount['id'],ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8'); ?>">
 <label>Current administrator password <input name="current_password" type="password" autocomplete="current-password" required maxlength="512"></label>
 <label><input type="checkbox" name="confirm" value="yes" required> Confirm this role change</label>
 <button type="submit">Confirm role change</button> <a href="/admin/users.php">Cancel</a>
 </form>
 </section>
 <?php else: ?>
-<p><?php echo $count; ?> user(s) found. Page <?php echo $page; ?> of <?php echo $pages; ?>.</p>
+<p><?php echo htmlspecialchars((string)$count,ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8'); ?> user(s) found. Page <?php echo htmlspecialchars((string)$page,ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8'); ?> of <?php echo htmlspecialchars((string)$pages,ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8'); ?>.</p>
 <div class="user-table-scroll"><table id="user-list" class="stats-table">
 <thead><tr><th scope="col">ID</th><th scope="col">Username</th><th scope="col">First name</th><th scope="col">Last name</th><th scope="col">Role</th><th scope="col">Status</th><th scope="col">Actions</th></tr></thead>
 <tbody>
 <?php foreach ($rows as $row): $id=(int)$row['id']; ?>
-<tr data-user-id="<?php echo $id; ?>">
-<td><?php echo $id; ?></td>
+<tr data-user-id="<?php echo htmlspecialchars((string)$id,ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8'); ?>">
+<td><?php echo htmlspecialchars((string)$id,ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8'); ?></td>
 <td><?php echo htmlspecialchars($row['uname'],ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8'); ?></td>
 <td><?php echo htmlspecialchars($row['fname'],ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8'); ?></td>
 <td><?php echo htmlspecialchars($row['lname'],ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8'); ?></td>
@@ -137,12 +137,12 @@ include __DIR__.'/../includes/themes/default/header.php';
 <td class="user-actions">
 <?php if ($id===$actor): ?>Current account
 <?php elseif ($row['type']==='a'): ?>
-<a href="/admin/users.php?role=demote&amp;target=<?php echo $id; ?>">Demote</a>
+<a href="/admin/users.php?role=demote&amp;target=<?php echo htmlspecialchars((string)$id,ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8'); ?>">Demote</a>
 <?php else: ?>
-<?php if ((string)$row['suspended']==='0'): ?><a href="/admin/users.php?role=promote&amp;target=<?php echo $id; ?>">Promote to admin</a><?php endif; ?>
+<?php if ((string)$row['suspended']==='0'): ?><a href="/admin/users.php?role=promote&amp;target=<?php echo htmlspecialchars((string)$id,ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8'); ?>">Promote to admin</a><?php endif; ?>
 <form method="post" action="/admin/users.php">
 <input type="hidden" name="csrf" value="<?php echo htmlspecialchars(csrf_token(),ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8'); ?>">
-<input type="hidden" name="target" value="<?php echo $id; ?>">
+<input type="hidden" name="target" value="<?php echo htmlspecialchars((string)$id,ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8'); ?>">
 <?php if ((string)$row['suspended']==='0'): ?><button name="action" value="suspend">Suspend</button>
 <?php else: ?><button name="action" value="unsuspend">Reactivate</button><?php endif; ?>
 </form>
@@ -151,8 +151,8 @@ include __DIR__.'/../includes/themes/default/header.php';
 <?php endforeach; ?>
 </tbody></table></div>
 <nav class="user-pages" aria-label="User pagination">
-<?php if ($page>1): ?><a rel="prev" href="/admin/users.php?page=<?php echo $page-1; ?>">Previous</a><?php endif; ?>
-<?php if ($page<$pages): ?><a rel="next" href="/admin/users.php?page=<?php echo $page+1; ?>">Next</a><?php endif; ?>
+<?php if ($page>1): ?><a rel="prev" href="/admin/users.php?page=<?php echo htmlspecialchars((string)($page-1),ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8'); ?>">Previous</a><?php endif; ?>
+<?php if ($page<$pages): ?><a rel="next" href="/admin/users.php?page=<?php echo htmlspecialchars((string)($page+1),ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8'); ?>">Next</a><?php endif; ?>
 </nav>
 <details class="stats-card">
 <summary>Create administrator</summary>
