@@ -43,6 +43,8 @@ try {
   // Block external network in the browser and allow local fixture URLs only.
   await call('Network.enable');
   await call('Network.setBlockedURLs',{urls:['http://*','https://example.org/*','https://example.net/*']});
+  await navigate('/',"document.querySelector('#shorten-sign-in-link') !== null");
+  assert.equal(await evaluate("!document.querySelector('#surlform') && !document.querySelector('#bookmarklets') && document.querySelector('#shorten-sign-in-link').pathname==='/admin/login.php'"),true,'Guest-disabled homepage offers sign-in rather than an unusable form');
   await navigate('/admin/login.php','document.querySelector("input[value=Login]") !== null');
   await call('Emulation.setDeviceMetricsOverride',{width:375,height:812,deviceScaleFactor:1,mobile:true});
   await waitFor("innerWidth===375 && document.readyState==='complete'");
@@ -50,6 +52,7 @@ try {
   await call('Emulation.clearDeviceMetricsOverride');
   await evaluate(`(()=>{const f=document.querySelector('input[name=form][value=login]').form;f.elements.uname.value='testadmin';f.elements.password.value='ci-strong-test-password-only';f.querySelector('input[type=submit]').click();})()`);
   await waitFor("location.pathname==='/admin/' && document.body.textContent.includes('Listing urls created by testadmin')");
+  assert.equal(await evaluate(`(()=>{const a=document.querySelector('#menu > li > a');const b=document.querySelector('#menu form button');const sa=getComputedStyle(a),sb=getComputedStyle(b);return b.form.method==='post'&&b.form.querySelector('input[name=csrf]')!==null&&['fontSize','fontWeight','lineHeight','paddingTop','paddingLeft','backgroundColor','color','borderTopWidth'].every(k=>sa[k]===sb[k]);})()`),true,'POST logout matches navigation links without weakening CSRF');
   if (process.env.PHURL_TEST_RELEASE_CACHE==='1') {
     await navigate('/admin/site.php',"location.pathname==='/admin/site.php' && document.querySelector('#release-check-form')!==null");
     assert.equal(await evaluate("document.querySelector('#release-status').classList.contains('release-available') && !document.querySelector('#release-notice').hidden && document.querySelector('#release-status').textContent.includes('Unable to check GitHub')"),true,'Known update stays visible on failed check');
