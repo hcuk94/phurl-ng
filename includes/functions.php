@@ -274,12 +274,21 @@ function parse_link_expiry(string $value): ?string {
     }
     return $date->format('Y-m-d H:i:s');
 }
+// MariaDB DATETIME values are UTC wall-clock values, not PHP local times.
+// Preserve the legacy no-expiry sentinel, but fail closed on malformed values.
+function phurl_link_expired(?string $expiry, ?int $now = null): bool {
+    if ($expiry === null || $expiry === '0000-00-00 00:00:00') { return false; }
+    if (!preg_match('/^[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}$/D', $expiry)) { return true; }
+    $date = DateTimeImmutable::createFromFormat('!Y-m-d H:i:s', $expiry, new DateTimeZone('UTC'));
+    if (!$date || $date->format('Y-m-d H:i:s') !== $expiry || $date->format('Y') < '1000') { return true; }
+    return $date->getTimestamp() <= ($now ?? time());
+}
 function get_link($alias) {
     if (!valid_alias($alias)) { return false; }
     $result = db_query("SELECT * FROM ".DB_PREFIX."urls WHERE BINARY code=? OR BINARY alias=?", [$alias,$alias]);
     if (db_num_rows($result) !== 1) { return false; }
     $link = db_fetch_assoc($result);
-    if (!$link || $link['url'] === '' || ($link['expire_date'] !== null && $link['expire_date'] !== '0000-00-00 00:00:00' && strtotime($link['expire_date']) <= time())) { return false; }
+    if (!$link || $link['url'] === '' || phurl_link_expired($link['expire_date'])) { return false; }
     if (destination_reputation($link['url']) !== \Phurl\Security\ReputationVerdict::Allowed) { return false; }
     return $link;
 }
