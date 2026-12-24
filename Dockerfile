@@ -11,7 +11,8 @@ COPY index.php go.php password.php password_reset.php update_url.php ./
 COPY --chmod=0444 VERSION ./VERSION
 COPY admin/ admin/
 COPY api/ api/
-COPY includes/config.php includes/functions.php includes/version.php includes/stats.php includes/dynstats.php includes/theme-assets.php includes/theme-asset.php includes/
+COPY includes/config.php includes/UrlPolicy.php includes/country-attribution.php includes/DestinationReputation.php includes/functions.php includes/version.php includes/stats.php includes/stats-geography.php includes/dynstats.php includes/theme-assets.php includes/theme-asset.php includes/
+COPY includes/data/world-countries.json includes/data/world-countries.json
 COPY includes/themes/default/header.php includes/themes/default/footer.php includes/themes/default/phurl.js includes/themes/default/style.css includes/themes/default/enter-url-here.png includes/themes/default/
 COPY includes/themes/default/forms/shorten.php includes/themes/default/forms/
 COPY images/ images/
@@ -25,4 +26,6 @@ ENV APACHE_RUN_DIR=/tmp APACHE_LOCK_DIR=/tmp APACHE_PID_FILE=/tmp/apache2.pid
 EXPOSE 8080
 USER www-data
 HEALTHCHECK --interval=10s --timeout=3s --retries=6 CMD ["php","-r","$s=@fsockopen('127.0.0.1',8080,$errno,$errstr,2); exit($s ? 0 : 1);"]
-CMD ["apache2-foreground"]
+# The v2 runtime must never serve a database with absent or inconsistent
+# moderation history. Operator CLI commands may override CMD for explicit migration.
+CMD ["sh","-ec","php /opt/phurl/migrate.php --check && exec apache2-foreground"]

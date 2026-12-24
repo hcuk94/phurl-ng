@@ -209,3 +209,19 @@ if [[ "$report_fixture" = 1 ]]; then
   grep -q '0 report(s)' "$scratch/body"
   echo 'Restored resolved report retains public submission, reviewer/resolver audit and queue status.'
 fi
+
+# A v2 runtime must refuse to start against mismatched moderation metadata.
+# This mutation is only on the stopped synthetic source DB after independent
+# restore and audit verification; never run against a retained installation.
+if [[ "$moderation_fixture" = 1 ]]; then
+  printf "UPDATE phurl_schema_migrations SET name='fixture-mismatch' WHERE version=2;\n" | db_client src query
+  set +e
+  PHURL_BIND_PORT=18180 timeout 25s docker compose -f compose.yml -f "$scratch/images.yml" -p "$source_project" run --rm --no-deps app > "$scratch/schema-refusal.log" 2>&1
+  refusal=$?
+  set -e
+  test "$refusal" = 1
+  grep -Fq 'Unsupported or inconsistent migration history' "$scratch/schema-refusal.log"
+  printf "UPDATE phurl_schema_migrations SET name='link-moderation-events' WHERE version=2;\n" | db_client src query
+  src run --rm --no-deps app php /opt/phurl/migrate.php --check
+  echo 'Mismatched source schema refused normal app startup; explicit check works after restoring fixture stamp.'
+fi

@@ -48,19 +48,24 @@ password of 12–512 bytes, or explicitly confirm removing protection.
 Visitors to protected links must enter its password, and only the owning
 account can view that link's statistics. Site administrators still have
 access to the full site-wide URL listing; protection is not encryption from
-operators. The first-public-then-edit flow means **not** to use sensitive
-destinations; creation with password/expiry in one transaction is not yet
-supported (see [#35](https://github.com/hcuk94/phurl-ng/issues/35)).
+operators. Set optional protection **before** submitting a new link via
+Shortening options → Optional link protection. The final password hash and
+future UTC expiry are stored in the creation transaction, before its first
+redirect. On dynamic form failure the submitted settings stay in the fields
+for a safe retry; on success the password field is cleared. Native-form errors
+require you to explicitly re-enter and verify any intended protection. Do
+not put secrets into destinations merely because they are protected.
 A past expiry disables the redirect and stats. The owner of an expired,
 undeleted link can use **Edit expiry** in My URLs to clear the expiry or
 set a new future date. The identifiers, password, destination and counts
 are preserved; permanently deleted links cannot be recovered. Expiry changes do not override administrator quarantine.
 
 Non-protected stats expose the original destination and aggregate click
-counts. Expired, deleted, quarantined and private-to-other-account stats are deliberately
-unavailable. No separate stats privacy option is available yet. New click
-counts are not geolocated; region counts only reflect known historical data
-or the Unknown region. Clicks do not distinguish unique people from bots.
+counts. Expired, deleted, quarantined and private-to-other-account stats are
+deliberately unavailable. No separate stats privacy option is available yet.
+New clicks default to Unknown; operators may explicitly enable [offline
+country attribution](country-attribution.md) at a trusted ingress. Clicks
+do not distinguish unique people from bots.
 
 ### Account and administration boundaries
 
@@ -131,15 +136,20 @@ JSON request body is supported.
 | `url` | yes | HTTP or HTTPS destination (up to 4096 bytes after normalization); bare domain receives HTTPS. A destination whose parsed hostname matches the configured site hostname is rejected. Narrow plain-recipient `mailto:` is accepted only with `PHURL_ALLOW_MAILTO=1`. |
 | `mode` | no | `default` (site-configured generation), `short` (consecutive), `long` (random), `custom` (requires `a`). |
 | `a` | for custom | Desired alias; cannot be combined with `short` or `long`. Supplying an alias without a mode is accepted for older clients. |
+| `expire_date` | no | Future UTC expiry: YYYY-MM-DDTHH:MM[:SS] or YYYY-MM-DD HH:MM:SS. Empty means no expiry. Signed-in account or bearer only. |
+| `password` | no | Optional link password, 12–512 bytes, stored as an Argon2id hash before the first redirect. Empty means unprotected. Signed-in account or bearer only. |
 | `response` | no | `json` selects JSON; absent/`text` produces plain text. `html` is for the native browser form; machine clients should select JSON or text. |
 
 A default request without an alias can reuse a previous eligible,
-unprotected, unexpired link for the same destination and same authenticated
-owner. If the matching unprotected link is quarantined, the default reuse returns HTTP 403/code 12 rather than creating or returning a link. Explicit consecutive/random modes generate a new identifier;
+unprotected, unexpired link for the same destination, same authenticated
+owner and matching expiry. Protected creation never reuses a prior link.
+If the matching unprotected link is quarantined, default reuse returns
+HTTP 403/code 12 rather than returning or creating a link. Explicit
+consecutive/random modes generate a new identifier;
 cross-owner or anonymous duplicate reuse is not allowed. Recreating with an
 already-reserved explicit alias returns a conflict, including after deletion.
-Creation-side password, expiry, custom privacy and reputation metadata are
-not supported by this endpoint at this revision.
+Creation-side password and expiry are supported atomically for active accounts;
+custom privacy and remote reputation metadata are not supported at this revision. An optional [local DNS host denylist](local-reputation.md) may reject destinations at creation and resolution.
 
 ```bash
 curl --silent --show-error --fail-with-body \
@@ -209,8 +219,9 @@ code, `data.alias` is the custom alias (empty if absent), and `date_added`
 is the recorded creation timestamp. `clicks` is the aggregate integer count.
 When present, `location` contains rows with `country` and `clicks`; handle
 database aggregate values that may be represented as numeric strings.
-New clicks are recorded under Unknown location, not forwarded to a third
-party. Responses deliberately exclude link password data, owner identifiers,
+New clicks are recorded as Unknown unless optional trusted offline country
+attribution is enabled; no visitor addresses are forwarded for analytics.
+Responses deliberately exclude link password data, owner identifiers,
 raw API secrets and visitor IP fields.
 
 Unprotected stats may be read by other authenticated API clients who know
@@ -236,29 +247,33 @@ for example:
 | 400 | `02` | Invalid destination URL (create). |
 | 400 | `04` | Destination is on configured shortener hostname (create). |
 | 400 | `05` | Invalid alias or mode combination (create). |
+| 400 | `14`, `15` | Invalid/past expiry or invalid password. |
+| 403 | `12` | Destination blocked by the optional local DNS-host policy or matching quarantined default-reuse link. |
+| 503 | `13` | Local safety policy cannot evaluate the destination or is misconfigured. |
+| 403 | `16` | Anonymous request attempts password/expiry protection. |
 | 401 | `08` | Authentication missing/invalid or account suspended; for create also if CSRF-authenticated browser has no permitted user/anonymous access. |
 | 403 | plain response | A browser POST failed CSRF validation. Bearer clients do not need a browser CSRF token. |
-| 403 | `12` | Matching link unavailable under site safety policy (quarantined default reuse). |
 | 404 | `09` | Stats unavailable: missing, deleted, expired, quarantined or private protected link not owned by this account. |
 | 405 | `07` for create | Wrong method; stats uses GET and returns 405 without a structured body. |
 | 409 | `06` | Alias already reserved (create). |
-| 429 | `11` | Shared account quota exhausted on API create/stats. Independent app/proxy limit failures may produce other response formats. |
+| 429 | `11` | Account, guest-source, guest-global or instance quota exhausted. App quota errors include Retry-After seconds; independent proxy limits may differ. |
 | 503 | `06` for exhausted allocation | Allocation could not produce an available identifier; other DB/config outages can return plain errors. |
 
 Malformed form/query field types and low-level failures may return plain
 400/503 text rather than the compatibility error envelope. For text create
 errors, the body normally contains `error: NN` and a newline. Do not assume
-all errors are JSON, that HTTP 429 includes Retry-After, or that a retry on
-a network error is idempotent. Respect rate limits and distinguish duplicate
+all errors are JSON or that a retry on a network error is idempotent. App
+quota HTTP 429 responses include Retry-After; independent proxy limits may not. Respect rate limits and distinguish duplicate
 alias conflicts from operational failures.
 
 The configured `api_limit` (initially 250, 1–10000 allowed) is shared between
-authenticated stats and creation by each account and resets after an hour
-according to the stored quota window. Valid authenticated create/stats
-requests can consume quota even when the destination/identifier is then
-rejected. Anonymous browser creation shares an anonymous account quota when
-enabled; additional source/global abuse controls are planned in
-[#33](https://github.com/hcuk94/phurl-ng/issues/33).
+authenticated stats and creation by each registered account across token
+rotations. A default instance maximum of 10,000 requests, guest ceiling of
+1,000 and per-source guest maximum of 20 apply in the same fixed UTC-hour
+window; guest source is additionally capped by `api_limit`. Valid authorized
+requests can consume quota even when a destination is rejected. A denied
+quota request consumes none of its other buckets. See [rate limits](rate-limits.md)
+for configuration, trusted peer boundaries and complementary ingress limits.
 
 The API currently does **not** provide official machine endpoints for
 editing/deleting/managing link passwords and expiry. Use the browser UI.

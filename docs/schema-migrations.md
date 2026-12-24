@@ -70,3 +70,14 @@ tombstones and statistics) must survive synthetic upgrade tests.
 Version 2 adds only `link_moderation`, an append-only event table. It upgrades recognized version 1 with `--apply` after backup and stopping application traffic. Unversioned modern installations require `--apply --adopt-unversioned` and advance through both versions. An empty table created during an interrupted v2 migration can be resumed; an unexpected populated table without the v2 stamp is refused. Do not downgrade to an earlier app: it does not enforce quarantine. Restore a verified backup only under maintenance and account for moderation events created after the backup.
 
 Use Site Administration → Link moderation and enter an exact code or alias. Review the destination as plain text, enter a reason and confirm quarantine or reactivation. Both operations leave the original owner, password, expiry and click count untouched. Quarantine hides destination access and statistics for both alias and code; expired and deleted links do not become active merely from reactivation. A permanent deletion preserves the previously recorded moderation audit while preventing reactivation. Do not include personal information or secrets in audit reasons; establish a local access/retention policy before public deployment. The latest 100 events for a link are displayed to administrators; no automatic deletion is introduced. Public report intake, appeals, automatic provider-based moderation, and audit retention controls remain open in #32. Quarantine is link-specific, not a site-wide destination ban. Default duplicate reuse of a matching, quarantined unprotected link returns HTTP 403 / code 12 rather than reporting a successful short link. Explicit new aliases/modes remain separate links, subject to other configured controls.
+
+### Runtime startup guard
+
+This v2 app image refuses to serve until the read-only schema preflight
+returns 0. An unversioned or v1 database needs an explicit migration with
+traffic stopped and a verified backup; absent or inconsistent moderation
+history is a blocker, not an invitation to bypass the guard. Use a one-off
+Compose app command overriding the default server CMD to run the documented
+migration CLI. Restart only the matching app after the check passes. Do not
+downgrade to an app that ignores moderation events or expose a restored
+instance before reconciling any later moderation decisions.

@@ -192,6 +192,12 @@ changing environment variables.
 | `PHURL_DB_PASSWORD_FILE` | `/run/secrets/database_password` in Compose | App password file; recommended secret source. |
 | `PHURL_DB_PASSWORD` | unset | Alternative for isolated native tests. Set this **or** the password-file setting, never both. |
 | `PHURL_ALLOW_MAILTO` | `0` | Set `1` for a single plain ASCII `mailto:` recipient; turning off disables resolution of existing mail links. HTTP(S) remains the default. |
+| `PHURL_RATE_GLOBAL_LIMIT` | `10000` | Combined instance API and shortening quota per UTC hour. |
+| `PHURL_RATE_GUEST_GLOBAL_LIMIT` | `1000` | Guest quota per UTC hour; strictly below instance limit. |
+| `PHURL_RATE_GUEST_SOURCE_LIMIT` | `20` | Per-source guest quota, capped by `api_limit`. |
+| `PHURL_COUNTRY_SOURCE` | unset | Optional `offline_proxy` mode; see [country attribution](country-attribution.md). |
+| `PHURL_COUNTRY_TRUSTED_PEERS` | unset | Exact trusted ingress transport addresses only; no CIDRs. |
+| `PHURL_REPUTATION_DENY_HOSTS` | unset | Optional bounded comma-separated ASCII DNS host list, including subdomains; [local policy](local-reputation.md). |
 | `PHURL_DB_PREFIX` | `phurl_` | Native config table-prefix override. The provided schema and Compose stack use phurl_; custom schema preparation is not part of quickstart. |
 
 The Compose DB uses `MARIADB_DATABASE=phurl3`, `MARIADB_USER=phurl`,
@@ -211,7 +217,7 @@ Settings are changed using authenticated CSRF-protected forms.
 | `site_title` | Phurl-ng | Title of the site. |
 | `site_slogan` | URLs made shorter, URLs made simpler. | Site subtitle. |
 | `shortcode_type` | `r` (random) | Default short-code selection; `c` for consecutive. |
-| `api_limit` | 250 | Account-level shared request quota per hour for create and authenticated API stats; allowed integer 1–10000. Anonymous browser creation, if enabled, uses a shared anonymous quota. |
+| `api_limit` | 250 | Account-level shared request quota per hour for create and authenticated API stats; allowed integer 1–10000. Guest browser creation, if enabled, has separate global/source ceilings and the source ceiling is also capped by this option. See [rate limits](rate-limits.md). |
 | `user_sett` | `00` | Two flags: sign-up and anonymous browser creation. `10` sign-up only, `01` anonymous only, `11` both. Keep `00` for private evaluation. |
 | `theme_path` | `includes/themes/default/` | Fixed supported theme. Do not change in the DB. |
 | `pr_email` | empty | Valid password-reset From address, when configured with a working mail transport. |
@@ -343,7 +349,7 @@ checks modern Phurl-ng databases and can adopt only the recognized preceding
 unversioned hardened schema. Stop traffic and other writers, build the candidate
 image and rehearse with a verified backup on an isolated restored copy. Run
 `docker compose run --rm --no-deps app php /opt/phurl/migrate.php --check`.
-Exit 0 means current schema, 2 means recognized upgrade/adoption needed and 1 means refusal/error. Only after verifying backup and provenance, use `--apply` for a recognized versioned schema or `--apply --adopt-unversioned` for recognized unversioned modern schema and repeat the check. Version 1 adds metadata; version 2 adds moderation history, not a historic data conversion. No startup automatic migration. Do not downgrade to old code that ignores quarantine.
+Exit 0 means current schema, 2 means recognized upgrade/adoption needed and 1 means refusal/error. Only after verifying backup and provenance, use `--apply` for a recognized versioned schema or `--apply --adopt-unversioned` for recognized unversioned modern schema and repeat the check. Version 1 adds metadata; version 2 adds moderation history, not a historic data conversion. No startup automatic migration. The v2 app startup performs a read-only schema check and refuses to serve until it passes. Perform explicit upgrade under maintenance first. Do not downgrade to old code that ignores quarantine.
 
 The separate [historical 2.4.2 data-only importer](import-legacy-242.md)
 supports bounded NDJSON (1–10,000 links per batch, up to 32 MiB), explicit

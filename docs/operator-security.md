@@ -19,13 +19,13 @@ shortener's reputation depends on its operators as well as the code.
   Authorization header. A password change or reset revokes sessions/API key;
   replacing a key revokes the previous key without deleting owned links.
   Do not log credentials or include them in URLs.
-- The create endpoint and authenticated stats share an hourly account
-  quota (default 250). Anonymous browser creation, if explicitly enabled,
-  currently shares one anonymous quota. Login, registration and password
-  paths have separate attempt limits. This is **not** comprehensive
-  distributed-abuse prevention. Keep proxy protection in place. Behind
-  a reverse proxy, the app currently sees the transport source address,
-  not guessed forwarded headers. See [deployment](deployment.md).
+- The create endpoint and authenticated stats share an hourly registered
+  account quota (default 250), with separate guest per-source (20), guest
+  global (1,000) and instance (10,000) ceilings. Login, registration and
+  password paths have independent attempt limits. This is **not** comprehensive
+  distributed-abuse prevention; keep proxy protection in place. The app uses
+  the web server’s source address, not guessed forwarded headers. See
+  [rate limits](rate-limits.md) for the fixed UTC window and peer/privacy rules.
 - A normal account lists/manages its own links. Administrators can list
   site-wide links, quarantine or reactivate an individual link with an audit reason, and permanently delete an unwanted link. Administrators
   can create privileged accounts, promote or demote other eligible accounts
@@ -42,7 +42,7 @@ shortener's reputation depends on its operators as well as the code.
   mail or contacts the destination to resolve a link. A scheme-less web address receives an
   HTTPS scheme. The shortener's own hostname is rejected. The server is
   not a destination crawler: legacy external preview, URL checking and
-  region lookup were disabled. A syntactically valid URL can still be
+  external region lookup were disabled. A syntactically valid URL can still be
   deceptive, compromised or malicious.
 - The redirect is temporary (HTTP 302, no-store), not a permanent redirect
   cache. Keep caches and intermediate proxies from bypassing expiration or
@@ -59,14 +59,32 @@ shortener's reputation depends on its operators as well as the code.
 
 Use synthetic reports and links only. Do not click or contact a suspected
 malicious destination to investigate it. Inspect the stored destination and
-its hostname as plain text in **Site Administration → Link moderation** by exact short code/alias. Enter a reason and confirm quarantine or reactivation. Quarantine blocks redirects, protected access and stats while preserving the owner, destination, expiry, password and click count. Reactivation is subject to normal eligibility; it never resurrects expired/deleted links. Default reuse of a quarantined unprotected link rejects with HTTP 403/code 12; the policy remains per-link (not a destination-wide ban). The latest 100 audit events show UTC, actor and reason. Do not include personal details in reasons. Current code has no automated reputation service or public abuse intake. See [schema lifecycle](schema-migrations.md).
+its hostname as text in **Site Administration → Link moderation** by exact
+short code/alias. Enter a reason and confirm quarantine or reactivation.
+Quarantine blocks redirects, protected access and stats while preserving
+the owner, destination, expiry, password and click count. Reactivation
+remains subject to ordinary eligibility; it never resurrects expired or
+deleted links. Default reuse of a quarantined unprotected matching link
+returns HTTP 403/code 12. This is a per-link policy, not a destination-wide
+ban. The latest 100 audit events show UTC, actor and reason. Do not include
+personal details in reasons.
+
+The independent optional [local DNS host denylist](local-reputation.md)
+blocks matching DNS hosts/subdomains during creation and resolution, without
+fetching or resolving destinations. Literal IPs and allowed non-web schemes
+are outside that list; malformed nonempty policy fails closed. There is no
+remote reputation service or public abuse intake yet. See [schema
+lifecycle](schema-migrations.md) for the required v2 upgrade before serving
+this release and the quarantine-preserving rollback boundary.
 
 For a link that should simply expire, the owner can set an expiry (UTC) from
 its stats page. Owners can recover expired, undeleted links through Edit
 expiry in My URLs; expiry is not a moderation action and should not be used
-as a substitute for moderation. Editing expiry/password happens **after creation**, so a newly
-created link is initially public; [#35](https://github.com/hcuk94/phurl-ng/issues/35)
-tracks atomic creation controls. Avoid real secrets or sensitive destinations.
+as a substitute for moderation. Active accounts can set optional password and
+future UTC expiry at creation, before the first redirect. On dynamic creation
+errors the form retains protection for correction or retry instead of silently
+clearing it; check the intended settings explicitly if restarting the form.
+Avoid real secrets or sensitive destinations.
 
 For permanent removal, an administrator can choose **Site Administration →
 Site URLs**, find the exact short code/custom alias, select Delete and confirm
@@ -84,9 +102,10 @@ authorized to moderate.
   anyone with the stats URL. Do not create links for secret-bearing URLs,
   personal tokens, documents with private share tokens, or internal systems.
   Do not include such data in bug reports.
-- New clicks use aggregate counts without regional lookups, forwarded raw
-  visitor IPs or third-party charts. Historical country aggregates may be
-  displayed if already present. Counts are visits, not unique people;
+- New clicks default to Unknown; optional [offline country attribution](country-attribution.md)
+  accepts a coarse code only from explicitly trusted ingress peers. No raw
+  visitor IP is retained or forwarded for analytics; third-party charts are
+  not used. Historical country aggregates may be displayed if already present. Counts are visits, not unique people;
   GET-based crawlers and link testers can increment them, while HEAD
   redirects do not. Referer policy is no-referrer.
 - New records leave legacy IP fields empty in the shown creation/login/reset
@@ -112,10 +131,9 @@ it, and how deletion/restore affect it before using real data.
 
 | Work | Goal |
 | --- | --- |
-| [#30 URL reputation](https://github.com/hcuk94/phurl-ng/issues/30) | Privacy-conscious screening at creation and periodic rechecks, provider outage policy and safe handling of unknown verdicts; no direct untrusted destination fetching. |
+| [#30 URL reputation](https://github.com/hcuk94/phurl-ng/issues/30) | Extend the optional local host denylist with privacy-conscious configurable screening, periodic rechecks and outage behavior; no direct untrusted destination fetching. |
 | [#32 Abuse/moderation](https://github.com/hcuk94/phurl-ng/issues/32) | Public report intake, operational retention and appeals (reversible quarantine and audit history implemented). |
-| [#33 Abuse limits](https://github.com/hcuk94/phurl-ng/issues/33) | Fair per-source, per-account and global controls. |
-| [#35 Create with protection](https://github.com/hcuk94/phurl-ng/issues/35) | Validate password and expiry as part of the create transaction. |
+| [#33 Abuse limits](https://github.com/hcuk94/phurl-ng/issues/33) | Risk-triggered challenge and broader abuse controls beyond the implemented fair quotas. |
 | [#36 Private stats/preview](https://github.com/hcuk94/phurl-ng/issues/36) | Separate access to statistics from redirect protection, safe destination preview. |
 | [#20 Modular auth](https://github.com/hcuk94/phurl-ng/issues/20) | Replace built-in account authentication with configurable providers. |
 
