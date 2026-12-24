@@ -4,6 +4,11 @@ base=${BASE_URL:-http://localhost:8080}
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 cookie="$tmp/cookie"
+# Reverse proxies must never leak the backend's host, HTTP scheme or port.
+curl -sS -D "$tmp/admin-redirect" -o /dev/null -H 'Host: short.example' -H 'X-Forwarded-Proto: https' "$base/admin"
+grep -qiE '^HTTP/[^ ]+ 30[18]' "$tmp/admin-redirect"
+grep -qiE '^Location: /admin/
+?$' "$tmp/admin-redirect"
 # The rendered asset URLs are content-addressed, and stale fingerprints never serve new bytes.
 curl -fsS "$base/" > "$tmp/asset-home"
 for pair in 'style css' 'phurl js'; do
@@ -33,6 +38,21 @@ equal "$(status -b "$cookie" -c "$cookie" --data-urlencode "csrf=$csrf" -d "form
 curl -fsS -b "$cookie" "$base/admin/" > "$tmp/admin"
 grep -q 'Listing urls created by testadmin' "$tmp/admin"
 csrf=$(get_csrf "$tmp/admin")
+if [[ ${PHURL_TEST_RELEASE_CACHE:-} == 1 ]]; then
+    # Fresh failed metadata is intentionally reused; no remote request is needed.
+    for i in {1..4}; do
+        equal "$(status -b "$cookie" --data-urlencode "csrf=$csrf" -d 'form=check_updates' "$base/admin/site.php")" 200
+        grep -q 'Unable to check GitHub' "$tmp/body"
+        grep -q 'Update available: 99.0.0' "$tmp/body"
+        grep -q 'release-available' "$tmp/body"
+    done
+    equal "$(status -b "$cookie" --data-urlencode "csrf=$csrf" -d 'form=check_updates&automatic=1&release_json=1' "$base/admin/site.php")" 200
+    node -e 'const r=JSON.parse(require("fs").readFileSync(process.argv[1])); if (!r.available || r.state!=="available" || !r.message.includes("Unable to check GitHub") || r.due) process.exit(1);' "$tmp/body"
+    equal "$(status -b "$cookie" -d 'form=check_updates&release_json=1' "$base/admin/site.php")" 403
+    equal "$(status -d 'form=check_updates&release_json=1' "$base/admin/site.php")" 302
+    curl -fsS "$base/" > "$tmp/guest"
+    ! grep -q 'Update available: 99.0.0' "$tmp/guest"
+fi
 # API credentials are displayed once, hashed at rest, and revocable independently of link ownership.
 equal "$(status -b "$cookie" --data-urlencode "csrf=$csrf" -d "form=rotate_token" "$base/admin/api.php")" 200
 key=$(sed -n 's/.*id="new-api-key">\([a-f0-9]\{64\}\)<.*/\1/p' "$tmp/body")

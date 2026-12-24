@@ -18,8 +18,9 @@ COPY includes/themes/default/forms/shorten.php includes/themes/default/forms/
 COPY images/ images/
 COPY scripts/create-admin.php /opt/phurl/create-admin.php
 COPY scripts/migrate.php /opt/phurl/migrate.php
+COPY scripts/check-releases.php /opt/phurl/check-releases.php
 # Keep the initializer outside the HTTP document root.
-RUN sed -i "s|__DIR__.'/../includes/|'/var/www/html/includes/|g" /opt/phurl/create-admin.php /opt/phurl/migrate.php \
+RUN sed -i "s|__DIR__.'/../includes/|'/var/www/html/includes/|g" /opt/phurl/create-admin.php /opt/phurl/migrate.php /opt/phurl/check-releases.php \
     && chmod -R a=rX /var/www/html /opt/phurl
 COPY --chown=0:0 --chmod=0444 docs/Phurl-2.4.2-LICENSE.txt /usr/share/doc/phurl-ng/Phurl-2.4.2-LICENSE.txt
 ENV APACHE_RUN_DIR=/tmp APACHE_LOCK_DIR=/tmp APACHE_PID_FILE=/tmp/apache2.pid

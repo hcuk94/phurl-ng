@@ -62,7 +62,8 @@ jobs:
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/api/create.php)" = 405
           test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:8080/api/create.php)" = 403
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/missing)" = 404
-          bash tests/http.sh
+          PHURL_TEST_RELEASE_CACHE=1 php tests/release-cache-fixture.php
+          PHURL_TEST_RELEASE_CACHE=1 bash tests/http.sh
           bash tests/admin-links.sh
           php tests/admin-users-fixture.php
           bash tests/admin-users.sh
@@ -95,7 +96,8 @@ jobs:
           printf '%s\n' ci-strong-test-password-only | docker compose exec -T app php /opt/phurl/create-admin.php
       - name: Verify HTTP lifecycle and private files
         run: |
-          BASE_URL=http://localhost:18080 bash tests/http.sh
+          docker compose exec -T -e PHURL_TEST_RELEASE_CACHE=1 app php < tests/release-cache-fixture.php
+          PHURL_TEST_RELEASE_CACHE=1 BASE_URL=http://localhost:18080 bash tests/http.sh
           BASE_URL=http://localhost:18080 bash tests/admin-links.sh
           docker compose exec -T app php < tests/admin-users-fixture.php
           BASE_URL=http://localhost:18080 bash tests/admin-users.sh
@@ -106,8 +108,9 @@ jobs:
           test "$(docker inspect -f '{{.HostConfig.ReadonlyRootfs}}' "$(docker compose ps -q app)")" = true
       - name: Real browser over isolated HTTPS
         run: |
+          docker compose exec -T -e PHURL_TEST_RELEASE_CACHE=1 app php < tests/release-cache-fixture.php
           docker compose exec -T app php -r 'require "/var/www/html/includes/config.php"; require "/var/www/html/includes/functions.php"; db_connect(); db_query("UPDATE ".DB_PREFIX."options SET value=? WHERE `option`=?", ["https://localhost:18443","site_url"]);'
-          node tests/browser.mjs
+          PHURL_TEST_RELEASE_CACHE=1 node tests/browser.mjs
       - name: Enforce local reputation policy in isolated containers
         run: PHURL_REPUTATION_TEST=1 BASE_URL=http://localhost:18080 bash tests/reputation-http.sh
       - name: Isolated application diagnostics

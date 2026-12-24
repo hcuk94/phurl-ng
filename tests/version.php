@@ -27,3 +27,14 @@ check_version(phurl_latest_release($fixtures,'0.1.0-dev.1')==='0.3.0-rc.1','deve
 check_version(phurl_latest_release([], '0.1.0-dev.1')===null,'no public release handled');
 check_version(phurl_latest_release([['tag_name'=>'v1.2.3']], '0.1.0')===null,'malformed metadata ignored');
 echo "Phurl-ng SemVer and GitHub release selection fixtures passed.\n";
+$last=['status'=>'ok','latest'=>'99.0.0','checked_at'=>1000,'successful_at'=>1000];
+check_version(!phurl_release_due($last,false,1001),'fresh auto cache');
+check_version(phurl_release_due($last,true,1060),'manual cooldown ends');
+check_version(phurl_release_due($last,false,22600),'automatic six-hour refresh');
+$failed=phurl_release_result(['status'=>'unavailable','latest'=>null,'reason'=>'network'],$last,1100);
+check_version($failed['latest']==='99.0.0' && $failed['successful_at']===1000,'failure preserves last successful metadata');
+check_version(!phurl_release_due($failed,false,1999) && phurl_release_due($failed,false,2000),'failure backoff');
+$status=phurl_release_status($failed);
+check_version($status['available'] && $status['state']==='available' && str_contains($status['message'],'Unable to check GitHub'),'stale newer release stays visible on failure');
+check_version(phurl_release_status(['status'=>'unavailable','checked_at'=>time()])['state']==='warning','inline failure without cached release');
+echo "Release cache, failure backoff, and notification fixtures passed.\n";
