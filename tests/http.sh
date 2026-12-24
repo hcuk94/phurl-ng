@@ -36,6 +36,29 @@ csrf=$(get_csrf "$tmp/admin")
 equal "$(status -b "$cookie" --data-urlencode "csrf=$csrf" -d "form=rotate_token" "$base/admin/api.php")" 200
 key=$(sed -n 's/.*id="new-api-key">\([a-f0-9]\{64\}\)<.*/\1/p' "$tmp/body")
 test "${#key}" = 64
+# An isolated account starts with no API usage. Competing requests must not
+# overrun its allowance or fail with database lock errors, including on Apache.
+# Avoid testing across the defined UTC-hour boundary.
+remaining=$((3600-$(date +%s)%3600))
+if (( remaining < 15 )); then sleep "$((remaining+1))"; fi
+equal "$(status -b "$cookie" --data-urlencode "csrf=$csrf" -d 'form=api_limit&data=4' "$base/admin/site.php")" 200
+rate_pids=()
+for i in $(seq 1 8); do
+    curl -sS -D "$tmp/rate-parallel-$i.headers" -o "$tmp/rate-parallel-$i.body" -w '%{http_code}\n' -H "Authorization: Bearer $key" "$base/api/stats.php?alias=rate-limit-fixture" > "$tmp/rate-parallel-$i.status" &
+    rate_pids+=("$!")
+done
+for pid in "${rate_pids[@]}"; do wait "$pid"; done
+# A missing synthetic alias is a 404 after a successful quota charge.
+cat "$tmp"/rate-parallel-*.status > "$tmp/rate-parallel"
+equal "$(grep -c '^404$' "$tmp/rate-parallel")" 4
+equal "$(grep -c '^429$' "$tmp/rate-parallel")" 4
+for i in $(seq 1 8); do
+    if grep -q '^429$' "$tmp/rate-parallel-$i.status"; then
+        grep -qi '^Retry-After: [1-9][0-9]*' "$tmp/rate-parallel-$i.headers"
+    fi
+done
+echo "Concurrent API quota boundary: four accepted, four denied."
+equal "$(status -b "$cookie" --data-urlencode "csrf=$csrf" -d 'form=api_limit&data=250' "$base/admin/site.php")" 200
 equal "$(status -H "Authorization: Bearer $key" -d "url=https://example.net&response=json&a=api-test" "$base/api/create.php")" 200
 equal "$(status -H "Authorization: Bearer $key" "$base/api/stats.php?alias=api-test")" 200
 curl -fsS -D "$tmp/api-headers" -o "$tmp/api-json" -H "Authorization: Bearer $key" "$base/api/stats.php?alias=api-test"
