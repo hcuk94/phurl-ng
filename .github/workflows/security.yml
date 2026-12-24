@@ -2,15 +2,18 @@ name: Security scanning
 on:
   push:
     branches: [master, 'maintenance/**']
+    tags: ['v*']
   pull_request:
     branches: [master]
   schedule:
     - cron: '17 4 * * 1'
   workflow_dispatch:
+  workflow_call:
 permissions:
   contents: read
 jobs:
   semgrep:
+    name: Semgrep gate
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -19,63 +22,89 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Test the gate with synthetic scanner reports
+        run: node --test tests/security-gate.test.mjs
       - name: PHP, JavaScript and workflow static analysis
         run: |
-          docker run --rm -v "$PWD:/src" -w /src semgrep/semgrep:1.183.0@sha256:2e45517a85e13a9cca14a2a00df6bb48affd66b8ebfae1b0991cd57578362fb0 semgrep scan --config=p/php --config=p/javascript --config=p/github-actions --metrics=off --strict --sarif --output=semgrep.sarif .
-      - name: Summarize static findings by rule and source location
-        if: hashFiles('semgrep.sarif') != ''
-        run: jq -r '.runs[].results[] | [.ruleId, .locations[0].physicalLocation.artifactLocation.uri, .locations[0].physicalLocation.region.startLine] | @tsv' semgrep.sarif
+          docker run --rm -v "$PWD:/src" -w /src semgrep/semgrep:1.183.0@sha256:2e45517a85e13a9cca14a2a00df6bb48affd66b8ebfae1b0991cd57578362fb0 semgrep scan --config=p/php --config=p/javascript --config=p/github-actions --metrics=off --strict --error --sarif --output=semgrep.sarif .
+      - name: Validate Semgrep SARIF and enforce the findings gate
+        if: always() && !cancelled()
+        run: node scripts/security-gate.mjs semgrep semgrep.sarif
       - name: Upload PHP and JavaScript findings
         if: always() && hashFiles('semgrep.sarif') != ''
-        uses: github/codeql-action/upload-sarif@b14c7811d99f9972fdf29f4247b2cde20f3df329 # v4.35.0
+        uses: github/codeql-action/upload-sarif@b8bb9f28b8d3f992092362369c57161b755dea45 # pin from #2
         with:
           sarif_file: semgrep.sarif
           category: semgrep
+      - name: Preserve Semgrep report
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: semgrep-report
+          path: semgrep.sarif
+          if-no-files-found: error
+          retention-days: 14
+
   container:
+    name: ${{ matrix.check }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
       security-events: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - image: app
+            check: Application image gate
+            dockerfile: Dockerfile
+            image_ref: phurl-security:local
+          - image: db
+            check: Database image gate
+            dockerfile: Dockerfile.db
+            image_ref: phurl-db-security:local
+    env:
+      IMAGE: ${{ matrix.image }}
+      IMAGE_REF: ${{ matrix.image_ref }}
+      DOCKERFILE: ${{ matrix.dockerfile }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Build the application image
-        if: hashFiles('Dockerfile') != ''
-        run: docker build -t phurl-security:local .
-      - name: Scan PHP application container
-        if: hashFiles('Dockerfile') != ''
-        uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1 # 0.35.0
+      - name: Build exact candidate image
+        run: docker build -f "$DOCKERFILE" -t "$IMAGE_REF" .
+      - name: Install pinned Trivy scanner
+        uses: aquasecurity/setup-trivy@3fb12ec12f41e471780db15c232d5dd185dcb514 # v0.2.6
         with:
-          scan-type: image
-          image-ref: phurl-security:local
-          format: sarif
-          output: trivy-app.sarif
-          severity: HIGH,CRITICAL
-          ignore-unfixed: false
-          exit-code: '0'
+          version: 'v0.70.0'
+          cache: false
+      - name: Scan runtime image (including unfixed vulnerabilities)
+        run: |
+          # A fixed configuration and empty ignorefile prevent unreviewed Trivy ignores.
+          printf '{}\n' > "$RUNNER_TEMP/phurl-trivy.yaml"
+          trivy --config "$RUNNER_TEMP/phurl-trivy.yaml" image --image-src docker --ignorefile /dev/null --ignore-unfixed=false --scanners vuln --pkg-types os,library --severity HIGH,CRITICAL --list-all-pkgs --exit-code 0 --format json --output "trivy-$IMAGE.json" "$IMAGE_REF"
+      - name: Convert the same JSON report to SARIF
+        if: always() && hashFiles(format('trivy-{0}.json', matrix.image)) != ''
+        run: trivy --config "$RUNNER_TEMP/phurl-trivy.yaml" convert --format sarif --output "trivy-$IMAGE.sarif" "trivy-$IMAGE.json"
       - name: Summarize runtime remediation candidates
-        if: hashFiles('trivy-app.sarif') != ''
-        run: |
-          trivy image --cache-dir "$PWD/.cache/trivy" --scanners vuln --severity HIGH,CRITICAL --format json --skip-db-update --output /tmp/trivy-app.json phurl-security:local
-          node tests/trivy-summary.mjs /tmp/trivy-app.json
-          docker run --rm --entrypoint dpkg-query phurl-security:local -W
+        if: always() && hashFiles(format('trivy-{0}.json', matrix.image)) != ''
+        run: node tests/trivy-summary.mjs "trivy-$IMAGE.json"
+      - name: Validate and enforce the runtime vulnerability gate
+        if: always() && !cancelled()
+        run: node scripts/security-gate.mjs trivy "$IMAGE" "trivy-$IMAGE.json" .github/security-exceptions.json "$IMAGE_REF"
       - name: Upload container findings
-        if: always() && hashFiles('trivy-app.sarif') != ''
-        uses: github/codeql-action/upload-sarif@b14c7811d99f9972fdf29f4247b2cde20f3df329 # v4.35.0
+        if: always() && hashFiles(format('trivy-{0}.sarif', matrix.image)) != ''
+        uses: github/codeql-action/upload-sarif@b8bb9f28b8d3f992092362369c57161b755dea45 # pin from #2
         with:
-          sarif_file: trivy-app.sarif
-          category: trivy-app
-      - name: Scan the supported MariaDB image
-        if: hashFiles('compose.yml') != ''
-        run: |
-          docker build -f Dockerfile.db -t phurl-db-security:local .
-          trivy image --cache-dir "$PWD/.cache/trivy" --scanners vuln --severity HIGH,CRITICAL --format sarif --skip-db-update --output trivy-db.sarif phurl-db-security:local
-          trivy image --cache-dir "$PWD/.cache/trivy" --scanners vuln --severity HIGH,CRITICAL --format json --skip-db-update --output /tmp/trivy-db.json phurl-db-security:local
-          node tests/trivy-summary.mjs /tmp/trivy-db.json
-      - name: Upload database findings
-        if: always() && hashFiles('trivy-db.sarif') != ''
-        uses: github/codeql-action/upload-sarif@b14c7811d99f9972fdf29f4247b2cde20f3df329 # v4.35.0
+          sarif_file: trivy-${{ matrix.image }}.sarif
+          category: trivy-${{ matrix.image }}
+      - name: Preserve runtime scan results
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          sarif_file: trivy-db.sarif
-          category: trivy-db
+          name: trivy-${{ matrix.image }}-reports
+          path: |
+            trivy-${{ matrix.image }}.json
+            trivy-${{ matrix.image }}.sarif
+          if-no-files-found: error
+          retention-days: 14
