@@ -1,0 +1,59 @@
+name: Security scanning
+on:
+  push:
+    branches: [master, 'maintenance/**']
+  pull_request:
+    branches: [master]
+  schedule:
+    - cron: '17 4 * * 1'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  semgrep:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: PHP, JavaScript and workflow static analysis
+        run: |
+          docker run --rm -v "$PWD:/src" -w /src semgrep/semgrep:1.183.0@sha256:2e45517a85e13a9cca14a2a00df6bb48affd66b8ebfae1b0991cd57578362fb0 semgrep scan --config=p/php --config=p/javascript --config=p/github-actions --metrics=off --strict --sarif --output=semgrep.sarif .
+      - name: Upload PHP and JavaScript findings
+        if: always() && hashFiles('semgrep.sarif') != ''
+        uses: github/codeql-action/upload-sarif@b14c7811d99f9972fdf29f4247b2cde20f3df329 # v4.35.0
+        with:
+          sarif_file: semgrep.sarif
+          category: semgrep
+  container:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build the application image
+        if: hashFiles('Dockerfile') != ''
+        run: docker build -t phurl-security:local .
+      - name: Scan PHP application container
+        if: hashFiles('Dockerfile') != ''
+        uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1 # 0.35.0
+        with:
+          scan-type: image
+          image-ref: phurl-security:local
+          format: sarif
+          output: trivy-app.sarif
+          severity: HIGH,CRITICAL
+          ignore-unfixed: false
+          exit-code: '0'
+      - name: Upload container findings
+        if: always() && hashFiles('trivy-app.sarif') != ''
+        uses: github/codeql-action/upload-sarif@b14c7811d99f9972fdf29f4247b2cde20f3df329 # v4.35.0
+        with:
+          sarif_file: trivy-app.sarif
+          category: trivy-app
