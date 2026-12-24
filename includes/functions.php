@@ -1,39 +1,96 @@
 <?php
+// Session defaults apply before any HTML is sent.
+ini_set('display_errors', '0');
+ini_set('session.use_strict_mode', '1');
+ini_set('session.use_only_cookies', '1');
+session_set_cookie_params([
+    'lifetime' => 0,
+    'path' => '/',
+    'secure' => true,
+    'httponly' => true,
+    'samesite' => 'Lax'
+]);
 session_start();
-$mysql = array();
+if (PHP_SAPI !== 'cli') {
+    header('X-Content-Type-Options: nosniff');
+    header('Referrer-Policy: no-referrer');
+    header('Cache-Control: no-store');
+    header("Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; object-src 'none'");
+}
+$_CACHE = ['option' => []];
 
-$_CACHE = array();
-$_CACHE['option'] = array();
+function request_string($value) {
+    if (!is_string($value)) {
+        http_response_code(400);
+        exit('Invalid request.');
+    }
+    return $value;
+}
 
 function db_die($filename, $line, $message) {
-	die("File: $filename<br />Line: $line<br />Message: $message");
+    http_response_code(503);
+    exit('Database unavailable.');
 }
 
 function db_ins_die($filename, $line, $message) {
-	die('<p style="color:red;">Phurl Installation Wizard failed to connect to the database using the specified credentials. Please go back and try again.</p>');
+    db_die($filename, $line, $message);
 }
 
 function db_connect() {
-	global $mysql;
-	$mysql['connection'] = mysql_connect(DB_HOSTNAME, DB_USERNAME, DB_PASSWORD) or db_die(__FILE__, __LINE__, mysql_error());
-
-	if (!$mysql['connection']) {
-		db_die(__FILE__, __LINE__, mysql_error());
-	}
-	$mysql['database'] = mysql_select_db(DB_NAME) or db_die(__FILE__, __LINE__, mysql_error());
-	if (!$mysql['database']) {
-		db_die(__FILE__, __LINE__, mysql_error());
-	}
+    global $pdo;
+    if (isset($pdo) && $pdo instanceof PDO) {
+        return;
+    }
+    if (DB_USERNAME === '' || DB_PASSWORD === '') {
+        db_die(__FILE__, __LINE__, '');
+    }
+    try {
+        $pdo = new PDO('mysql:host='.DB_HOSTNAME.';dbname='.DB_NAME.';charset=utf8mb4',
+            DB_USERNAME, DB_PASSWORD, [
+                PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+                PDO::ATTR_EMULATE_PREPARES => false,
+                PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+                PDO::MYSQL_ATTR_MULTI_STATEMENTS => false
+            ]);
+    } catch (PDOException $e) {
+        db_die(__FILE__, __LINE__, '');
+    }
 }
 
 function db_ins_connect() {
-	mysql_connect(DB_HOSTNAME, DB_USERNAME, DB_PASSWORD) or db_ins_die(__FILE__, __LINE__, mysql_error());
-	mysql_select_db(DB_NAME) or db_ins_die(__FILE__, __LINE__, mysql_error());
+    db_connect();
 }
 
+// Bind values as data, not SQL. The only identifier interpolation is the
+// operator-controlled, validated table prefix.
+function db_query($sql, array $parameters = []) {
+    global $pdo, $last_db_statement;
+    db_connect();
+    try {
+        $statement = $pdo->prepare($sql);
+        foreach ($parameters as $index => $parameter) {
+            $type = is_int($parameter) ? PDO::PARAM_INT : ($parameter === null ? PDO::PARAM_NULL : PDO::PARAM_STR);
+            $statement->bindValue($index + 1, $parameter, $type);
+        }
+        $statement->execute();
+        $last_db_statement = $statement;
+        return $statement;
+    } catch (PDOException $e) {
+        db_die(__FILE__, __LINE__, '');
+    }
+}
+
+function db_fetch_assoc($statement) { return $statement->fetch(PDO::FETCH_ASSOC); }
+function db_fetch_row($statement) { return $statement->fetch(PDO::FETCH_NUM); }
+function db_fetch_array($statement) { return $statement->fetch(PDO::FETCH_BOTH); }
+function db_num_rows($statement) { return $statement->rowCount(); }
+function db_affected_rows() { global $last_db_statement; return $last_db_statement->rowCount(); }
+function db_insert_id() { global $pdo; return $pdo->lastInsertId(); }
+function db_error() { return 'Database operation failed.'; }
+
 function get_last_number() {
-	$db_result = mysql_query("SELECT last_number FROM ".DB_PREFIX."settings") or db_die(__FILE__, __LINE__, mysql_error());
-	$db_row    = mysql_fetch_row($db_result);
+	$db_result = db_query("SELECT last_number FROM ".DB_PREFIX."settings") or db_die(__FILE__, __LINE__, db_error());
+	$db_row    = db_fetch_row($db_result);
 
 	return $db_row[0];
 }
@@ -43,34 +100,41 @@ function get_phurl_option($option) {
 	if (isset($_CACHE['option'][$option])) {
 		return $_CACHE['option'][$option];
 	} else {
-		$db_result	=	mysql_query("SELECT `value` FROM `".DB_PREFIX."options` WHERE `option` = '$option'") or db_die(__FILE__, __LINE__, mysql_error());
-		$db_row		=	mysql_fetch_row($db_result);
-		$_CACHE['option'][$option] = $db_row[0];
-		return $db_row[0];
+		$db_result	=	db_query("SELECT `value` FROM `".DB_PREFIX."options` WHERE `option` = ?", [$option]) or db_die(__FILE__, __LINE__, db_error());
+		$db_row		=	db_fetch_row($db_result);
+		$value = $db_row[0] ?? '';
+        if ($option === 'theme_path' && $value !== 'includes/themes/default/') {
+            http_response_code(503); exit('Unsupported theme configuration.');
+        }
+        if ($option === 'site_url' && !valid_site_origin($value)) {
+            http_response_code(503); exit('Configure an HTTPS site URL.');
+        }
+        $_CACHE['option'][$option] = $value;
+        return $value;
 	}
 }
 
 function increase_last_number() {
-	mysql_query("UPDATE ".DB_PREFIX."settings SET last_number = (last_number + 1)") or db_die(__FILE__, __LINE__, mysql_error());
-	return (mysql_affected_rows() > 0) ? true : false;
+	db_query("UPDATE ".DB_PREFIX."settings SET last_number = (last_number + 1)") or db_die(__FILE__, __LINE__, db_error());
+	return (db_affected_rows() > 0) ? true : false;
 }
 
 function code_exists($code) {
-	$db_result = mysql_query("SELECT COUNT(id) FROM ".DB_PREFIX."urls WHERE BINARY code = '$code'") or db_die(__FILE__, __LINE__, mysql_error());
-	$db_row    = mysql_fetch_row($db_result);
+	$db_result = db_query("SELECT COUNT(id) FROM ".DB_PREFIX."urls WHERE BINARY code = ?", [$code]) or db_die(__FILE__, __LINE__, db_error());
+	$db_row    = db_fetch_row($db_result);
 	return ($db_row[0] > 0) ? true : false;
 }
 
 function alias_exists($alias) {
-	$db_result = mysql_query("SELECT COUNT(id) FROM ".DB_PREFIX."urls WHERE BINARY alias = '$alias'") or db_die(__FILE__, __LINE__, mysql_error());
-	$db_row    = mysql_fetch_row($db_result);
+	$db_result = db_query("SELECT COUNT(id) FROM ".DB_PREFIX."urls WHERE BINARY alias = ?", [$alias]) or db_die(__FILE__, __LINE__, db_error());
+	$db_row    = db_fetch_row($db_result);
 	return ($db_row[0] > 0) ? true : false;
 }
 
 function url_exists($url) {
-	$db_result = mysql_query("SELECT id, code, alias FROM ".DB_PREFIX."urls WHERE url LIKE '$url'") or db_die(__FILE__, __LINE__, mysql_error());
-	if (mysql_num_rows($db_result) > 0) {
-		return mysql_fetch_row($db_result);
+	$db_result = db_query("SELECT id, code, alias FROM ".DB_PREFIX."urls WHERE url = ?", [$url]) or db_die(__FILE__, __LINE__, db_error());
+	if (db_num_rows($db_result) > 0) {
+		return db_fetch_row($db_result);
 	}
 	return false;
 }
@@ -78,12 +142,12 @@ function url_exists($url) {
 function generate_code($number) {
 	$out   = "";
 	$codes = "abcdefghjkmnpqrstuvwxyz23456789ABCDEFGHJKMNPQRSTUVWXYZ";
-	while ($number > 53) {
-		$key = $number % 54;
-	        $number = floor($number / 54) - 1;
-	        $out = $codes{$key}.$out;
+	while ($number >= strlen($codes)) {
+		$key = $number % strlen($codes);
+	        $number = intdiv((int)$number, strlen($codes)) - 1;
+	        $out = $codes[$key].$out;
 	}
-	return $codes{$number}.$out;
+	return $codes[$number].$out;
 }
 
 function generate_code_rand() {
@@ -92,35 +156,24 @@ function generate_code_rand() {
 	$chars = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
 	$charslen = strlen($chars);
 	for ($i=0; $i<$len; $i++) {
-		$rnd = rand(0, $charslen);
+		$rnd = random_int(0, $charslen - 1);
 		$short .= substr($chars, $rnd, 1);
 	}
 	return $short;
 }
 function insert_url($url, $code, $alias, $apiKey) {
-	mysql_query("INSERT INTO ".DB_PREFIX."urls (url, code, alias, date_added, api) VALUES ('$url', '$code', '$alias', NOW(), '$apiKey')") or db_die(__FILE__, __LINE__, mysql_error());
-	return mysql_insert_id();
+	db_query("INSERT INTO ".DB_PREFIX."urls (url, code, alias, date_added, api) VALUES (?, ?, ?, NOW(), ?)", [$url, $code, $alias, $apiKey]) or db_die(__FILE__, __LINE__, db_error());
+	return db_insert_id();
 }
 function update_url($id, $alias) {
-	mysql_query("UPDATE ".DB_PREFIX."urls SET alias = '$alias' WHERE id = '$id'") or db_die(__FILE__, __LINE__, mysql_error());
+	db_query("UPDATE ".DB_PREFIX."urls SET alias = ? WHERE id = ?", [$alias, $id]) or db_die(__FILE__, __LINE__, db_error());
 }
 function get_url($alias) {
-	$db_result = mysql_query("SELECT url FROM ".DB_PREFIX."urls WHERE BINARY code = '$alias' OR alias = '$alias'") or db_die(__FILE__, __LINE__, mysql_error());
-	redirect_expired($alias);
-	if (mysql_num_rows($db_result) > 0) {
-		$db_row = mysql_fetch_row($db_result);
-		return $db_row[0];
-	}
-	return false;
+    $link = get_link($alias);
+    return $link ? $link['url'] : false;
 }
 function check_expire($alias) {
-	$db_result = mysql_query("SELECT expire_date FROM ".DB_PREFIX."urls WHERE BINARY code = '$alias' OR alias = '$alias'") or db_die(__FILE__, __LINE__, mysql_error());
-	$db_row = mysql_fetch_assoc($db_result);
-	$expire_date = $db_row['expire_date'];
-	if (strtotime($expire_date) < time() && $expire_date != "0000-00-00 00:00:00") {
-		mysql_query("DELETE FROM ".DB_PREFIX."urls WHERE BINARY code='$alias' OR alias='$alias'");
-		return true;
-	}
+    return get_link($alias) === false;
 }
 function redirect_expired($alias) {
 	if (check_expire($alias) == true) {
@@ -142,9 +195,65 @@ function print_errors() {
 		echo "</span>\n";
 	}
 }
-function hashPassword ($password, $customSalt) {
-	$password = hash('sha256', hash('sha256', SALT2.$password.hash('sha1',SALT1.$password).passwordSalt($customSalt)).SALT3);
-	return $password;
+function hashPassword($password, $customSalt = '') {
+    return password_hash(request_string($password), PASSWORD_ARGON2ID);
+}
+function verifyPassword($password, $hash) {
+    return is_string($hash) && password_verify(request_string($password), $hash);
+}
+function h($value) {
+    return htmlspecialchars((string)$value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+}
+function csrf_token() {
+    if (!isset($_SESSION['csrf'])) { $_SESSION['csrf'] = bin2hex(random_bytes(32)); }
+    return $_SESSION['csrf'];
+}
+function require_csrf() {
+    $token = $_POST['csrf'] ?? '';
+    if ($_SERVER['REQUEST_METHOD'] !== 'POST' || !is_string($token) || !hash_equals(csrf_token(), $token)) {
+        http_response_code(403);
+        exit('Invalid request.');
+    }
+}
+function valid_alias($alias) {
+    return is_string($alias) && preg_match('/^[a-zA-Z0-9_](?:[a-zA-Z0-9_-]{0,38}[a-zA-Z0-9_])?$/D', $alias)
+        && !in_array(strtolower($alias), ['admin','api','assets','includes','images','index','go','password','password_reset','update_url'], true);
+}
+function valid_destination($url) {
+    if (!is_string($url) || strlen($url) > 4096 || preg_match('/[\x00-\x20\x7f\\\\]/', $url)) { return false; }
+    $parts = parse_url($url);
+    if (!$parts || !isset($parts['scheme'], $parts['host']) || isset($parts['user']) || isset($parts['pass'])) { return false; }
+    return in_array(strtolower($parts['scheme']), ['http','https'], true) && filter_var($url, FILTER_VALIDATE_URL) !== false;
+}
+function valid_site_origin($url) {
+    if (!valid_destination($url)) { return false; }
+    $parts = parse_url($url);
+    return $parts['scheme'] === 'https' && !isset($parts['query'], $parts['fragment']) &&
+        !isset($parts['query']) && !isset($parts['fragment']) &&
+        (!isset($parts['path']) || $parts['path'] === '/');
+}
+function get_link($alias) {
+    if (!valid_alias($alias)) { return false; }
+    $result = db_query("SELECT * FROM ".DB_PREFIX."urls WHERE BINARY code=? OR BINARY alias=?", [$alias,$alias]);
+    if (db_num_rows($result) !== 1) { return false; }
+    $link = db_fetch_assoc($result);
+    if (!$link || ($link['expire_date'] !== null && $link['expire_date'] !== '0000-00-00 00:00:00' && strtotime($link['expire_date']) <= time())) { return false; }
+    return $link;
+}
+function record_click($code) {
+    // Keep aggregate statistics without forwarding user data to external services.
+    db_query("INSERT INTO ".DB_PREFIX."stats (alias,country,clicks) VALUES (?, 'Unknown', 1) ON DUPLICATE KEY UPDATE clicks=clicks+1", [$code]);
+}
+function resolve_link($link) {
+    if (!$link || !valid_destination($link['url'])) {
+        http_response_code(404);
+        exit('Link not found.');
+    }
+    if ($_SERVER['REQUEST_METHOD'] !== 'HEAD') { record_click($link['code']); }
+    header('Cache-Control: no-store');
+    header('Referrer-Policy: no-referrer');
+    header('Location: '.$link['url'], true, 302);
+    exit;
 }
 function is_admin_login() {
 	is_login();
@@ -170,18 +279,19 @@ function require_admin() {
 function is_login() {
 	if (isset($_SESSION[base64_encode('user')])) {
 		$session = $_SESSION[base64_encode('user')];
-		$session = mysql_real_escape_string(trim($session));
+		$session = trim(request_string($session ?? ""));
 		clean_old_sessions();
-		$db_result = mysql_query("SELECT uId,ip,time FROM ".DB_PREFIX."session WHERE session='".$session."'");
-		if (mysql_num_rows($db_result) != 1) {
+		$db_result = db_query("SELECT uId,ip,time FROM ".DB_PREFIX."session WHERE session=?", [$session]);
+		if (db_num_rows($db_result) != 1) {
 			// User's session has expired.
 			return false;
 			session_destroy();
 		} else {
-			$db_row = mysql_fetch_assoc($db_result);
-			$db_result = mysql_query("SELECT * FROM ".DB_PREFIX."users WHERE id='".$db_row['uId']."'");
-			$db_row = mysql_fetch_assoc($db_result);
+			$db_row = db_fetch_assoc($db_result);
+			$db_result = db_query("SELECT * FROM ".DB_PREFIX."users WHERE id=?", [$db_row['uId']]);
+			$db_row = db_fetch_assoc($db_result);
 			global $_USER;
+			if (!$db_row || (string)$db_row['suspended'] !== '0' || (int)$db_row['id'] === 1) { return false; }
 			$_USER = array();
 			$_USER['id'] = $db_row['id'];
 			$_USER['uname'] = $db_row['uname'];
@@ -206,13 +316,13 @@ function require_login() {
 	}
 }
 function clean_old_sessions() {
-	mysql_query("DELETE FROM ".DB_PREFIX."session WHERE time<='".strtotime("-1 week")."'");
+	db_query("DELETE FROM ".DB_PREFIX."session WHERE time<=?", [strtotime("-1 week")]);
 }
 function logout() {
 	if (isset($_SESSION[base64_encode('user')])) {
 		$session = $_SESSION[base64_encode('user')];
-		$session = mysql_real_escape_string(trim($session));
-		mysql_query("DELETE FROM ".DB_PREFIX."session WHERE session='".$session."'");
+		$session = trim(request_string($session ?? ""));
+		db_query("DELETE FROM ".DB_PREFIX."session WHERE session=?", [$session]);
 		clean_old_sessions();
 		session_destroy();
 		header("Location: ".get_phurl_option('site_url'));
@@ -225,28 +335,16 @@ function phurl_match_case($i=0) {
 		return base64_decode(phurl_match_case(1));
 	}
 }
-function apiKeyGen($len=16) {
-        $key = "";
-        $numbers = range(0,9);
-	$lcchars = range('a','z');
-	$ucchars = range('A','Z');
-        while ($len > strlen($key)) {
-                $rand = rand(1,3);
-                switch ($rand) {
-                        case 1: $key .= $numbers[array_rand($numbers)]; break;
-                        case 2: $key .= $lcchars[array_rand($lcchars)]; break;
-                        case 3: $key .= $ucchars[array_rand($ucchars)]; break;
-                }
-        }
-        return $key;
+function apiKeyGen($len = 32) {
+    return substr(bin2hex(random_bytes((int)ceil($len / 2))), 0, $len);
 }
 function currentApiKey() {
 	if (is_login()) {
 		global $_USER;
 		return $_USER['apiKey'];
 	} else {
-		$db_result = mysql_query("SELECT apiKey FROM ".DB_PREFIX."users WHERE id='1'");
-		$db_row = mysql_fetch_assoc($db_result);
+		$db_result = db_query("SELECT apiKey FROM ".DB_PREFIX."users WHERE id='1'");
+		$db_row = db_fetch_assoc($db_result);
 		return $db_row['apiKey'];
 	}
 }
@@ -273,85 +371,9 @@ function maxmind_geoip($ipaddr) {
 	}
 }
 }
-function check_url($url) {
-	if (preg_match(phurl_match_case(), $url)) {
-		$file = file_get_contents('includes/check_url.txt');
-		echo base64_decode($file);
-	}
-}
-function generate_salt($len) {
-	$salt = "";
-	$numbers = array("0","1","2","3","4","5","6","7","8","9");
-	$lcchars = array("a","b","c","d","e","f","g","h","i","j","k","l","m","n","o","p","q","r","s","t","u","v","w","x","y","z");
-	$ucchars = array('A','B','C','D','E','F','G','H','I','J','K','L','M','N','O','P','Q','R','S','T','U','V','W','X','Y','Z');
-	$symbols = array('!','@','#','$','%','^','&','*','(',')','-','~','+','=','|','/','{','}',':',';',',','.','?','<','>','[');
-	while ($len > strlen($salt)) {
-		$rand = rand(1,5);
-		switch ($rand) {
-			case 1:
-				$salt .= $numbers[array_rand($numbers)];
-				break;
-			case 2:
-				$salt .= $lcchars[array_rand($lcchars)];
-				break;
-			case 3:
-				$salt .= $ucchars[array_rand($ucchars)];
-				break;
-			case 4:
-				$salt .= $symbols[array_rand($symbols)];
-				break;
-			case 5:
-				$salt .= $symbols[array_rand($symbols)];
-				break;
+function check_url($url) { /* Obsolete external content hook removed. */ }
+function generate_salt($len) { return apiKeyGen($len); }
 
-		}
-	}
-	return $salt;
-}
-function passwordSalt ($custom) {
-	$string = sha1($custom.SALT2);
-
-	$i = 0;
-	while ($i < strlen($custom) && $i < 5) {
-		$char = $custom[0];
-		$custom = substr($custom, 1);
-		$no = (ord($char) % 4);
-		$modifier[$i] = $no+1;
-		$i++;
-	}
-
-	$salt = "";
-	$numbers = array("0","1","2","3","4","5","6","7","8","9","0","1","2","3","4","5","6","7","8","9","0","1","2","3","4","5");
-	$lcchars = array("a","b","c","d","e","f","g","h","i","j","k","l","m","n","o","p","q","r","s","t","u","v","w","x","y","z");
-	$ucchars = array('A','B','C','D','E','F','G','H','I','J','K','L','M','N','O','P','Q','R','S','T','U','V','W','X','Y','Z');
-	$symbols = array('!','@','#','$','%','^','&','*','(',')','-','~','+','=','|','/','{','}',':',';',',','.','?','<','>','[');
-
-	$i = 0;
-	while (strlen($string) > 0) {
-		$char = $string[0];
-		$no = ord($char) % 26;
-		switch ($modifier[$i]) {
-			case 1:
-				$salt .= $numbers[$no];
-				break;
-			case 2:
-				$salt .= $lcchars[$no];
-				break;
-			case 3:
-				$salt .= $ucchars[$no];
-				break;
-			case 4:
-				$salt .= $symbols[$no];
-				break;
-		}
-		$i++;
-		if ($i == 5) {
-			$i = 0;
-		}
-		$string = substr($string, 1);
-	}
-	return $salt;
-}
 function user_sett($type) {
 	$setting = get_phurl_option('user_sett');
 	if ($type == 'api') {
@@ -367,4 +389,39 @@ function user_sett($type) {
 }
 
 
-?>
+
+function authenticated_api_key($allowBrowser) {
+    $authorization = $_SERVER['HTTP_AUTHORIZATION'] ?? '';
+    if ($authorization !== '') {
+        if (!preg_match('/^Bearer ([a-fA-F0-9]{32})$/D', $authorization, $match)) { return false; }
+        $user = db_fetch_assoc(db_query("SELECT id,apiKey FROM ".DB_PREFIX."users WHERE BINARY apiKey=? AND suspended='0' AND id<>1", [$match[1]]));
+        return $user ? $user['apiKey'] : false;
+    }
+    if (!$allowBrowser) { return false; }
+    require_csrf();
+    if (is_login()) {
+        global $_USER;
+        return $_USER['apiKey'];
+    }
+    if (user_sett('api')) {
+        $user = db_fetch_assoc(db_query("SELECT apiKey FROM ".DB_PREFIX."users WHERE id=1"));
+        return $user ? $user['apiKey'] : false;
+    }
+    return false;
+}
+function consume_api_limit($key) {
+    global $pdo;
+    $limit = max(1, min(10000, (int)get_phurl_option('api_limit')));
+    $pdo->beginTransaction();
+    db_query("INSERT IGNORE INTO ".DB_PREFIX."api (apiKey,time,remain) VALUES (?,?,?)", [$key,time(),$limit]);
+    $row = db_fetch_assoc(db_query("SELECT remain,time FROM ".DB_PREFIX."api WHERE apiKey=? FOR UPDATE", [$key]));
+    if ((int)$row['time'] <= time()-3600) {
+        db_query("UPDATE ".DB_PREFIX."api SET remain=?, time=? WHERE apiKey=?", [$limit-1,time(),$key]);
+    } elseif ((int)$row['remain'] > 0) {
+        db_query("UPDATE ".DB_PREFIX."api SET remain=remain-1 WHERE apiKey=?", [$key]);
+    } else {
+        $pdo->rollBack(); return false;
+    }
+    $pdo->commit(); return true;
+}
+

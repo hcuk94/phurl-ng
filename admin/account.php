@@ -1,5 +1,5 @@
 <?php
-ini_set('display_errors', '1');
+ini_set('display_errors', '0');
 error_reporting(E_ALL);
 
 // Define PHURL to allow includes
@@ -10,6 +10,24 @@ require_once("../includes/functions.php");
 db_connect();
 
 require_login();
+if (($_POST['form'] ?? '') === 'passwordChange') {
+    require_csrf();
+    $current = request_string($_POST['curPassword'] ?? '');
+    $first = request_string($_POST['newPassword1'] ?? '');
+    $second = request_string($_POST['newPassword2'] ?? '');
+    $row = db_fetch_assoc(db_query("SELECT password FROM ".DB_PREFIX."users WHERE id=?", [$_USER['id']]));
+    if (!$row || !verifyPassword($current, $row['password'])) {
+        $_ERROR[] = 'Your password was incorrect.';
+    } elseif ($first !== $second || strlen($first) < 12 || strlen($first) > 512) {
+        $_ERROR[] = 'Passwords must match and be 12–512 characters.';
+    } else {
+        db_query("UPDATE ".DB_PREFIX."users SET password=?, salt='' WHERE id=?", [hashPassword($first), $_USER['id']]);
+        db_query("DELETE FROM ".DB_PREFIX."session WHERE uId=?", [$_USER['id']]);
+        session_destroy();
+        header('Location: /admin/login.php', true, 303);
+        exit;
+    }
+}
 $WORKING_DIR = '../';
 if (file_exists("../".get_phurl_option('theme_path') . "header.php")) {
         include ("../".get_phurl_option('theme_path') . "header.php");
@@ -17,46 +35,15 @@ if (file_exists("../".get_phurl_option('theme_path') . "header.php")) {
 } else {
         die ("<h2>Could not load theme</h2>");
 }
-if (isset($_POST['form']) && $_POST['form'] == "passwordChange") {
-	if (!isset($_POST['curPassword']) || !isset($_POST['newPassword1']) || !isset($_POST['newPassword2'])) {
-		$_ERROR[] = "One of the required fiels was not set.<br />";
-	}
-	$db_result = mysql_query("SELECT salt FROM ".DB_PREFIX."users WHERE `id`='".$_USER['id']."';");
-	if ($db_result != false && mysql_num_rows($db_result) == 1) {
-		$db_row = mysql_fetch_assoc($db_result);
-		$customSalt = (string)$db_row['salt'];
-	} else {
-		die("Salt not found!");
-	}
-
-	$curPassword = hashPassword(mysql_real_escape_string(trim($_POST['curPassword'])), $customSalt);
-	$newSalt = generate_salt(16);
-	$newPassword1 = hashPassword(mysql_real_escape_string(trim($_POST['newPassword1'])), $newSalt);
-	$newPassword2 = hashPassword(mysql_real_escape_string(trim($_POST['newPassword2'])), $newSalt);
-	if ($newPassword1 != $newPassword2) {
-		$_ERROR[] = "The new passwords do not match.<br />";
-	} 
-	if (count($_ERROR) == 0) {
-		$db_result = mysql_query("SELECT id,uname,email FROM ".DB_PREFIX."users WHERE `id`='".$_USER['id']."' AND `password`='".$curPassword."';");
-		if (mysql_num_rows($db_result) != 1) {
-			$_ERROR[] = "Your password was incorrect<br />";
-		} else {
-			$db_result = mysql_query("UPDATE ".DB_PREFIX."users SET password='".$newPassword1."', salt='".$newSalt."' WHERE id='".$_USER['id']."'");
-	                mysql_query("DELETE FROM ".DB_PREFIX."session WHERE uId='".$_USER['id']."'");
-			header('Location: '.get_phurl_option('site_url').'/admin/login.php');
-			exit();
-		}
-	}
-}
 ?>
 <div id="panel">
 <strong>You will be able to change your account password and other details later.</strong><br /><br />
 <?php
 print_errors();
-echo "Username: ".$_USER['uname']."<br />\n";
-echo "First name: ".$_USER['fname']."<br />\n";
-echo "Last name: ".$_USER['lname']."<br />\n";
-echo "Email: ".$_USER['email']."<br />\n";
+echo "Username: ".h($_USER['uname'])."<br />\n";
+echo "First name: ".h($_USER['fname'])."<br />\n";
+echo "Last name: ".h($_USER['lname'])."<br />\n";
+echo "Email: ".h($_USER['email'])."<br />\n";
 switch ($_USER['type']) {
 	case 'n':
 		echo "User type: Normal<br />\n";
@@ -65,7 +52,7 @@ switch ($_USER['type']) {
 		echo "User type: Admin<br />\n";
 		break;
 }
-echo "<br />\nAPI Key: ".$_USER['apiKey']."<br />\n";
+echo "<br />\nAPI Key: ".h($_USER['apiKey'])."<br />\n";
 ?>
 <h3>Change your password</h3>
 <form method="post" action="admin/account.php">
@@ -83,6 +70,7 @@ echo "<br />\nAPI Key: ".$_USER['apiKey']."<br />\n";
 </div>
 
 <input type="hidden" name="form" value="passwordChange">
+<input type="hidden" name="csrf" value="<?php echo h(csrf_token()); ?>">
 </form>
 </div>
 <?php

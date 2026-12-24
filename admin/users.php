@@ -1,5 +1,5 @@
 <?php
-ini_set('display_errors', '1');
+ini_set('display_errors', '0');
 error_reporting(E_ALL);
 
 // Define PHURL to allow includes
@@ -20,41 +20,43 @@ if (file_exists("../".get_phurl_option('theme_path') . "header.php")) {
 ?>
 <?php
 
-if (isset($_GET['suspend'])) {
-	$sId = mysql_real_escape_string(trim($_GET['suspend']));
-	if ($sId == $_USER['id']) {
+if (isset($_POST['suspend'])) {
+	require_csrf();
+	$sId = trim(request_string($_POST['suspend'] ?? ""));
+	if ($sId == $_USER['id'] || $sId === '1') {
 		$_ERROR[] = "You can't suspend yourself!<br />";
 	} else {
-		$db_result = mysql_query("SELECT id,type FROM ".DB_PREFIX."users WHERE id='".$sId."'");
-		if (mysql_num_rows($db_result) != 1) {
+		$db_result = db_query("SELECT id,type FROM ".DB_PREFIX."users WHERE id=?", [$sId]);
+		if (db_num_rows($db_result) != 1) {
 			$_ERROR[] = "Users not found.<br />";
 		} else {
-			$db_row = mysql_fetch_assoc($db_result);
+			$db_row = db_fetch_assoc($db_result);
 			if ($db_row['type'] == "a") {
 				$_ERROR[] = "User is of type admin!<br />";
 			} else {
 				$_ERROR[] = "User suspened<br />";
-				mysql_query("UPDATE ".DB_PREFIX."users SET suspended='1' WHERE id='".$sId."'");
-				mysql_query("DELETE FROM ".DB_PREFIX."session WHERE uId='".$sId."'");
+				db_query("UPDATE ".DB_PREFIX."users SET suspended='1' WHERE id=?", [$sId]);
+				db_query("DELETE FROM ".DB_PREFIX."session WHERE uId=?", [$sId]);
 				header('Location: '.get_phurl_option('site_url').'/admin/users.php');
 			}
 		}
 	}
-} elseif (isset($_GET['unsuspend'])) {
-	$sId = mysql_real_escape_string(trim($_GET['unsuspend']));
+} elseif (isset($_POST['unsuspend'])) {
+	require_csrf();
+	$sId = trim(request_string($_POST['unsuspend'] ?? ""));
 	if ($sId == $_USER['id']) {
 		$_ERROR[] = "You can't unsuspend yourself! Please dont do these hacks! If you were suspended, you wouldn't be logged in!<br />";
 	} else {
-		$db_result = mysql_query("SELECT id,type FROM ".DB_PREFIX."users WHERE id='".$sId."'");
-		if (mysql_num_rows($db_result) != 1) {
+		$db_result = db_query("SELECT id,type FROM ".DB_PREFIX."users WHERE id=?", [$sId]);
+		if (db_num_rows($db_result) != 1) {
 			$_ERROR[] = "Users not found.<br />";
 		} else {
-			$db_row = mysql_fetch_assoc($db_result);
+			$db_row = db_fetch_assoc($db_result);
 			if ($db_row['type'] == "a") {
 				$_ERROR[] = "User is of type admin!<br />";
 			} else {
 				$_ERROR[] = "User unsuspened<br />";
-				mysql_query("UPDATE ".DB_PREFIX."users SET suspended='0' WHERE id='".$sId."'");
+				db_query("UPDATE ".DB_PREFIX."users SET suspended='0' WHERE id=?", [$sId]);
 				header('Location: '.get_phurl_option('site_url').'/admin/users.php');
 			}
 		}
@@ -74,7 +76,6 @@ print_errors();
 <th>Username</th>
 <th>First name</th>
 <th>Last name</th>
-<th>API Key</th>
 <th>User type</th>
 <th>Edit</th>
 
@@ -82,35 +83,34 @@ print_errors();
 <?php
 $page = 1;
 if (isset($_GET['page'])) {
-	$page = (int)mysql_real_escape_string(trim($_GET['page']));
+	$page = (int)trim(request_string($_GET['page'] ?? ""));
 }
 if ($page < 1) {
 	$page = 1;
 }
-$db_result = mysql_query("SELECT COUNT(id) FROM ".DB_PREFIX."users") or db_die(__FILE__, __LINE__, mysql_error());
-$db_row    = mysql_fetch_row($db_result);
+$db_result = db_query("SELECT COUNT(id) FROM ".DB_PREFIX."users") or db_die(__FILE__, __LINE__, db_error());
+$db_row    = db_fetch_row($db_result);
 $db_count  = (int) $db_row[0];
 $db_start  = ($page - 1) * 25;
 $db_pages  = ceil($db_count / 25);
 
-$db_result = mysql_query("SELECT * FROM ".DB_PREFIX."users ORDER BY id ASC LIMIT $db_start, 25");
-while ($row = mysql_fetch_assoc($db_result)) {
+$db_result = db_query("SELECT * FROM ".DB_PREFIX."users ORDER BY id ASC LIMIT ?, 25", [$db_start]);
+while ($row = db_fetch_assoc($db_result)) {
 if ($row['id'] != 1) {
 	echo "<tr>";
 	echo "<td>".$row['id']."</td>\n";
-	echo "<td>".$row['uname']."</td>\n";
-	echo "<td>".$row['fname']."</td>\n";
-	echo "<td>".$row['lname']."</td>\n";
-	echo "<td>".$row['apiKey']."</td>\n";
+	echo "<td>".h($row['uname'])."</td>\n";
+	echo "<td>".h($row['fname'])."</td>\n";
+	echo "<td>".h($row['lname'])."</td>\n";
 	if ($row['type'] == "a") {
 		echo "<td>Admin</td>\n";
 	} else {
 		echo "<td>Normal</td>\n";
 	}
 	if ($row['id'] != $_USER['id'] && $row['suspended'] == 0) {
-		echo "<td><a href=\"admin/users.php?suspend=".$row['id']."\">Suspend account</a></td>\n";
+		echo "<td><form method=\"post\" action=\"/admin/users.php\"><input type=\"hidden\" name=\"csrf\" value=\"".h(csrf_token())."\"><button name=\"suspend\" value=\"".h($row['id'])."\">Suspend account</button></form></td>\n";
 	} elseif ($row['id'] != $_USER['id'] && $row['suspended'] == 1) {
-		echo "<td><a href=\"admin/users.php?unsuspend=".$row['id']."\">Un-Suspend</a></td>\n";
+		echo "<td><form method=\"post\" action=\"/admin/users.php\"><input type=\"hidden\" name=\"csrf\" value=\"".h(csrf_token())."\"><button name=\"unsuspend\" value=\"".h($row['id'])."\">Un-Suspend</button></form></td>\n";
 	} else {
 		echo "<td></td>\n";
 	}

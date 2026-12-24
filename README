@@ -1,5 +1,15 @@
-## Phurl
-Phurl is a free, clever, and easy to use PHP URL shortening system. In just 5 minutes, you can get your very own URL shortener set up and working. The script comes packed with a ton of features which you won't find in other scripts, and has a very easy installation wizard to help you get started.
+## Phurl-ng
+Maintenance continuation of the original Phurl PHP URL shortening system.
+The original source, themes and Git history are retained.
 
-## Don't expect this to work! Various things in this folder may be outdated/not working.
+**Development only: do not deploy this version to the Internet.** The
+historical application is undergoing compatibility and security repairs
+before its first supported release. The original code is not yet safe to
+run publicly. Password reset, legacy Flash bookmarklet, obsolete external
+GeoIP download and third-party statistics previews are not available in
+this development revision. Secure replacements and full workflow tests
+remain prerequisites for release.
 
+The development test workflow uses PHP 8.4/8.5 and a disposable MariaDB
+database. No production database, secrets or deployment information is
+included. The PHP development server router is for isolated tests only.

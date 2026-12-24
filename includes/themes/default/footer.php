@@ -5,7 +5,7 @@ if( !defined('PHURL' ) ) {
 }
 ?>
 <div id="footer">
-<p>&copy; <?php echo date('Y'); ?> <?php echo get_phurl_option('site_title'); ?> 
+<p>&copy; <?php echo date('Y'); ?> <?php echo h(get_phurl_option('site_title')); ?> 
 
 
 <?php
