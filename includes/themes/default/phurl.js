@@ -1,11 +1,52 @@
 'use strict';
 document.addEventListener('DOMContentLoaded', () => {
+    const releaseNotice = document.getElementById('release-notice');
+    const releaseForm = document.getElementById('release-check-form');
+    const releaseStatus = document.getElementById('release-status');
+    if (releaseNotice) {
+        let pending = false;
+        const refresh = async manual => {
+            if (pending) return;
+            const token = document.querySelector('meta[name="csrf-token"]')?.content;
+            if (!token) return;
+            pending = true;
+            const button = releaseForm?.querySelector('button');
+            if (button) button.disabled = true;
+            if (manual && releaseStatus) releaseStatus.textContent = 'Contacting GitHub…';
+            const ctrl = new AbortController();
+            const timeout = setTimeout(() => ctrl.abort(), 8000);
+            try {
+                const body = new URLSearchParams({csrf:token,form:'check_updates',release_json:'1',automatic:manual?'0':'1'});
+                const response = await fetch('/admin/site.php',{method:'POST',body,credentials:'same-origin',redirect:'error',signal:ctrl.signal});
+                if (!response.ok) throw new Error('release check failed');
+                const result = await response.json();
+                if (typeof result.message !== 'string' || typeof result.available !== 'boolean' || !['available','warning','normal'].includes(result.state)) throw new Error('invalid status');
+                if (releaseStatus) {
+                    releaseStatus.textContent=result.message;
+                    releaseStatus.className='release-status release-'+result.state;
+                }
+                releaseNotice.hidden=!result.available;
+                releaseNotice.className='release-status release-'+result.state;
+                document.getElementById('release-notice-link').textContent=result.message;
+            } catch {
+                if (releaseStatus) {
+                    releaseStatus.textContent='Unable to refresh the release status. Please try again later.';
+                    releaseStatus.className='release-status release-warning';
+                }
+            } finally {
+                clearTimeout(timeout);
+                pending=false;
+                if (button) button.disabled=false;
+            }
+        };
+        releaseForm?.addEventListener('submit',event=>{event.preventDefault();refresh(true);});
+        if (releaseNotice.dataset.releaseDue==='1') refresh(false);
+        // Keep the status current while the admin area is open; shared DB cooldown
+        // prevents every browser or refresh from generating an outbound request.
+        setInterval(()=>refresh(false),300000);
+    }
     const form = document.getElementById('surlform');
     const field = document.getElementById('url');
-    for (const id of ['header', 'show-options', 'footer']) {
-        const element = document.getElementById(id);
-        if (element) element.style.opacity = '1';
-    }
     const options = document.getElementById('shorten-options');
     const statsBox = document.getElementById('dynamicdiv');
     if (statsBox && statsBox.dataset.alias) {
@@ -158,7 +199,7 @@ document.addEventListener('DOMContentLoaded', () => {
         event.preventDefault();
         if (short) window.location.assign(new URL(short).pathname + '-');
     });
-    field.addEventListener('input', () => { short = null; if (button) button.style.display = ''; if (stats) stats.style.display = 'none'; if (resultPanel) resultPanel.hidden = true; if (copyMessage) copyMessage.textContent = ''; });
+    field.addEventListener('input', () => { short = null; if (button) button.hidden = false; if (stats) stats.hidden = true; if (resultPanel) resultPanel.hidden = true; if (copyMessage) copyMessage.textContent = ''; });
     form.addEventListener('submit', async event => {
         event.preventDefault();
         if (button?.disabled || (short && field.value === short)) return;
@@ -167,7 +208,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (mode === 'custom' && !alias) { window.alert('Enter a custom alias.'); aliasField?.focus(); return; }
         const token = document.querySelector('meta[name="csrf-token"]').content;
         const original = field.value;
-        const data = new URLSearchParams({url: original, a: alias, response: 'json', csrf: token, mode});
+        const data = new URLSearchParams({url: original, a: alias, response: 'browser-json', csrf: token, mode});
         if (expiryField?.value) data.set('expire_date', expiryField.value);
         if (passwordField?.value) data.set('password', passwordField.value);
         // Preserve protection if the request fails or its outcome is uncertain.
@@ -186,19 +227,19 @@ document.addEventListener('DOMContentLoaded', () => {
                 throw new Error(settingsMessages[result.error?.[0]] || messages[result.error?.[0]] || (reply.status===403 ? 'Request expired. Reload the page and try again.' : 'Unable to shorten URL. Please try again.'));
             }
             const parsed = new URL(result.url);
-            if (parsed.origin !== window.location.origin) throw new Error('Invalid short URL.');
+            if (parsed.origin !== window.location.origin || typeof result.destination !== 'string' || result.destination.length === 0) throw new Error('Invalid shortening response.');
             if (passwordField) passwordField.value = '';
             short = parsed.href;
             field.value = short; field.select();
             if (resultPanel) {
-                document.getElementById('result-original').textContent = original;
-                document.getElementById('result-original-length').textContent = String([...original].length);
+                document.getElementById('result-original').textContent = result.destination;
+                document.getElementById('result-original-length').textContent = String([...result.destination].length);
                 const shortLink = document.getElementById('result-short'); shortLink.href = parsed.href; shortLink.textContent = short;
-                document.getElementById('result-short-length').textContent = String(short.length);
+                document.getElementById('result-short-length').textContent = String([...short].length);
                 resultPanel.hidden = false;
             }
-            if (button) button.style.display = 'none';
-            if (stats) stats.style.display = 'inline';
+            if (button) button.hidden = true;
+            if (stats) stats.hidden = false;
         } catch (error) { window.alert(error.message); } finally {
             if (passwordField) passwordField.disabled = false;
             if (expiryField) expiryField.disabled = false;

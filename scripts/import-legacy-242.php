@@ -113,9 +113,8 @@ function importRun(PDO $pdo, bool $apply, string $owner, bool $legacySettings, a
             if ($collision->fetchColumn()!==false) { importFail('Target identifier collision at input row '.$position.'. Nothing imported.'); }
             $collision->closeCursor();
         }
-        $host=(string)parse_url($site,PHP_URL_HOST);
         foreach ($rows as $row) {
-            if (strcasecmp((string)parse_url($row['url'],PHP_URL_HOST),$host)===0) {
+            if (\Phurl\Links\UrlPolicy::selfDestination($row['url'],$site,(string)getenv('PHURL_SITE_ALIASES'))!==false) {
                 importFail('Destination points back to the target shortener at input row '.$row['position'].'.');
             }
         }

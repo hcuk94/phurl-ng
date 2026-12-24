@@ -107,6 +107,17 @@ run_case() {
     fixture "verify-$kind"
 }
 fixture seed
+fixture retry-seed
+fixture retry-hold > "$tmp/lock-ready" &
+holder=$!
+for ((i=0;i<100;i++)); do
+    grep -q LOCK_READY "$tmp/lock-ready" && break
+    kill -0 "$holder" 2>/dev/null || break
+    sleep 0.02
+done
+grep -q LOCK_READY "$tmp/lock-ready" || { wait "$holder" || true; exit 1; }
+fixture retry-charge || { wait "$holder" || true; exit 1; }
+wait "$holder"
 failures=0
 # Execute both independent counters, even if the baseline's first group fails.
 run_case login || failures=$((failures+1))

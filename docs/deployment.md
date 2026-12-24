@@ -73,8 +73,9 @@ sent in an Authorization header, never in a URL.
   (including `docker compose up --wait`), OpenSSL and Git. Build from a
   reviewed revision. Inspect its `VERSION` and exact CI/security checks.
   Native CI covers PHP 8.4 and 8.5 with MariaDB 11.4; the provided app image
-  is PHP 8.4 / Apache. CI runs the container build on the hosted Linux
-  runner; other CPU/platform combinations are not a general support claim.
+  is PHP 8.4 FPM on Alpine with an unprivileged Alpine Nginx frontend.
+  Native container CI tests AMD64 and ARM64; other CPU/platform
+  combinations are not a general support claim.
 - Use an owner-only checkout/secret directory. Run the quickstart commands once
   on a clean Compose project. Each deployment gets independent random
   database secrets. The files in the `secrets` directory need to be readable
@@ -82,9 +83,11 @@ sent in an Authorization header, never in a URL.
   The root database password is for the DB container only, not the app.
   Keep `.env`, secrets, database dumps and terminal traces out of Git and
   away from other local users. Do not turn on shell tracing around passwords.
-- The app container runs as `www-data`, with a read-only root filesystem,
-  disposable `/tmp`, dropped capabilities and no-new-privileges. The
-  database is on the Compose network with no published SQL port. Do not
+- The app container runs as `www-data` and the internal web frontend as
+  `nginx`, with read-only root filesystems, disposable `/tmp`, dropped
+  capabilities and no-new-privileges. Only web publishes the HTTP port.
+  The database is on an internal back network with no published SQL port;
+  web cannot read source PHP or database secrets. Do not
   run the app privileged, publish the database, mount a writable source tree
   or bypass the entry-point allowlist. The small bootstrap CLI lives outside
   the HTTP document root.
@@ -96,8 +99,8 @@ sent in an Authorization header, never in a URL.
   the HTTPS origin in **Site Administration → Site Settings** if necessary.
   Recreating a container does not itself change a saved origin.
 - Confirm `docker compose ps` is healthy and that a request to the backend
-  home page succeeds after initialization. The container app health check
-  is only a listening-socket check, not a complete application or TLS test.
+  home page succeeds after initialization. The FPM app health check is a listening-socket check; web also integrates
+  an HTTP check. Neither replaces complete application or external TLS tests.
   For sign-in, use HTTPS through the proxy described below.
 
 ### HTTPS and proxy configuration
@@ -222,7 +225,7 @@ Settings are changed using authenticated CSRF-protected forms.
 | `theme_path` | `includes/themes/default/` | Fixed supported theme. Do not change in the DB. |
 | `pr_email` | empty | Valid password-reset From address, when configured with a working mail transport. |
 
-The GitHub update check in Site Settings is explicit and informational. It
+The GitHub update check in Site Settings is automatic, cached and informational. It
 does not install updates, transmit user link data or replace CI/release review.
 See [releasing.md](releasing.md).
 
@@ -273,7 +276,7 @@ for other deployments.
 ```bash
 umask 077
 # Stop application writers for an isolated consistent dump.
-docker compose stop app
+docker compose stop web app
 # Keep backups outside the Git checkout; .gitignore does not cover SQL dumps.
 backup_dir=$(mktemp -d "$HOME"/phurl-preview-backups.XXXXXX)
 dump=$(mktemp "$backup_dir/phurl.XXXXXX.sql")
@@ -327,7 +330,7 @@ Run the [schema preflight](schema-migrations.md) on the restored copy before
 starting application traffic. Compare schema and expected fixture counts to the source, then rehearse the
 original login/redirect/password/owner and deleted-alias behavior via an
 isolated application/proxy pointed at the restored project. Use a different
-host port (for example `PHURL_BIND_PORT=18081 docker compose -p "$restore_project" up -d --wait app`)
+host port (for example `PHURL_BIND_PORT=18081 docker compose -p "$restore_project" up -d --wait app web`)
 and the restored database's canonical HTTPS origin, with the test proxy
 switched to that port. Don't bootstrap a second admin into the restored
 database. Do not connect a real mail/reputation service to restored data.
@@ -337,12 +340,39 @@ or an upgrade works.
 
 ## Registry images, upgrades and rollback
 
-The current Compose file builds two local images. Published registry images
+The current Compose file builds three local images (PHP-FPM, Nginx and MariaDB). Published registry images
 and architecture-level guarantees are planned in
 [#39](https://github.com/hcuk94/phurl-ng/issues/39); do not guess image names
 or use an unverified tag. Follow the exact supported release's instructions
 once they exist. For now, use a fresh isolated database and build from a
 reviewed Git revision.
+
+### Switching an earlier Apache preview to the supported Alpine runtime
+
+The new default `compose.yml` (also available as the identical standalone
+`compose.alpine.yml`) replaces the old single application service with
+private PHP-FPM and a non-root Nginx frontend. Do not apply the removed
+experimental overlay to this file. Existing external TLS proxies can
+continue targeting the same private host address and port. The old
+Apache source and `compose.apache-comparison.yml` are retained only for
+comparison/rehearsal; they are not a supported or security-approved runtime.
+
+Before a real transition, record the exact running image IDs, existing
+Compose project, database volume and secret sources. Rehearse on a separately
+restored database; confirm the current schema and all tests against exact
+target images. Schedule a maintenance window. Stop all writers and the
+release-check scheduler, make and independently verify a protected logical
+backup, and keep the original Compose files and exact rollback images.
+Stop containers gracefully before changing their networks. Keep the existing
+database image for a topology-only transition, preserve its named volume and
+secrets, and never run `down -v` on retained data. Start the new web/app/db
+topology, verify schema, digest/expected data, published port and both internal
+and external HTTP routes, then resume traffic and the scheduler. If it fails,
+restore the previous Compose topology and exact compatible images against
+the unchanged volume. This is a cold transition; there is brief downtime.
+Rehearse a schema-changing upgrade independently. After this transition,
+prefer an earlier qualified Alpine image pair for rollback rather than
+the unsupported vulnerable Apache comparison image.
 
 Fresh installations record schema versions 1 and 2 (moderation history). The explicit [schema lifecycle CLI](schema-migrations.md)
 checks modern Phurl-ng databases and can adopt only the recognized preceding
@@ -367,10 +397,10 @@ migrated volume blindly.
 
 ## Diagnostics and test coverage
 
-- Readiness: `docker compose ps`; `docker compose logs --tail=100 app db`.
+- Readiness: `docker compose ps`; `docker compose logs --tail=100 app web db`.
   Review logs privately and redact identifiers, credentials, destination
-  query strings and reset URLs before sharing. Apache access logging is
-  disabled by default; PHP errors and Apache errors go to container logs.
+  query strings and reset URLs before sharing. Internal Nginx access logging is disabled by default; PHP and Nginx
+  errors go to container logs.
   This is not a comprehensive audit trail. The proxy must also be reviewed
   for sensitive logging.
 - "Database unavailable": check DB health/network, whether secret files are

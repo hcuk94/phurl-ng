@@ -1,10 +1,8 @@
-FROM php:8.4-apache-trixie@sha256:1811802e779f3f1926156ff8d1b299437cc161cd8272c2db0144bb79273fcff9
-RUN apt-get update && apt-get upgrade -y --no-install-recommends && \
-    docker-php-ext-install -j2 pdo_mysql && \
-    apt-get purge -y --auto-remove $PHPIZE_DEPS libc6-dev libc-dev-bin linux-libc-dev libcrypt-dev && rm -rf /var/lib/apt/lists/* && \
-    a2enmod rewrite headers && \
-    sed -i 's/^Listen 80$/Listen 8080/' /etc/apache2/ports.conf
-COPY --chmod=0644 docker/phurl.conf /etc/apache2/sites-available/000-default.conf
+# Supported PHP-FPM runtime; immutable index pin qualified on both native architectures.
+ARG PHP_BASE=php:8.4.29-fpm-alpine3.25@sha256:d17ceb771c11fd5d5afa8c5a520224a0dc21fa9ed86800e5d7d0b5dd53305a8f
+FROM ${PHP_BASE}
+RUN apk upgrade --no-cache && docker-php-ext-install -j2 pdo_mysql
+COPY --chmod=0644 docker/experimental-alpine/phurl-fpm.conf /usr/local/etc/php-fpm.d/zz-phurl.conf
 COPY --chmod=0644 docker/php.ini /usr/local/etc/php/conf.d/phurl.ini
 WORKDIR /var/www/html
 COPY index.php go.php password.php password_reset.php update_url.php ./
@@ -18,14 +16,13 @@ COPY includes/themes/default/forms/shorten.php includes/themes/default/forms/
 COPY images/ images/
 COPY scripts/create-admin.php /opt/phurl/create-admin.php
 COPY scripts/migrate.php /opt/phurl/migrate.php
+COPY scripts/check-releases.php /opt/phurl/check-releases.php
 # Keep the initializer outside the HTTP document root.
-RUN sed -i "s|__DIR__.'/../includes/|'/var/www/html/includes/|g" /opt/phurl/create-admin.php /opt/phurl/migrate.php \
+RUN sed -i "s|__DIR__.'/../includes/|'/var/www/html/includes/|g" /opt/phurl/create-admin.php /opt/phurl/migrate.php /opt/phurl/check-releases.php \
     && chmod -R a=rX /var/www/html /opt/phurl
 COPY --chown=0:0 --chmod=0444 docs/Phurl-2.4.2-LICENSE.txt /usr/share/doc/phurl-ng/Phurl-2.4.2-LICENSE.txt
-ENV APACHE_RUN_DIR=/tmp APACHE_LOCK_DIR=/tmp APACHE_PID_FILE=/tmp/apache2.pid
-EXPOSE 8080
 USER www-data
-HEALTHCHECK --interval=10s --timeout=3s --retries=6 CMD ["php","-r","$s=@fsockopen('127.0.0.1',8080,$errno,$errstr,2); exit($s ? 0 : 1);"]
-# The v2 runtime must never serve a database with absent or inconsistent
-# moderation history. Operator CLI commands may override CMD for explicit migration.
-CMD ["sh","-ec","php /opt/phurl/migrate.php --check && exec apache2-foreground"]
+EXPOSE 9000
+HEALTHCHECK --interval=10s --timeout=3s --retries=6 CMD ["php","-r","$s=@fsockopen('127.0.0.1',9000,$errno,$errstr,2); exit($s ? 0 : 1);"]
+# Refuse an incompatible schema before accepting FastCGI requests.
+CMD ["sh","-ec","php /opt/phurl/migrate.php --check && exec php-fpm -F"]

@@ -25,7 +25,7 @@ await new Promise(r=>proxy.listen(18443,'127.0.0.1',r));
 let chrome,ws;
 let chromeLog='';
 try {
-  chrome=spawn(process.env.CHROME_PATH||'google-chrome',['--headless','--no-sandbox','--disable-dev-shm-usage','--disable-background-networking','--no-first-run','--remote-debugging-port=0','--remote-debugging-address=127.0.0.1','--ignore-certificate-errors-spki-list='+digest,'--user-data-dir='+join(dir,'profile'),'about:blank'],{stdio:['ignore','ignore','pipe']});
+  chrome=spawn(process.env.CHROME_PATH||'google-chrome',['--headless','--no-sandbox','--disable-dev-shm-usage','--disable-background-networking','--no-first-run','--remote-debugging-port=0','--remote-debugging-address=127.0.0.1','--ignore-certificate-errors-spki-list='+digest,'--user-data-dir='+join(dir,'profile'),'about:blank'],{stdio:['ignore','ignore','pipe'],detached:process.platform!=='win32'});
   chrome.stderr.on('data',data=>{chromeLog=(chromeLog+data.toString()).slice(-3000);});
   const sleep=ms=>new Promise(r=>setTimeout(r,ms));
   let target;
@@ -43,6 +43,8 @@ try {
   // Block external network in the browser and allow local fixture URLs only.
   await call('Network.enable');
   await call('Network.setBlockedURLs',{urls:['http://*','https://example.org/*','https://example.net/*']});
+  await navigate('/',"document.querySelector('#shorten-sign-in-link') !== null");
+  assert.equal(await evaluate("!document.querySelector('#surlform') && !document.querySelector('#bookmarklets') && document.querySelector('#shorten-sign-in-link').pathname==='/admin/login.php'"),true,'Guest-disabled homepage offers sign-in rather than an unusable form');
   await navigate('/admin/login.php','document.querySelector("input[value=Login]") !== null');
   await call('Emulation.setDeviceMetricsOverride',{width:375,height:812,deviceScaleFactor:1,mobile:true});
   await waitFor("innerWidth===375 && document.readyState==='complete'");
@@ -50,6 +52,14 @@ try {
   await call('Emulation.clearDeviceMetricsOverride');
   await evaluate(`(()=>{const f=document.querySelector('input[name=form][value=login]').form;f.elements.uname.value='testadmin';f.elements.password.value='ci-strong-test-password-only';f.querySelector('input[type=submit]').click();})()`);
   await waitFor("location.pathname==='/admin/' && document.body.textContent.includes('Listing urls created by testadmin')");
+  assert.equal(await evaluate(`(()=>{const a=document.querySelector('#menu > li > a');const b=document.querySelector('#menu form button');const sa=getComputedStyle(a),sb=getComputedStyle(b);return b.form.method==='post'&&b.form.querySelector('input[name=csrf]')!==null&&['fontSize','fontWeight','lineHeight','paddingTop','paddingLeft','backgroundColor','color','borderTopWidth'].every(k=>sa[k]===sb[k]);})()`),true,'POST logout matches navigation links without weakening CSRF');
+  if (process.env.PHURL_TEST_RELEASE_CACHE==='1') {
+    await navigate('/admin/site.php',"location.pathname==='/admin/site.php' && document.querySelector('#release-check-form')!==null");
+    assert.equal(await evaluate("document.querySelector('#release-status').classList.contains('release-available') && !document.querySelector('#release-notice').hidden && document.querySelector('#release-status').textContent.includes('Unable to check GitHub')"),true,'Known update stays visible on failed check');
+    await evaluate("document.querySelector('#release-check-form button').click()");
+    await waitFor("!document.querySelector('#release-check-form button').disabled && document.querySelector('#release-status').textContent.includes('Unable to check GitHub')");
+    assert.equal(await evaluate("location.pathname==='/admin/site.php' && document.querySelector('#release-status').textContent.includes('Update available: 99.0.0')"),true,'Manual refresh does not navigate to a blank error page');
+  }
   await navigate('/#phurl-url=https%3A%2F%2Fexample.org%2Fbrowser-fixture&phurl-custom=1', "location.pathname==='/' && document.querySelector('#surlform') !== null && document.readyState==='complete'");
   await waitFor("location.hash==='' && document.querySelector('#url').value==='https://example.org/browser-fixture' && document.querySelector('#alias-custom').checked");
   assert.equal(await evaluate("fetch('/browser-test').then(r=>r.status)"),404);
@@ -61,12 +71,14 @@ try {
   await waitFor("innerWidth===375");
   assert.equal(await evaluate("document.documentElement.scrollWidth<=innerWidth && document.querySelector('#url-box').getBoundingClientRect().right<=innerWidth"),true,'No horizontal overflow on narrow home screen');
   await call('Emulation.clearDeviceMetricsOverride');
-  await evaluate(`(()=>{document.querySelector('#custom-alias').value='browser-test';document.querySelector('#url').value='https://example.org/browser-fixture';document.querySelector('#button').click();})()`);
+  await evaluate(`(()=>{document.querySelector('#custom-alias').value='browser-test';document.querySelector('#url').value='example.org/browser-fixture';document.querySelector('#button').click();})()`);
   await waitFor("document.querySelector('#url').value === 'https://localhost:18443/browser-test'");
   assert.equal(await evaluate("!document.querySelector('#shorten-result').hidden && document.querySelector('#result-short').href==='https://localhost:18443/browser-test' && Number(document.querySelector('#result-short-length').textContent)>0"),true);
+  assert.equal(await evaluate("document.querySelector('#result-original').textContent==='https://example.org/browser-fixture' && Number(document.querySelector('#result-original-length').textContent)===[...'https://example.org/browser-fixture'].length && Number(document.querySelector('#result-short-length').textContent)===[...document.querySelector('#result-short').textContent].length"),true,'Character count compares complete normalized URLs including the scheme');
   assert.equal(await evaluate("fetch('/includes/jquery.js').then(r=>r.status)"),404);
   assert.equal(await evaluate("fetch('/includes/themes/default/jquery.js').then(r=>r.status)"),404);
   assert.equal(await evaluate("fetch('/includes/data/world-countries.json').then(r=>r.status)"),404,'Map data is packaged for server rendering, not an extra direct route');
+  assert.equal(await evaluate("document.querySelector('#button').hidden && !document.querySelector('#hbutton').hidden && getComputedStyle(document.querySelector('#button')).display==='none' && getComputedStyle(document.querySelector('#hbutton')).display!=='none' && document.querySelectorAll('[style]').length===0"),true,'Shortening result swaps visible actions without inline styles');
   await evaluate("document.querySelector('#hbutton').click()");
   await waitFor("location.pathname==='/browser-test-' && document.body.textContent.includes('Statistics for')");
   assert.equal(await evaluate("Number(document.querySelector('#stats-total').textContent)===0 && !document.querySelector('#stats-empty').hidden && document.querySelector('#stats-regions tbody')!==null"),true);
@@ -81,7 +93,18 @@ try {
   assert.equal(await evaluate("document.querySelector('#stats-pie-legend').textContent.includes('Unknown') && !document.querySelector('#stats-map-empty').hidden"),true,'Unknown clicks contribute to pie but not map');
   // Only the synthetic browser fixture in a disposable GitHub runner can seed country rows.
   assert.equal(process.env.GITHUB_ACTIONS,'true');
-  execFileSync('docker',['compose','exec','-T','app','php','-r', `require "/var/www/html/includes/config.php"; require "/var/www/html/includes/functions.php"; db_connect(); if(get_phurl_option("site_url")!=="https://localhost:18443") exit(1); $link=db_fetch_assoc(db_query("SELECT u.code FROM ".DB_PREFIX."urls u JOIN ".DB_PREFIX."users a ON u.api=a.apiKey WHERE BINARY u.alias=? AND u.url=? AND a.uname=? AND a.email=?",["browser-test","https://example.org/browser-fixture","testadmin","admin@example.invalid"])); if(!$link) exit(1); foreach(["GB"=>5,"FR"=>3,"US"=>2,"DE"=>2,"ES"=>1,"IT"=>1] as $country=>$clicks) db_query("INSERT INTO ".DB_PREFIX."stats (alias,country,clicks) VALUES (?,?,?)",[$link["code"],$country,$clicks]);`],{stdio:'ignore'});
+  let fixtureExec=['compose','exec','-T','app'];
+  if (process.env.PHURL_BROWSER_FIXTURE_CONTAINER) {
+    const fixture=process.env.PHURL_BROWSER_FIXTURE_CONTAINER;
+    assert.match(fixture,/^[a-f0-9]{64}$/);
+    assert.match(process.env.PHURL_CANDIDATE_OWNER||'',/^[a-f0-9]{32}$/);
+    const components=JSON.parse(execFileSync('docker',['inspect','--format','{{json .Config.Labels}}',fixture],{encoding:'utf8'}));
+    assert.equal(components['org.phurl.candidate.fixture'],process.env.PHURL_CANDIDATE_OWNER);
+    assert.equal(components['com.docker.compose.project'],`phurl-candidate-${process.env.GITHUB_RUN_ID}-${process.env.GITHUB_RUN_ATTEMPT}-${process.env.CANDIDATE_ARCH}`);
+    assert.equal(components['com.docker.compose.service'],'app');
+    fixtureExec=['exec',fixture];
+  }
+  execFileSync('docker',[...fixtureExec,'php','-r', `require "/var/www/html/includes/config.php"; require "/var/www/html/includes/functions.php"; db_connect(); if(get_phurl_option("site_url")!=="https://localhost:18443") exit(1); $link=db_fetch_assoc(db_query("SELECT u.code FROM ".DB_PREFIX."urls u JOIN ".DB_PREFIX."users a ON u.api=a.apiKey WHERE BINARY u.alias=? AND u.url=? AND a.uname=? AND a.email=?",["browser-test","https://example.org/browser-fixture","testadmin","admin@example.invalid"])); if(!$link) exit(1); foreach(["GB"=>5,"FR"=>3,"US"=>2,"DE"=>2,"ES"=>1,"IT"=>1] as $country=>$clicks) db_query("INSERT INTO ".DB_PREFIX."stats (alias,country,clicks) VALUES (?,?,?)",[$link["code"],$country,$clicks]);`],{stdio:'ignore'});
   await waitFor("document.querySelector('#stats-world-map [data-country=GB]').classList.contains('stats-map-5') && document.querySelector('#stats-world-map [data-country=FR]').classList.contains('stats-map-3') && document.querySelector('#stats-countries').textContent.includes('GB') && document.querySelector('#stats-pie-legend').textContent.includes('FR')");
   assert.equal(await evaluate("!document.querySelector('#stats-map-empty').hidden"),false,'Known synthetic location highlights map');
   const geographyScopes=await evaluate("Promise.all([fetch('/includes/dynstats.php?alias=browser-test',{credentials:'omit'}).then(r=>r.json()),fetch('/includes/dynstats.php?alias=browser-test').then(r=>r.json())]).then(([pub,owner])=>[pub.countryScope,pub.countries.length,owner.countryScope,owner.countries.length])");
@@ -126,4 +149,49 @@ try {
   await navigate('/nojs-protected',"location.pathname==='/password.php' && document.body.textContent.includes('password protected')");
   assert.deepEqual(errors,[]);
   console.log('Real HTTPS browser: original theme, login, bookmarklet prefill, shortening/result, structured live stats, redirect, search and confirmation deletion passed.');
-} finally {ws?.close();chrome?.kill();proxy.close();rmSync(dir,{force:true,recursive:true});}
+} finally {
+  ws?.close();
+  // Chromium's profile can still be written while its child process is exiting.
+  // Wait for termination before removing the directory, with a bounded fallback.
+  const waitForExit = (child, timeoutMs) => {
+    if (child.exitCode !== null || child.signalCode !== null) return Promise.resolve(true);
+    return new Promise(resolve => {
+      let timer;
+      const finish = exited => {
+        clearTimeout(timer);
+        child.removeListener('exit', onExit);
+        resolve(exited);
+      };
+      const onExit = () => finish(true);
+      child.once('exit', onExit);
+      timer = setTimeout(() => finish(false), timeoutMs);
+    });
+  };
+  // The Linux runner launches Chromium in its own process group. Helpers can
+  // survive the main process and keep writing the isolated profile, so stop the
+  // entire group (not any other Chrome instance) before removing that profile.
+  const signalBrowserGroup = signal => {
+    if (!chrome?.pid) return;
+    try {
+      if (process.platform === 'win32') chrome.kill(signal);
+      else process.kill(-chrome.pid, signal);
+    } catch (error) {
+      if (error.code !== 'ESRCH') throw error;
+    }
+  };
+  try {
+    signalBrowserGroup('SIGTERM');
+    if (chrome?.pid && !await waitForExit(chrome, 5000)) {
+      signalBrowserGroup('SIGKILL');
+      if (!await waitForExit(chrome, 5000)) throw new Error('Chromium did not terminate after SIGKILL');
+    }
+    // Reap any helpers still in the test-only group even when the leader exited.
+    signalBrowserGroup('SIGKILL');
+  } finally {
+    const closed = new Promise(resolve => proxy.close(resolve));
+    proxy.closeAllConnections();
+    await closed;
+    // Chromium's descendants can briefly release files after the main process.
+    rmSync(dir,{force:true,recursive:true,maxRetries:10,retryDelay:200});
+  }
+}

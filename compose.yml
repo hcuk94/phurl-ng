@@ -1,6 +1,9 @@
+# Supported Alpine PHP-FPM and Nginx runtime (development preview).
 services:
   app:
-    build: .
+    build:
+      context: .
+      dockerfile: docker/experimental-alpine/Dockerfile.fpm
     restart: unless-stopped
     environment:
       PHURL_DB_HOST: db
@@ -10,17 +13,18 @@ services:
       PHURL_ADMIN_USER: ${PHURL_ADMIN_USER:-}
       PHURL_ADMIN_EMAIL: ${PHURL_ADMIN_EMAIL:-}
       PHURL_SITE_URL: ${PHURL_SITE_URL:-}
+      PHURL_SITE_ALIASES: ${PHURL_SITE_ALIASES:-}
       PHURL_RATE_GLOBAL_LIMIT: ${PHURL_RATE_GLOBAL_LIMIT:-10000}
       PHURL_RATE_GUEST_GLOBAL_LIMIT: ${PHURL_RATE_GUEST_GLOBAL_LIMIT:-1000}
       PHURL_RATE_GUEST_SOURCE_LIMIT: ${PHURL_RATE_GUEST_SOURCE_LIMIT:-20}
+      PHURL_RELEASE_CHECK: ${PHURL_RELEASE_CHECK:-1}
       PHURL_ALLOW_MAILTO: ${PHURL_ALLOW_MAILTO:-0}
       PHURL_REPUTATION_DENY_HOSTS: ${PHURL_REPUTATION_DENY_HOSTS:-}
       PHURL_COUNTRY_SOURCE: ${PHURL_COUNTRY_SOURCE:-}
       PHURL_COUNTRY_TRUSTED_PEERS: ${PHURL_COUNTRY_TRUSTED_PEERS:-}
     secrets:
       - database_password
-    ports:
-      - "${PHURL_BIND_ADDRESS:-127.0.0.1}:${PHURL_BIND_PORT:-8080}:8080"
+    networks: [front, back]
     read_only: true
     tmpfs:
       - /tmp:mode=1777,nosuid,nodev
@@ -28,6 +32,22 @@ services:
     security_opt: ['no-new-privileges:true']
     depends_on:
       db:
+        condition: service_healthy
+  web:
+    build:
+      context: .
+      dockerfile: docker/experimental-alpine/Dockerfile.nginx
+    restart: unless-stopped
+    ports:
+      - "${PHURL_BIND_ADDRESS:-127.0.0.1}:${PHURL_BIND_PORT:-8080}:8080"
+    read_only: true
+    tmpfs:
+      - /tmp:mode=1777,nosuid,nodev
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+    networks: [front]
+    depends_on:
+      app:
         condition: service_healthy
   db:
     build:
@@ -42,6 +62,7 @@ services:
     secrets:
       - database_password
       - database_root_password
+    networks: [back]
     volumes:
       - db-data:/var/lib/mysql
     healthcheck:
@@ -49,6 +70,10 @@ services:
       interval: 5s
       timeout: 5s
       retries: 30
+networks:
+  front:
+  back:
+    internal: true
 volumes:
   db-data:
 secrets:

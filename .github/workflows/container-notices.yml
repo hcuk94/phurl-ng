@@ -2,7 +2,8 @@ name: Container attribution notices
 on:
   pull_request:
     paths:
-      - 'Dockerfile'
+      - 'Dockerfile.apache-comparison'
+      - 'docker/experimental-alpine/Dockerfile.*'
       - 'Dockerfile.db'
       - '.dockerignore'
       - 'docs/Phurl-2.4.2-LICENSE.txt'
@@ -11,7 +12,8 @@ on:
   push:
     branches: [master]
     paths:
-      - 'Dockerfile'
+      - 'Dockerfile.apache-comparison'
+      - 'docker/experimental-alpine/Dockerfile.*'
       - 'Dockerfile.db'
       - '.dockerignore'
       - 'docs/Phurl-2.4.2-LICENSE.txt'
@@ -23,7 +25,7 @@ permissions:
   contents: read
 jobs:
   notices:
-    name: Verify application and database notices
+    name: Verify application, web and database notices
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -33,7 +35,8 @@ jobs:
       - name: Build isolated fixture images
         run: |
           test ! -e secrets
-          docker build --pull -t phurl-notice-app:local -f Dockerfile .
+          docker build --pull -t phurl-notice-app:local -f docker/experimental-alpine/Dockerfile.fpm .
+          docker build --pull -t phurl-notice-web:local -f docker/experimental-alpine/Dockerfile.nginx .
           docker build --pull -t phurl-notice-db:local -f Dockerfile.db .
       - name: Verify verbatim notices using unprivileged offline containers
-        run: bash tests/container-notices.sh phurl-notice-app:local phurl-notice-db:local
+        run: bash tests/container-notices.sh phurl-notice-app:local phurl-notice-web:local phurl-notice-db:local

@@ -27,7 +27,18 @@ if (file_exists(get_phurl_option('theme_path') . "header.php")) {
 	die ("<h2>Could not load theme</h2>");
 }
 
-include (get_phurl_option('theme_path') . "forms/shorten.php");
+if (is_login() || user_sett('api')) {
+    include (get_phurl_option('theme_path') . "forms/shorten.php");
+} else {
+    ?>
+    <section id="shorten" class="shorten-sign-in">
+        <h2>Shorten a URL</h2>
+        <p>Public shortening is disabled. Please sign in to create a short link.</p>
+        <p><a id="shorten-sign-in-link" href="/admin/login.php">Sign in to shorten a URL</a></p>
+        <p>Existing short links remain accessible; add a hyphen to the end of a short URL to view its public statistics, when available.</p>
+    </section>
+    <?php
+}
 
 if (file_exists(get_phurl_option('theme_path') . "footer.php")) {
 	include (get_phurl_option('theme_path') . "footer.php");
