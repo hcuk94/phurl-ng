@@ -196,7 +196,7 @@ function print_errors() {
 	if (count($_ERROR) > 0) {
         	echo "<span id=\"error\">\n";
 	        foreach ($_ERROR as $key => $value) {
-		    echo "$value\n";
+		    echo htmlspecialchars(str_replace('<br />','',(string)$value),ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8')."<br>\n";
         	}
 		echo "</span>\n";
 	}
@@ -213,6 +213,18 @@ function verifyPassword($password, $hash) {
 }
 function h($value) {
     return htmlspecialchars((string)$value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+}
+// All dynamic JSON endpoints share explicit media type and safe escaping.
+// No request strings are ever emitted as executable HTML.
+function phurl_encode_json(array $payload): string {
+    return json_encode($payload,JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT|JSON_THROW_ON_ERROR);
+}
+function phurl_send_json(array $payload): never {
+    header('Content-Type: application/json; charset=UTF-8');
+    header('X-Content-Type-Options: nosniff');
+    header('Cache-Control: no-store');
+    echo phurl_encode_json($payload);
+    exit;
 }
 function csrf_token() {
     if (!isset($_SESSION['csrf'])) { $_SESSION['csrf'] = bin2hex(random_bytes(32)); }
