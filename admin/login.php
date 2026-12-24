@@ -127,75 +127,44 @@ if (file_exists("../".get_phurl_option('theme_path') . "header.php")) {
 }
 print_errors();
 ?>
-<div id="login">
+<section class="account-entry" aria-label="Account access">
+<div id="login" class="entry-card">
 <h2>User Login</h2>
 <p><a href="/password_reset.php">Forgot your password?</a></p>
-<form method="post" action="admin/login.php">
-<?php
-if (isset($_POST['form']) && $_POST['form'] == "login") {
-	print_errors();
-}
-?>
+<form class="entry-form" method="post" action="/admin/login.php">
 <input type="hidden" name="form" value="login">
 <input type="hidden" name="csrf" value="<?php echo h(csrf_token()); ?>">
-<table id="user_login">
-<tr>
-<td><strong>Username:</strong></td>
-<td><input type="text" name="uname" size="30" value="" /></td>
-</tr>
-<tr>
-<td><strong>Password:</strong></td>
-<td><input type="password" name="password" size="30" value="" /></td>
-</tr>
-<tr>
-<td>&nbsp;</td>
-<td><input type="submit" value="Login" /></td>
-</tr>
-</table>
+<label for="login-username">Username</label>
+<input id="login-username" type="text" name="uname" maxlength="45" autocomplete="username" required>
+<label for="login-password">Password</label>
+<input id="login-password" type="password" name="password" maxlength="512" autocomplete="current-password" required>
+<input type="submit" value="Login">
 </form>
 </div>
-<div id="register">
+<div id="register" class="entry-card">
 <h2>Create an account</h2>
-<?php
-if (user_sett('signup') == false) {
-	$_ERROR[] = "User sign up has been disabled the the site adminsitrator, please try again later.<br />";
-	print_errors();
-} else {
-?>
-<form method="post" action="admin/login.php">
-<?php
-if (isset($_POST['form']) && $_POST['form'] == "register") {
-	print_errors();
-}
-?>
+<?php if (!user_sett('signup')): ?>
+<p>Account registration is disabled by the site administrator.</p>
+<?php else: ?>
+<form class="entry-form" method="post" action="/admin/login.php">
 <input type="hidden" name="form" value="register">
 <input type="hidden" name="csrf" value="<?php echo h(csrf_token()); ?>">
-<table id="user_reg">
-<tr>
-<td><strong>Username:</strong></td>
-<td><input type="text" name="uname" size="30" value="" /></td>
-</tr>
-<td><strong>Email:</strong></td>
-<td><input type="text" name="email" size="30" value="" /></td>
-</tr>
-<td><strong>First name:</strong></td>
-<td><input type="text" name="fname" size="30" value="" /></td>
-</tr>
-<td><strong>Last name:</strong></td>
-<td><input type="text" name="lname" size="30" value="" /></td>
-</tr>
-<tr>
-<td><strong>Password:</strong></td>
-<td><input type="password" name="password" size="30" value="" /></td>
-</tr>
-<tr>
-<td>&nbsp;</td>
-<td><input type="submit" value="Login" /></td>
-</tr>
-</table>
+<label for="register-username">Username</label>
+<input id="register-username" type="text" name="uname" maxlength="45" autocomplete="username" required>
+<label for="register-email">Email</label>
+<input id="register-email" type="email" name="email" maxlength="45" autocomplete="email" required>
+<label for="register-first">First name</label>
+<input id="register-first" type="text" name="fname" maxlength="45" autocomplete="given-name" required>
+<label for="register-last">Last name</label>
+<input id="register-last" type="text" name="lname" maxlength="45" autocomplete="family-name" required>
+<label for="register-password">Password</label>
+<input id="register-password" type="password" name="password" minlength="12" maxlength="512" autocomplete="new-password" required>
+<p class="entry-hint">Choose at least 12 characters.</p>
+<input type="submit" value="Create account">
 </form>
-<?php } ?>
+<?php endif; ?>
 </div>
+</section>
 <br clear="all">
 <?php
 if (file_exists("../".get_phurl_option('theme_path') . "footer.php")) {

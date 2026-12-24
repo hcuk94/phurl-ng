@@ -6,8 +6,8 @@ The original source, theme and Git history are retained.
 The core login, shortening, redirects, password-protected links, API keys,
 statistics and logout are being exercised on PHP 8.4/8.5 and MariaDB. The
 legacy Flash bookmarklet, discontinued regional GeoIP downloader and external
-page previews are disabled until safely repaired. Existing historical database
-migration is not yet supported; only initialize a fresh test database.
+page previews are disabled until safely repaired. A [data-only 2.4.2 import utility](docs/import-legacy-242.md) is available for
+rehearsed migrations into a separately initialized Phurl-ng database.
 
 ### Isolated container test
 
@@ -66,6 +66,13 @@ See [the Phurl 2.4.2 compatibility review](docs/legacy-gap-analysis.md)
 for the recovered features, intentional security differences and remaining
 historical migration work. Search, pagination and confirmed link deletion
 are available in the administration panel; deleted links' identifiers
-remain reserved to prevent reassignment.
+remain reserved to prevent reassignment. HTTP and HTTPS are supported by
+default. Deployments migrating legacy mail links may explicitly set
+`PHURL_ALLOW_MAILTO=1` in their environment (including private Compose
+`.env`). Only a single plain ASCII email address is accepted, with no
+percent escapes, additional recipients or message headers; turning the
+setting off also disables resolution of existing mail links. Phurl never
+sends email or contacts a destination when resolving these links. Old
+FTP, media and custom-app schemes remain unsupported.
 
 Project versions use [Phurl-ng SemVer and release guidance](docs/releasing.md).

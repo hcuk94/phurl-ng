@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
+source "$(dirname -- "${BASH_SOURCE[0]}")/candidate-fixture.sh"
+candidate_require_ci
 : "${RUNNER_TEMP:?Isolated runner required}" "${GITHUB_SHA:?Source revision required}" "${CANDIDATE_ARCH:?Architecture required}"
 case "$(uname -m):$CANDIDATE_ARCH" in x86_64:amd64|aarch64:arm64) ;; *) exit 2 ;; esac
 test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
@@ -44,6 +46,7 @@ case "${1:-}" in
     test -s "$report/$kind.packages.txt"
   done
   docker run --rm --network none --read-only --cap-drop ALL --entrypoint php "$app" -r 'if (!extension_loaded("pdo_mysql")) exit(1); echo PHP_VERSION, " libxml ", LIBXML_DOTTED_VERSION, PHP_EOL;' > "$report/runtime.txt"
+  bash tests/container-notices.sh "$app" "$web" "$db" "$baseline"
   cat "$report/sizes.tsv" "$report/runtime.txt"
   ;;
  scan)
@@ -83,17 +86,65 @@ case "${1:-}" in
   ;;
  smoke)
   for kind in app web db; do match_image "$kind"; done
-  test ! -e secrets
+  project=$(candidate_project_name)
+  candidate_project_is_empty "$project"
+  test ! -e secrets && test ! -L secrets
   umask 077
+  PHURL_CANDIDATE_OWNER=$(openssl rand -hex 16)
+  export PHURL_CANDIDATE_OWNER
+  [[ $PHURL_CANDIDATE_OWNER =~ ^[a-f0-9]{32}$ ]]
+  override=$(mktemp "$RUNNER_TEMP/phurl-alpine-compose.XXXXXXXX")
+  created_secrets=0
+  started=0
+  comp=(docker compose --project-name "$project" -f compose.yml -f compose.experimental-alpine.yml -f "$override")
+  cleanup() {
+    local status=$?
+    trap - EXIT
+    set +e
+    if ((started)); then
+      if candidate_project_is_owned "$project" "$PHURL_CANDIDATE_OWNER"; then
+        "${comp[@]}" down -v || status=1
+      else
+        status=1
+      fi
+    fi
+    rm -f -- "$override" || status=1
+    if ((created_secrets)); then candidate_cleanup_secrets || status=1; fi
+    exit "$status"
+  }
+  trap cleanup EXIT
   mkdir -m 700 secrets
+  created_secrets=1
+  cat > "$override" <<'YAML'
+services:
+  app:
+    labels:
+      org.phurl.candidate.fixture: "${PHURL_CANDIDATE_OWNER:?Missing disposable fixture owner}"
+  web:
+    labels:
+      org.phurl.candidate.fixture: "${PHURL_CANDIDATE_OWNER:?Missing disposable fixture owner}"
+  db:
+    labels:
+      org.phurl.candidate.fixture: "${PHURL_CANDIDATE_OWNER:?Missing disposable fixture owner}"
+volumes:
+  db-data:
+    labels:
+      org.phurl.candidate.fixture: "${PHURL_CANDIDATE_OWNER:?Missing disposable fixture owner}"
+networks:
+  front:
+    labels:
+      org.phurl.candidate.fixture: "${PHURL_CANDIDATE_OWNER:?Missing disposable fixture owner}"
+  back:
+    labels:
+      org.phurl.candidate.fixture: "${PHURL_CANDIDATE_OWNER:?Missing disposable fixture owner}"
+YAML
   export PHURL_ADMIN_USER=testadmin PHURL_ADMIN_EMAIL=admin@example.invalid
   export PHURL_SITE_URL=https://short.example PHURL_BIND_ADDRESS=127.0.0.1 PHURL_BIND_PORT=18080
-  comp=(docker compose --project-name phurl-alpine-candidate -f compose.yml -f compose.experimental-alpine.yml)
-  cleanup(){ "${comp[@]}" down -v --remove-orphans; rm -rf secrets; }
-  trap cleanup EXIT
   openssl rand -hex 32 > secrets/database_password
   openssl rand -hex 32 > secrets/database_root_password
   chmod 444 secrets/database_password secrets/database_root_password
+  candidate_project_is_empty "$project"
+  started=1
   "${comp[@]}" up -d --no-build --pull never --wait --wait-timeout 180
   for kind in app web db; do
     id=$("${comp[@]}" ps -q "$kind")
@@ -111,13 +162,14 @@ case "${1:-}" in
   done
   "${comp[@]}" exec -T web sh -ec 'test -z "$(find /var/www/html -name "*.php")"; test ! -e /run/secrets/database_password; test ! -e /opt/phurl'
   "${comp[@]}" exec -T app sh -ec 'test -r /run/secrets/database_password; test ! -w /opt/phurl; test ! -e /run/secrets/database_root_password'
+  "${comp[@]}" exec -T app php /opt/phurl/migrate.php --check
   printf '%s\n' ci-strong-test-password-only | "${comp[@]}" exec -T app php /opt/phurl/create-admin.php
   export BASE_URL=http://127.0.0.1:18080
   bash tests/http.sh
   bash tests/admin-links.sh
   "${comp[@]}" exec -T app php < tests/admin-users-fixture.php
   bash tests/admin-users.sh
-  for path in /phurl3db.sql /includes/config.php /includes/functions.php /includes/theme-asset.php /admin/unknown.php /api/unknown.php /go.php /VERSION /.git/config /opt/phurl/create-admin.php /does-not-exist /includes/../includes/config.php /%2e%2e/includes/config.php '/includes//config.php' /admin/login.php/extra /api/create.php%2f; do
+  for path in /phurl3db.sql /includes/config.php /includes/functions.php /includes/theme-asset.php /admin/unknown.php /api/unknown.php /go.php /VERSION /.git/config /opt/phurl/create-admin.php /opt/phurl/migrate.php /does-not-exist /includes/../includes/config.php /%2e%2e/includes/config.php '/includes//config.php' /admin/login.php/extra /api/create.php%2f; do
     actual=$(curl --path-as-is -s -o /dev/null -w '%{http_code}' "$BASE_URL$path")
     # nginx rejects traversal above the root in its parser with 400 before evaluating locations.
     expected=404
@@ -129,7 +181,7 @@ case "${1:-}" in
     "${comp[@]}" exec -T app php -r 'require "/var/www/html/includes/config.php"; require "/var/www/html/includes/functions.php"; db_connect(); db_query("UPDATE ".DB_PREFIX."options SET value=? WHERE `option`=?", ["https://localhost:18443","site_url"]);'
     node tests/browser.mjs
   fi
-  printf 'Native FPM/nginx HTTP, route isolation, permissions and image identity checks passed.\n' > "$report/smoke.txt"
+  printf 'Native FPM/nginx HTTP, route isolation, attribution, schema readiness, permissions and image identity checks passed.\n' > "$report/smoke.txt"
   ;;
  gate)
   # Distinct scopes; independently report every candidate even if one blocks.
