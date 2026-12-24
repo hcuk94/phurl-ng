@@ -10,6 +10,14 @@ test(valid_destination('https://example.org/a?x=one%20two'), 'valid destination'
 foreach (['javascript:alert(1)','file:///etc/passwd','https://name:pass@example.org','https://example.org/a b',"https://example.org/\r\nX: test",'https://example.org\\@example.net/'] as $bad) {
     test(!valid_destination($bad), 'unsafe destination rejected');
 }
+test(parse_link_expiry('') === null, 'clear expiry');
+test(parse_link_expiry('2028-02-29T12:34') === '2028-02-29 12:34:00', 'normalize valid leap date');
+test(parse_link_expiry('2028-02-29T12:34:56') === '2028-02-29 12:34:56', 'preserve seconds');
+foreach (['2026-02-30T05:30','2026-13-01 00:00:00','0000-01-01 00:00:00','2026-01-01T12:00Z',"2026-01-01\0"] as $badExpiry) {
+    $rejected = false;
+    try { parse_link_expiry($badExpiry); } catch (InvalidArgumentException $e) { $rejected = true; }
+    test($rejected, 'invalid expiry rejected');
+}
 test(valid_site_origin('https://example.org'), 'HTTPS origin');
 test(!valid_site_origin('mailto:contact@example.invalid'), 'mail address never accepted as site origin');
 test(valid_destination('mailto:contact+tag@example.invalid') === PHURL_ALLOW_MAILTO, 'mail addresses opt-in');

@@ -244,6 +244,24 @@ function valid_site_origin($url) {
         !isset($parts['query']) && !isset($parts['fragment']) &&
         (!isset($parts['path']) || $parts['path'] === '/');
 }
+// Validate and normalize the UTC value used by both expiry settings entry points.
+function parse_link_expiry(string $value): ?string {
+    $value = trim($value);
+    if ($value === '') { return null; }
+    if (preg_match('/^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}$/D', $value)) {
+        $value = str_replace('T', ' ', $value).':00';
+    } elseif (preg_match('/^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}$/D', $value)) {
+        $value = str_replace('T', ' ', $value);
+    }
+    if (!preg_match('/^[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}$/D', $value)) {
+        throw new InvalidArgumentException('Invalid expiry date.');
+    }
+    $date = DateTimeImmutable::createFromFormat('!Y-m-d H:i:s', $value, new DateTimeZone('UTC'));
+    if (!$date || $date->format('Y-m-d H:i:s') !== $value || $date->format('Y') < '1000') {
+        throw new InvalidArgumentException('Invalid expiry date.');
+    }
+    return $date->format('Y-m-d H:i:s');
+}
 function get_link($alias) {
     if (!valid_alias($alias)) { return false; }
     $result = db_query("SELECT * FROM ".DB_PREFIX."urls WHERE BINARY code=? OR BINARY alias=?", [$alias,$alias]);
