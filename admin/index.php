@@ -125,8 +125,8 @@ include __DIR__.'/../includes/themes/default/header.php';
 <div id="panel">
 <?php if ($editExpiry): ?>
 <h3>Manage link: <?php echo htmlspecialchars((string)($editExpiry['alias'] !== '' ? $editExpiry['alias'] : $editExpiry['code']), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?></h3>
-<p>Destination: <span class="managed-destination"><?php echo h($editExpiry['url']); ?></span></p>
-<p class="link-management-status" role="status"><?php echo h(management_link_status($editExpiry)); ?></p>
+<p>Destination: <span class="managed-destination"><?php echo htmlspecialchars((string)($editExpiry['url']), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?></span></p>
+<p class="link-management-status" role="status"><?php echo htmlspecialchars((string)(management_link_status($editExpiry)), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?></p>
 <p>Changes to expiry or password do not override the site safety policy. The destination and statistics remain unchanged.</p>
 <form method="post" action="<?php echo htmlspecialchars((string)(listing_url($filters)), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>">
 <label for="edit-expire-date">Expire at (UTC)</label>
@@ -136,24 +136,24 @@ include __DIR__.'/../includes/themes/default/header.php';
 <input type="hidden" name="id" value="<?php echo htmlspecialchars((string)((string)(int)$editExpiry['id']), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>">
 <button type="submit">Save expiry</button>
 </form>
-<form method="post" action="<?php echo h(listing_url($filters)); ?>">
+<form method="post" action="<?php echo htmlspecialchars((string)(listing_url($filters)), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>">
 <label for="manage-link-password">Set or replace link password</label>
 <input id="manage-link-password" name="password" type="password" minlength="12" maxlength="512" autocomplete="new-password" required>
-<input type="hidden" name="csrf" value="<?php echo h(csrf_token()); ?>">
+<input type="hidden" name="csrf" value="<?php echo htmlspecialchars((string)(csrf_token()), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>">
 <input type="hidden" name="form" value="edit_password">
-<input type="hidden" name="id" value="<?php echo h((string)(int)$editExpiry['id']); ?>">
+<input type="hidden" name="id" value="<?php echo htmlspecialchars((string)((string)(int)$editExpiry['id']), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>">
 <button type="submit">Save password</button>
 </form>
 <?php if ((int)$editExpiry['protected'] === 1): ?>
-<form method="post" action="<?php echo h(listing_url($filters)); ?>">
-<input type="hidden" name="csrf" value="<?php echo h(csrf_token()); ?>">
+<form method="post" action="<?php echo htmlspecialchars((string)(listing_url($filters)), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>">
+<input type="hidden" name="csrf" value="<?php echo htmlspecialchars((string)(csrf_token()), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>">
 <input type="hidden" name="form" value="remove_password">
-<input type="hidden" name="id" value="<?php echo h((string)(int)$editExpiry['id']); ?>">
+<input type="hidden" name="id" value="<?php echo htmlspecialchars((string)((string)(int)$editExpiry['id']), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>">
 <label><input type="checkbox" name="confirm" value="yes" required> Confirm removing the link password</label>
 <button type="submit">Remove password</button>
 </form>
 <?php endif; ?>
-<p><a href="<?php echo h(listing_url($filters)); ?>">Return to URLs</a></p>
+<p><a href="<?php echo htmlspecialchars((string)(listing_url($filters)), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>">Return to URLs</a></p>
 <?php elseif ($delete): ?>
 <h3>Delete shortened URL?</h3>
 <p><strong><?php echo htmlspecialchars($delete['alias'] !== '' ? $delete['alias'] : $delete['code'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?></strong> points to <?php echo htmlspecialchars($delete['url'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>.</p>
@@ -210,8 +210,8 @@ include __DIR__.'/../includes/themes/default/header.php';
 <td><?php echo htmlspecialchars($row['url'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?></td>
 <td><?php echo htmlspecialchars($row['date_added'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?></td>
 <td><?php echo htmlspecialchars($never ? 'Never' : $row['expire_date'].($expired ? ' (expired)' : ''), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?></td>
-<td><?php if ($linkStatus === 'Available'): ?><a href="/<?php echo h(rawurlencode($alias)); ?>" target="_blank" rel="noopener noreferrer">Open</a> | <a href="/<?php echo h(rawurlencode($alias)); ?>-">Stats</a><?php else: ?><span class="link-management-status"><?php echo h($linkStatus); ?></span><?php endif; ?>
-<?php if (hash_equals((string)$row['api'], $owner)): ?> | <a href="<?php echo h(listing_url(array_merge($filters,['edit_expiry'=>(int)$row['id']]))); ?>">Edit expiry / password</a><?php endif; ?></td>
+<td><?php if ($linkStatus === 'Available'): ?><a href="/<?php echo htmlspecialchars((string)(rawurlencode($alias)), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>" target="_blank" rel="noopener noreferrer">Open</a> | <a href="/<?php echo htmlspecialchars((string)(rawurlencode($alias)), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>-">Stats</a><?php else: ?><span class="link-management-status"><?php echo htmlspecialchars((string)($linkStatus), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?></span><?php endif; ?>
+<?php if (hash_equals((string)$row['api'], $owner)): ?> | <a href="<?php echo htmlspecialchars((string)(listing_url(array_merge($filters,['edit_expiry'=>(int)$row['id']]))), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>">Edit expiry / password</a><?php endif; ?></td>
 <?php if ($all): ?><td><?php echo htmlspecialchars((int)$row['owner_id']===1 ? 'User not logged in' : ($row['uname'] ?? 'Unknown'), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?></td><?php endif; ?>
 <td><a href="<?php echo htmlspecialchars(listing_url(array_merge($filters,['delete'=>(int)$row['id']])), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>">Delete</a></td>
 </tr>
