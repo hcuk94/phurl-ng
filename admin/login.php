@@ -30,7 +30,9 @@ if (isset($_POST['form']) && $_POST['form'] == "login") {
 			$_ERROR[] = "Please enter your password.<br />";
 		}
 	} else {
-		$db_result = db_query("SELECT id,uname,email,suspended,password FROM ".DB_PREFIX."users WHERE uname=? AND id<>1", [$uname]);
+		global $pdo;
+        $pdo->beginTransaction();
+        $db_result = db_query("SELECT id,uname,email,suspended,password FROM ".DB_PREFIX."users WHERE uname=? AND id<>1 FOR UPDATE", [$uname]);
         $db_row = db_fetch_assoc($db_result);
         if (!$db_row) { hashPassword($password); }
         if ($db_row && verifyPassword($password, $db_row['password'])) {
@@ -46,6 +48,7 @@ if (isset($_POST['form']) && $_POST['form'] == "login") {
 				$ipAddr = $_SERVER['REMOTE_ADDR'];
 				clean_old_sessions();
 				db_query("INSERT INTO ".DB_PREFIX."session (session, uId, ip, time) VALUES (?, ?, ?, ?)", [hash('sha256', $session), $dbId, '', time()]) or die(db_error());
+                $pdo->commit();
 				header('Location: '.get_phurl_option('site_url').'/admin/');
 				exit;
 			} else {
@@ -54,10 +57,12 @@ if (isset($_POST['form']) && $_POST['form'] == "login") {
 		} else {
 			$_ERROR[] = "There was an error with your username/password.<br />";
 		}
+        $pdo->rollBack();
 	}
 
 } elseif (isset($_POST['form']) && $_POST['form'] === "register") {
 	require_csrf();
+    if (!consume_auth_attempt('register-source:'.($_SERVER['REMOTE_ADDR'] ?? ''), 10)) { http_response_code(429); exit('Try again later.'); }
 
 	// Remove some unwanted characters
 	$uname = trim(request_string($_POST['uname'] ?? ""));
@@ -68,7 +73,8 @@ if (isset($_POST['form']) && $_POST['form'] == "login") {
 
 	// Make sure everything has been set
 	if (
-	(!isset($uname) || $uname == "") || 
+	(!preg_match('/^[A-Za-z0-9_.-]{1,45}$/D', $uname)) ||
+    (strlen($email)>45 || strlen($fname)>45 || strlen($lname)>45) ||
 	(!isset($email) || $email == "") || 
 	(!isset($fname) || $fname == "") || 
 	(!isset($lname) || $lname == "") || 

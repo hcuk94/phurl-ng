@@ -74,7 +74,10 @@ CREATE TABLE IF NOT EXISTS `phurl_session` (
   `uId` int(11) NOT NULL,
   `ip` varchar(45) NOT NULL,
   `time` int(32) NOT NULL,
-  PRIMARY KEY (`id`)
+  PRIMARY KEY (`id`),
+  UNIQUE KEY (`session`),
+  KEY (`uId`),
+  KEY (`time`)
 ) ENGINE=InnoDB  DEFAULT CHARSET=utf8mb4 AUTO_INCREMENT=1 ;
 
 -- --------------------------------------------------------

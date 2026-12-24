@@ -38,10 +38,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } else {
             global $pdo;
             $pdo->beginTransaction();
-            $row = db_fetch_assoc(db_query("SELECT uId FROM ".DB_PREFIX."passReset WHERE hash=? AND create_time > NOW() - INTERVAL 1 HOUR FOR UPDATE", [hash('sha256',$token)]));
+            $row = db_fetch_assoc(db_query("SELECT uId FROM ".DB_PREFIX."passReset WHERE hash=? AND create_time > NOW() - INTERVAL 1 HOUR", [hash('sha256',$token)]));
             if ($row) {
                 $user = db_fetch_assoc(db_query("SELECT id FROM ".DB_PREFIX."users WHERE id=? AND suspended='0' AND id<>1 FOR UPDATE", [$row['uId']]));
-                if ($user) {
+                // Lock in the same user-first order as authenticated password changes.
+                $stillValid = $user && db_fetch_assoc(db_query("SELECT uId FROM ".DB_PREFIX."passReset WHERE uId=? AND hash=? AND create_time > NOW() - INTERVAL 1 HOUR FOR UPDATE", [$user['id'],hash('sha256',$token)]));
+                if ($stillValid) {
                     db_query("UPDATE ".DB_PREFIX."users SET password=?, salt='', api_token_hash=NULL WHERE id=?", [hashPassword($first),$user['id']]);
                     db_query("DELETE FROM ".DB_PREFIX."session WHERE uId=?", [$user['id']]);
                     db_query("DELETE FROM ".DB_PREFIX."passReset WHERE uId=?", [$user['id']]);

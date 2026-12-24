@@ -15,7 +15,10 @@ if (($_POST['form'] ?? '') === 'passwordChange') {
     $current = request_string($_POST['curPassword'] ?? '');
     $first = request_string($_POST['newPassword1'] ?? '');
     $second = request_string($_POST['newPassword2'] ?? '');
-    $row = db_fetch_assoc(db_query("SELECT password FROM ".DB_PREFIX."users WHERE id=?", [$_USER['id']]));
+    if (strlen($current)>512 || !consume_auth_attempt('password-change:'.$_USER['id'], 10)) { http_response_code(429); exit('Try again later.'); }
+    global $pdo;
+    $pdo->beginTransaction();
+    $row = db_fetch_assoc(db_query("SELECT password FROM ".DB_PREFIX."users WHERE id=? AND suspended='0' FOR UPDATE", [$_USER['id']]));
     if (!$row || !verifyPassword($current, $row['password'])) {
         $_ERROR[] = 'Your password was incorrect.';
     } elseif ($first !== $second || strlen($first) < 12 || strlen($first) > 512) {
@@ -23,10 +26,13 @@ if (($_POST['form'] ?? '') === 'passwordChange') {
     } else {
         db_query("UPDATE ".DB_PREFIX."users SET password=?, salt='', api_token_hash=NULL WHERE id=?", [hashPassword($first), $_USER['id']]);
         db_query("DELETE FROM ".DB_PREFIX."session WHERE uId=?", [$_USER['id']]);
+        db_query("DELETE FROM ".DB_PREFIX."passReset WHERE uId=?", [$_USER['id']]);
+        $pdo->commit();
         session_destroy();
         header('Location: /admin/login.php', true, 303);
         exit;
     }
+    $pdo->rollBack();
 }
 $WORKING_DIR = '../';
 if (file_exists("../".get_phurl_option('theme_path') . "header.php")) {
