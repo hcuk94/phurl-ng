@@ -32,7 +32,7 @@ jobs:
         run: node scripts/security-gate.mjs semgrep semgrep.sarif
       - name: Upload PHP and JavaScript findings
         if: always() && hashFiles('semgrep.sarif') != ''
-        uses: github/codeql-action/upload-sarif@b14c7811d99f9972fdf29f4247b2cde20f3df329 # v4.35.0
+        uses: github/codeql-action/upload-sarif@b8bb9f28b8d3f992092362369c57161b755dea45 # pin from #2
         with:
           sarif_file: semgrep.sarif
           category: semgrep
@@ -74,9 +74,9 @@ jobs:
       - name: Build exact candidate image
         run: docker build -f "$DOCKERFILE" -t "$IMAGE_REF" .
       - name: Install pinned Trivy scanner
-        uses: aquasecurity/setup-trivy@e6c2c5e321ed9123bda567646e2f96565e34abe1 # v0.2.4
+        uses: aquasecurity/setup-trivy@3fb12ec12f41e471780db15c232d5dd185dcb514 # v0.2.6
         with:
-          version: 'v0.69.3'
+          version: 'v0.70.0'
           cache: false
       - name: Scan runtime image (including unfixed vulnerabilities)
         run: |
@@ -94,7 +94,7 @@ jobs:
         run: node scripts/security-gate.mjs trivy "$IMAGE" "trivy-$IMAGE.json" .github/security-exceptions.json "$IMAGE_REF"
       - name: Upload container findings
         if: always() && hashFiles(format('trivy-{0}.sarif', matrix.image)) != ''
-        uses: github/codeql-action/upload-sarif@b14c7811d99f9972fdf29f4247b2cde20f3df329 # v4.35.0
+        uses: github/codeql-action/upload-sarif@b8bb9f28b8d3f992092362369c57161b755dea45 # pin from #2
         with:
           sarif_file: trivy-${{ matrix.image }}.sarif
           category: trivy-${{ matrix.image }}
