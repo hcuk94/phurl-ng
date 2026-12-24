@@ -85,4 +85,37 @@ try {
   assert.equal(await evaluate("document.querySelector('#server-short-link').href==='https://localhost:18443/nojs-browser-fixture'"),true,'Native POST works without theme JavaScript');
   assert.deepEqual(errors,[]);
   console.log('Real HTTPS browser: original theme, login, bookmarklet prefill, shortening/result, structured live stats, redirect, search and confirmation deletion passed.');
-} finally {ws?.close();chrome?.kill();proxy.close();rmSync(dir,{force:true,recursive:true});}
+} finally {
+  ws?.close();
+  // Chromium's profile can still be written while its child process is exiting.
+  // Wait for termination before removing the directory, with a bounded fallback.
+  const waitForExit = (child, timeoutMs) => {
+    if (child.exitCode !== null || child.signalCode !== null) return Promise.resolve(true);
+    return new Promise(resolve => {
+      let timer;
+      const finish = exited => {
+        clearTimeout(timer);
+        child.removeListener('exit', onExit);
+        resolve(exited);
+      };
+      const onExit = () => finish(true);
+      child.once('exit', onExit);
+      timer = setTimeout(() => finish(false), timeoutMs);
+    });
+  };
+  try {
+    if (chrome && chrome.exitCode === null && chrome.signalCode === null) {
+      chrome.kill();
+      if (!await waitForExit(chrome, 5000)) {
+        chrome.kill('SIGKILL');
+        if (!await waitForExit(chrome, 5000)) throw new Error('Chromium did not terminate after SIGKILL');
+      }
+    }
+  } finally {
+    const closed = new Promise(resolve => proxy.close(resolve));
+    proxy.closeAllConnections();
+    await closed;
+    // Chromium's descendants can briefly release files after the main process.
+    rmSync(dir,{force:true,recursive:true,maxRetries:5,retryDelay:100});
+  }
+}
