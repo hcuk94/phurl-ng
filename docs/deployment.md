@@ -435,7 +435,7 @@ environment. Never point regression scripts at an existing or live instance.
 ### Themes
 
 Phurl-ng has three bundled choices in Site Settings: **Phurl Classic v3**
-(the preserved and maintained 3.0 presentation), **Phurl Classic v2**
+(the simpler transitional 2011 Phurl presentation, with current functionality), **Phurl Classic v2**
 (the compact, left-aligned historical 2.4.2 presentation adapted to all current
 features), and **Phurl-ng** (the simple modern default for fresh databases).
 Existing installations keep their stored theme. Removing a theme falls back

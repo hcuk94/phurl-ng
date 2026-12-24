@@ -79,6 +79,33 @@ equal "$(request -d 'urlPass=ci-link-test-password' "$base/password.php?alias=re
 equal "$(request "$base/reputation-old-")" 404
 equal "$(request -H "Authorization: Bearer $key" "$base/api/stats.php?alias=reputation-old")" 404
 equal "$(request -I "$base/reputation-allowed")" 302
+# Blocked destinations remain manageable by their owner, but are not public
+# links or statistics pages. Reauthenticate after recreating the fixture.
+login
+equal "$(request -b "$cookie" "$base/admin/?search_alias=reputation-protected")" 200
+grep -q 'Unavailable under site safety policy' "$tmp/body"
+grep -q 'fixture-protected-value' "$tmp/body"
+! grep -q 'href="/reputation-protected' "$tmp/body"
+id=$(sed -n 's/.*edit_expiry=\([0-9]*\)".*/\1/p' "$tmp/body" | head -1)
+test -n "$id"
+equal "$(request -b "$cookie" "$base/admin/?edit_expiry=$id")" 200
+grep -q 'Unavailable under site safety policy' "$tmp/body"
+grep -q 'Set or replace link password' "$tmp/body"
+! grep -q 'href="https://blocked.example.invalid' "$tmp/body"
+equal "$(request -b "$cookie" --data-urlencode "csrf=$csrf" -d "form=edit_password&id=$id&password=ci-blocked-updated-password" "$base/admin/")" 303
+equal "$(request -b "$cookie" --data-urlencode "csrf=$csrf" -d "form=edit_expiry&id=$id&expire_date=2040-01-01T00:00" "$base/admin/")" 303
+equal "$(request -b "$cookie" "$base/admin/?edit_expiry=$id")" 200
+grep -q '2040-01-01T00:00:00' "$tmp/body"
+grep -q 'Confirm removing the link password' "$tmp/body"
+equal "$(request -b "$cookie" --data-urlencode "csrf=$csrf" -d "form=remove_password&id=$id&confirm=yes" "$base/admin/")" 303
+equal "$(request -b "$cookie" "$base/admin/?edit_expiry=$id")" 200
+! grep -q 'Confirm removing the link password' "$tmp/body"
+grep -q 'Unavailable under site safety policy' "$tmp/body"
+equal "$(request "$base/reputation-protected")" 404
+equal "$(request "$base/reputation-protected-")" 404
+equal "$(request "$base/password.php?alias=reputation-protected")" 404
+equal "$(request -H "Authorization: Bearer $key" "$base/api/stats.php?alias=reputation-protected")" 404
+echo 'Blocked owner management: password and expiry updated but public resolution remains blocked.'
 # Preserve the separate, default-disabled narrow mailto policy; never follow a redirect.
 equal "$(create mailto:test@blocked.example.invalid reputation-mailto-disabled)" 400
 PHURL_ALLOW_MAILTO=1 PHURL_REPUTATION_DENY_HOSTS=blocked.example.invalid docker compose up -d --no-build --pull never --no-deps --force-recreate --wait app
@@ -103,6 +130,8 @@ grep -Fq '"error":["13"]' "$tmp/body"
 
 PHURL_REPUTATION_DENY_HOSTS= docker compose up -d --no-build --pull never --no-deps --force-recreate --wait app
 wait_for_app
+equal "$(request -I "$base/reputation-protected")" 302
+grep -qi '^Location: https://blocked.example.invalid/fixture-protected-value' "$tmp/body"
 equal "$(request -I "$base/reputation-old")" 302
 equal "$(request -H "Authorization: Bearer $key" "$base/api/stats.php?alias=reputation-old")" 200
 grep -Fq '"clicks":0' "$tmp/body"

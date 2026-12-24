@@ -82,6 +82,7 @@ equal "$(status -d 'form=theme_path&data=default' "$base/admin/site.php")" 302
 equal "$(status "$base/includes/themes/phurl-ng/style.css")" 404
 equal "$(status "$base/includes/themes/unknown/style.$(printf '%064d' 0).css")" 404
 equal "$(status "$base/includes/theme-registry.php")" 404
+equal "$(status "$base/includes/themes/default/forms/shorten-actions.php")" 404
 echo "Theme selection and immutable CSS: all three themes, invalid and unauthorised changes passed."
 if [[ ${PHURL_TEST_RELEASE_CACHE:-} == 1 ]]; then
     # Fresh failed metadata is intentionally reused; no remote request is needed.

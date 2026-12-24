@@ -446,3 +446,21 @@ a:focus-visible, button:focus-visible, input:focus-visible { outline: 2px solid 
 #panel .user-actions a, #panel .user-actions button { display: inline-block; font: inherit; line-height: inherit; color: #0000cc; background: transparent; border: 0; padding: 0; margin: 0 .5em .25em 0; text-decoration: none; cursor: pointer; }
 #panel .user-actions a:hover, #panel .user-actions button:hover { color: #0000cc; background: transparent; text-decoration: underline; }
 @media (max-width: 650px) { #user-list { min-width: 620px; } }
+
+/* Classic v3: recreate the simpler transitional 2011 Phurl home presentation.
+ * All controls retain the shared POST form, protection options and local JS. */
+body[data-theme="default"] #shorten { margin: 10px auto 16px; padding: 0; max-width: 800px; text-align: left; }
+body[data-theme="default"] #shorten img { display: none; }
+body[data-theme="default"] .theme-url-label { display: block; margin: 10px 0 3px; font: inherit; }
+body[data-theme="default"] #shorten #url-box { display: block; width: 100%; max-width: none; border: 0; border-radius: 0; margin: 0; }
+body[data-theme="default"] #shorten #url-box #input { float: none; width: 100%; }
+body[data-theme="default"] #shorten #url-box #input input { width: 100%; height: 34px; box-sizing: border-box; border: 1px solid #444; border-radius: 0; margin: 0; padding: 2px 4px; font: 22px "Trebuchet MS", Arial, sans-serif; background: linear-gradient(#fff,#f8f8f8,#fff); }
+body[data-theme="default"] #shorten #shorten-options { max-width: none; margin: 10px 0; }
+body[data-theme="default"] #shorten #show-options { font-weight: normal; }
+body[data-theme="default"] #custom-alias { max-width: 100%; width: 250px; border: 1px solid #444; font: 22px "Trebuchet MS", Arial, sans-serif; border-radius: 0; }
+#classic-actions { text-align: center; margin: 14px 0 0; }
+#classic-actions button { background: linear-gradient(#b65a00,#883000); border: none; border-radius: 5px; width: 120px; padding: 7px; color: #fff; font: bold 13px "Trebuchet MS", Arial, sans-serif; cursor: pointer; }
+#classic-actions button:hover { background: linear-gradient(#a44b00,#762700); }
+#classic-actions button[hidden] { display: none; }
+body[data-theme="default"] #bookmarklets { max-width: 800px; margin: 12px auto 16px; padding: 0; }
+body[data-theme="default"] #bookmarklets summary { cursor: pointer; }
