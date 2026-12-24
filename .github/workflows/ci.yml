@@ -41,6 +41,7 @@ jobs:
           node --check includes/themes/default/phurl.js
           test -z "$(git ls-files | grep -i -E '(^|/)jquery[^/]*\.js$' || true)"
           php tests/reputation.php
+          php tests/webrisk.php
           php tests/version.php
           if [[ "$GITHUB_REF_TYPE" == tag ]]; then test "$GITHUB_REF_NAME" = "v$(tr -d '\n' < VERSION)"; fi
       - name: Initialize database and run security smoke
