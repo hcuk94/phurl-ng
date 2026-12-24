@@ -1,0 +1,58 @@
+// Real Chrome against a loopback HTTPS reverse proxy; no external requests.
+// All credentials and links are disposable CI fixtures.
+import assert from 'node:assert/strict';
+import {createServer} from 'node:https';
+import {request} from 'node:http';
+import {readFileSync,mkdtempSync,rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {spawn,execFileSync} from 'node:child_process';
+
+const origin='https://localhost:18443';
+const dir=mkdtempSync(join(tmpdir(),'phurl-browser-'));
+const cert=join(dir,'cert.pem'), key=join(dir,'key.pem');
+execFileSync('openssl',['req','-x509','-newkey','rsa:2048','-nodes','-days','1','-subj','/CN=localhost','-addext','subjectAltName=DNS:localhost','-keyout',key,'-out',cert],{stdio:'ignore'});
+const pub=execFileSync('openssl',['x509','-in',cert,'-pubkey','-noout']);
+const der=execFileSync('openssl',['pkey','-pubin','-outform','DER'],{input:pub});
+const digest=execFileSync('openssl',['dgst','-sha256','-binary'],{input:der}).toString('base64');
+const proxy=createServer({key:readFileSync(key),cert:readFileSync(cert)},(req,res)=>{
+  const upstream=request({host:'127.0.0.1',port:18080,path:req.url,method:req.method,headers:{...req.headers,'x-forwarded-proto':'https'}},reply=>{
+    res.writeHead(reply.statusCode,reply.headers); reply.pipe(res);
+  });
+  upstream.on('error',()=>{res.writeHead(502);res.end();}); req.pipe(upstream);
+});
+await new Promise(r=>proxy.listen(18443,'127.0.0.1',r));
+let chrome,ws;
+try {
+  chrome=spawn(process.env.CHROME_PATH||'google-chrome',['--headless','--no-sandbox','--disable-dev-shm-usage','--disable-background-networking','--no-first-run','--remote-debugging-port=19222','--remote-debugging-address=127.0.0.1','--ignore-certificate-errors-spki-list='+digest,'--user-data-dir='+join(dir,'profile'),'about:blank'],{stdio:'ignore'});
+  const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+  let target;
+  for(let i=0;i<50&&!target;i++){try{target=(await(await fetch('http://127.0.0.1:19222/json/list')).json()).find(t=>t.type==='page');}catch{} if(!target)await sleep(200);}
+  assert.ok(target,'Chrome page available');
+  ws=new WebSocket(target.webSocketDebuggerUrl);
+  await new Promise((r,j)=>{ws.addEventListener('open',r,{once:true});ws.addEventListener('error',j,{once:true});});
+  let id=0; const pending=new Map(), errors=[];
+  ws.addEventListener('message',event=>{const m=JSON.parse(event.data);if(m.id){const x=pending.get(m.id);if(x){pending.delete(m.id);m.error?x.reject(Error(m.error.message)):x.resolve(m.result);}}else if(m.method==='Runtime.exceptionThrown'){errors.push(m.params.exceptionDetails.text);}else if(m.method==='Page.javascriptDialogOpening'){errors.push(m.params.message);void call('Page.handleJavaScriptDialog',{accept:true});}});
+  function call(method,params={}) {return new Promise((resolve,reject)=>{const i=++id;pending.set(i,{resolve,reject});ws.send(JSON.stringify({id:i,method,params}));setTimeout(()=>{if(pending.delete(i))reject(Error('CDP timeout '+method));},10000).unref();});}
+  async function evaluate(expression){const r=await call('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true});if(r.exceptionDetails)throw Error(r.exceptionDetails.text);return r.result.value;}
+  async function waitFor(expr){for(let i=0;i<50;i++){try{if(await evaluate(expr))return;}catch{}await sleep(200);}throw Error('Browser condition failed: '+expr);}
+  async function navigate(path,condition){await call('Page.navigate',{url:origin+path});await waitFor(condition);}
+  await call('Page.enable');await call('Runtime.enable');
+  // Block external network in the browser and allow local fixture URLs only.
+  await call('Network.enable');
+  await call('Network.setBlockedURLs',{urls:['http://*','https://example.org/*','https://example.net/*']});
+  await navigate('/admin/login.php','document.querySelector("input[value=Login]") !== null');
+  await evaluate(`(()=>{const f=document.querySelector('input[name=form][value=login]').form;f.elements.uname.value='testadmin';f.elements.password.value='ci-strong-test-password-only';f.querySelector('input[type=submit]').click();})()`);
+  await waitFor("location.pathname==='/admin/' && document.body.textContent.includes('Listing urls created by testadmin')");
+  await navigate('/','location.pathname==="/" && document.querySelector("#surlform") !== null && document.readyState==="complete"');
+  assert.equal(await evaluate("document.querySelector('#shorten img').naturalWidth > 0"),true,'Original graphic loads');
+  assert.equal(await evaluate("getComputedStyle(document.getElementById('header')).opacity"),'1');
+  await evaluate(`(()=>{document.querySelector('#show-options').click();document.querySelector('#custom-alias').value='browser-test';document.querySelector('#url').value='https://example.org/browser-fixture';document.querySelector('#button').click();})()`);
+  await waitFor("document.querySelector('#url').value === 'https://localhost:18443/browser-test'");
+  await evaluate("document.querySelector('#hbutton').click()");
+  await waitFor("location.pathname==='/browser-test-' && document.body.textContent.includes('Statistics for')");
+  const redirect=await evaluate("fetch('/browser-test',{redirect:'manual'}).then(r=>r.type)");
+  assert.equal(redirect,'opaqueredirect');
+  assert.deepEqual(errors,[]);
+  console.log('Real HTTPS browser: original theme, login, shortening, stats and redirect passed.');
+} finally {ws?.close();chrome?.kill();proxy.close();rmSync(dir,{force:true,recursive:true});}

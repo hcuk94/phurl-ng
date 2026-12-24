@@ -84,6 +84,10 @@ jobs:
           test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:18080/includes/config.php)" = 404
           test "$(docker compose exec -T app id -u)" != 0
           test "$(docker inspect -f '{{.HostConfig.ReadonlyRootfs}}' "$(docker compose ps -q app)")" = true
+      - name: Real browser over isolated HTTPS
+        run: |
+          docker compose exec -T app php -r 'require "/var/www/html/includes/config.php"; require "/var/www/html/includes/functions.php"; db_connect(); db_query("UPDATE ".DB_PREFIX."options SET value=? WHERE `option`=?", ["https://localhost:18443","site_url"]);'
+          node tests/browser.mjs
       - name: Remove test containers
         if: always()
         run: docker compose down -v
