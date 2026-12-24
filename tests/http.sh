@@ -66,6 +66,15 @@ test "${#key}" = 64
 remaining=$((3600-$(date +%s)%3600))
 if (( remaining < 15 )); then sleep "$((remaining+1))"; fi
 equal "$(status -b "$cookie" --data-urlencode "csrf=$csrf" -d 'form=api_limit&data=4' "$base/admin/site.php")" 200
+grep -q 'class="setting-notice setting-success" role="status">Settings updated successfully' "$tmp/body"
+! grep -q 'id="error"' "$tmp/body"
+equal "$(status -b "$cookie" --data-urlencode "csrf=$csrf" -d 'form=api_limit&data=4' "$base/admin/site.php")" 200
+grep -q 'class="setting-notice setting-info" role="status">No changes were made' "$tmp/body"
+! grep -q 'id="error"' "$tmp/body"
+equal "$(status -b "$cookie" --data-urlencode "csrf=$csrf" -d 'form=api_limit&data=0' "$base/admin/site.php")" 200
+grep -q 'id="error"' "$tmp/body"
+grep -q 'Invalid API limit' "$tmp/body"
+! grep -q 'id="setting-notice"' "$tmp/body"
 rate_pids=()
 for i in $(seq 1 8); do
     curl -sS -D "$tmp/rate-parallel-$i.headers" -o "$tmp/rate-parallel-$i.body" -w '%{http_code}\n' -H "Authorization: Bearer $key" "$base/api/stats.php?alias=rate-limit-fixture" > "$tmp/rate-parallel-$i.status" &
