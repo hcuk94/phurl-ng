@@ -6,9 +6,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const element = document.getElementById(id);
         if (element) element.style.opacity = '1';
     }
-    const toggle = document.getElementById('show-options');
     const options = document.getElementById('shorten-options');
-    if (toggle && options) toggle.addEventListener('click', () => { options.hidden = !options.hidden; options.style.display = options.hidden ? 'none' : 'block'; toggle.setAttribute('aria-expanded', String(!options.hidden)); });
     const statsBox = document.getElementById('dynamicdiv');
     if (statsBox && statsBox.dataset.alias) {
         const totalText = document.getElementById('stats-total');
@@ -65,8 +63,9 @@ document.addEventListener('DOMContentLoaded', () => {
         catch (_) { field.select(); if (copyMessage) copyMessage.textContent = 'Select and copy the short URL above.'; }
     });
     const aliasField = document.getElementById('custom-alias');
-    const selectedMode = () => document.querySelector('input[name="alias-type"]:checked')?.value || 'default';
-    for (const radio of document.querySelectorAll('input[name="alias-type"]')) {
+    const selectedMode = () => document.querySelector('input[name="mode"]:checked')?.value || 'default';
+    if (aliasField) aliasField.disabled = selectedMode() !== 'custom';
+    for (const radio of document.querySelectorAll('input[name="mode"]')) {
         radio.addEventListener('change', () => {
             if (aliasField) {
                 aliasField.disabled = selectedMode() !== 'custom';
@@ -84,8 +83,8 @@ document.addEventListener('DOMContentLoaded', () => {
             const url = new URL(toShorten);
             if (toShorten.length > 4096 || !['http:', 'https:'].includes(url.protocol) || url.username || url.password) throw new Error('Invalid URL');
             field.value = toShorten;
-            if (fragment.get('phurl-custom') === '1' && aliasField && options && toggle) {
-                options.hidden = false; options.style.display = 'block'; toggle.setAttribute('aria-expanded', 'true');
+            if (fragment.get('phurl-custom') === '1' && aliasField && options) {
+                options.open = true;
                 const custom = document.getElementById('alias-custom');
                 if (custom) { custom.checked = true; aliasField.disabled = false; aliasField.focus(); }
             } else field.focus();
