@@ -176,6 +176,32 @@ manageable but are not redirected; the API and historical importer refuse
 new self-referential destinations. No trust is placed in the incoming Host
 or forwarded headers. This is not multi-domain link creation support.
 
+## Public versus intranet literal destinations
+
+For new and existing public redirects, the default web destination policy
+refuses non-global IP literals and local loopback names, including IPv4-mapped
+IPv6, ambiguous alternate numeric spellings, unspecified, reserved,
+documentation, multicast and transition addresses. Existing stored
+identifiers and their records are not deleted; public redirect, password and
+statistics endpoints refuse destinations disallowed by the current policy.
+Creation and data-only import share the same policy.
+
+If operating a genuinely private intranet shortener, explicitly set
+`PHURL_ALLOW_INTRANET_LITERALS=1` in the application's environment and
+restrict ingress and accounts appropriately. This allows conventional
+private, loopback, link-local and shared-address IPv4 ranges, IPv6 private
+and link-local unicast, and localhost names. It does not permit broadcast,
+multicast, unspecified addresses, documentation ranges or ambiguous numeric
+forms. The value is disabled unless exactly 1. The shortener's own site
+origin remains a separate setting; a local deployment is still supported.
+
+This is a syntax and literal-address policy, not a network reputation or
+SSRF guarantee. Ordinary DNS names are not resolved or fetched; their
+addresses may change or be private. A trusted network must enforce its own
+access and DNS policies. Before upgrading an existing instance, inventory
+its intentional private links and choose the opt-in only if appropriate;
+changing the setting never changes ownership, link protection or expiry.
+
 ## Best-effort click accounting under load
 
 The app records coarse counters, not individual visit records. Each app

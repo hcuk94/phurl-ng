@@ -70,6 +70,7 @@ if (valid_web_destination($url) && \Phurl\Links\UrlPolicy::canonicalHost((string
 $self=\Phurl\Links\UrlPolicy::selfDestination($url,get_phurl_option('site_url'),(string)getenv('PHURL_SITE_ALIASES'));
 if ($self===null) { respond_create('13',null,503); }
 if ($self) { respond_create('04'); }
+if (!valid_destination($url)) { respond_create('02'); }
 if ($alias !== '' && !valid_alias($alias)) { respond_create('05'); }
 
 // Parse optional settings, check ownership and hash before taking the allocation lock.

@@ -32,6 +32,7 @@ if (!preg_match('/^[A-Za-z0-9_]+$/D', DB_PREFIX) || !preg_match('/^[A-Za-z0-9_]+
 // Do *NOT* mess with anything below
 // Legacy mail links are opt-in; never enable arbitrary external handlers.
 define('PHURL_ALLOW_MAILTO', getenv('PHURL_ALLOW_MAILTO') === '1');
+define('PHURL_ALLOW_INTRANET_LITERALS', getenv('PHURL_ALLOW_INTRANET_LITERALS') === '1');
 $_ERROR = array();
 require_once __DIR__.'/version.php';
 ?>
