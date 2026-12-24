@@ -71,6 +71,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Build and start isolated containers
         run: |
+          # Reproduce deployment from an owner-only checkout, without altering actual user secrets.
+          chmod -R go-rwx .
           mkdir -m 700 secrets
           openssl rand -hex 32 > secrets/database_password
           openssl rand -hex 32 > secrets/database_root_password

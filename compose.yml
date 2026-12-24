@@ -23,7 +23,9 @@ services:
       db:
         condition: service_healthy
   db:
-    image: mariadb:11.4
+    build:
+      context: .
+      dockerfile: Dockerfile.db
     restart: unless-stopped
     environment:
       MARIADB_DATABASE: phurl3
@@ -35,7 +37,6 @@ services:
       - database_root_password
     volumes:
       - db-data:/var/lib/mysql
-      - ./phurl3db.sql:/docker-entrypoint-initdb.d/01-phurl.sql:ro
     healthcheck:
       test: ['CMD','healthcheck.sh','--connect','--innodb_initialized']
       interval: 5s

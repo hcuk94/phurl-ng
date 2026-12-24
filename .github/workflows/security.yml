@@ -66,8 +66,9 @@ jobs:
       - name: Scan the supported MariaDB image
         if: hashFiles('compose.yml') != ''
         run: |
-          trivy image --cache-dir "$PWD/.cache/trivy" --scanners vuln --severity HIGH,CRITICAL --format sarif --skip-db-update --output trivy-db.sarif mariadb:11.4
-          trivy image --cache-dir "$PWD/.cache/trivy" --scanners vuln --severity HIGH,CRITICAL --format json --skip-db-update --output /tmp/trivy-db.json mariadb:11.4
+          docker build -f Dockerfile.db -t phurl-db-security:local .
+          trivy image --cache-dir "$PWD/.cache/trivy" --scanners vuln --severity HIGH,CRITICAL --format sarif --skip-db-update --output trivy-db.sarif phurl-db-security:local
+          trivy image --cache-dir "$PWD/.cache/trivy" --scanners vuln --severity HIGH,CRITICAL --format json --skip-db-update --output /tmp/trivy-db.json phurl-db-security:local
           node tests/trivy-summary.mjs /tmp/trivy-db.json
       - name: Upload database findings
         if: always() && hashFiles('trivy-db.sarif') != ''

@@ -30,7 +30,7 @@ canonical HTTPS origin (example values only):
     PHURL_SITE_URL=https://short.example
 
 The app binds to loopback by default, uses a non-root read-only application
-container, and a MariaDB service with no exposed database port. Run
+container, and a MariaDB service with no exposed database port. The database image uses the official MariaDB 11.4 base with OS updates, an upstream gosu build using a patched Go toolchain, and the non-secret initialization schema embedded at build time. Both image scans review the resulting runtime packages. Run
 `docker compose up -d --build --wait`, then create the first administrator
 using a password entered locally (minimum 12 characters; never share it):
 

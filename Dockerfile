@@ -4,8 +4,8 @@ RUN apt-get update && apt-get upgrade -y --no-install-recommends && \
     apt-get purge -y --auto-remove $PHPIZE_DEPS libc6-dev libc-dev-bin linux-libc-dev libcrypt-dev && rm -rf /var/lib/apt/lists/* && \
     a2enmod rewrite headers && \
     sed -i 's/^Listen 80$/Listen 8080/' /etc/apache2/ports.conf
-COPY docker/phurl.conf /etc/apache2/sites-available/000-default.conf
-COPY docker/php.ini /usr/local/etc/php/conf.d/phurl.ini
+COPY --chmod=0644 docker/phurl.conf /etc/apache2/sites-available/000-default.conf
+COPY --chmod=0644 docker/php.ini /usr/local/etc/php/conf.d/phurl.ini
 WORKDIR /var/www/html
 COPY index.php go.php password.php password_reset.php update_url.php ./
 COPY admin/ admin/
@@ -21,4 +21,5 @@ RUN sed -i "s|__DIR__.'/../includes/|'/var/www/html/includes/|g" /opt/phurl/crea
 ENV APACHE_RUN_DIR=/tmp APACHE_LOCK_DIR=/tmp APACHE_PID_FILE=/tmp/apache2.pid
 EXPOSE 8080
 USER www-data
+HEALTHCHECK --interval=10s --timeout=3s --retries=6 CMD ["php","-r","$s=@fsockopen('127.0.0.1',8080,$errno,$errstr,2); exit($s ? 0 : 1);"]
 CMD ["apache2-foreground"]
