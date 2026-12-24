@@ -25,3 +25,19 @@ Stable installations ignore prereleases; development installations may
 see preview releases. The checker is informational and never installs
 an update automatically. Always review release notes, back up and stage
 before updating.
+
+## Historical attribution notice
+
+Preserve the verbatim historical Phurl notice in source distributions:
+[docs/Phurl-2.4.2-LICENSE.txt](Phurl-2.4.2-LICENSE.txt). The application and
+DB images include the same full notice at
+`/usr/share/doc/phurl-ng/Phurl-2.4.2-LICENSE.txt`, outside the HTTP document root.
+Release notes and other accompanying distribution materials should point to
+this notice and retain its copyright, conditions and disclaimer.
+
+Verify candidate images with `bash tests/container-notices.sh <app-image> <db-image>`
+(and any additional supported Phurl-built runtime images). The test uses
+already-built local images and verifies the contents byte-for-byte. No registry
+or database is needed. The notice does not select a licence for new
+contributions or imply endorsement; maintainers must review licensing and
+branding separately before a public release.

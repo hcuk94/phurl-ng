@@ -5,6 +5,10 @@ on:
       - 'docker/experimental-alpine/**'
       - 'compose.experimental-alpine.yml'
       - 'scripts/experimental-alpine-candidates.sh'
+      - 'scripts/candidate-fixture.sh'
+      - 'tests/candidate-fixture.sh'
+      - 'tests/container-notices.sh'
+      - 'tests/browser.mjs'
       - '.github/workflows/experimental-alpine-candidates.yml'
   workflow_dispatch:
 
@@ -30,6 +34,7 @@ jobs:
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 40
     env:
+      PHURL_DISPOSABLE_CI_FIXTURE: '1'
       CANDIDATE_ARCH: ${{ matrix.arch }}
       TRIVY_ASSET: ${{ matrix.trivy_asset }}
       TRIVY_SHA256: ${{ matrix.trivy_sha256 }}
@@ -38,6 +43,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Test disposable fixture boundaries
+        run: bash tests/candidate-fixture.sh
       - name: Build and measure exact local candidates
         run: bash scripts/experimental-alpine-candidates.sh build
       - name: Install pinned Trivy binary

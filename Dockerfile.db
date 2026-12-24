@@ -9,3 +9,4 @@ RUN apt-get update && apt-get upgrade -y --no-install-recommends && rm -rf /var/
 COPY --from=gosu-build --chmod=0755 /out/gosu /usr/local/bin/gosu
 RUN gosu mysql id -u && gosu mysql true
 COPY --chmod=0444 phurl3db.sql /docker-entrypoint-initdb.d/01-phurl.sql
+COPY --chown=0:0 --chmod=0444 docs/Phurl-2.4.2-LICENSE.txt /usr/share/doc/phurl-ng/Phurl-2.4.2-LICENSE.txt
