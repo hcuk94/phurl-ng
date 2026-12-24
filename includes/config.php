@@ -34,6 +34,5 @@ if (!preg_match('/^[A-Za-z0-9_]+$/D', DB_PREFIX) || !preg_match('/^[A-Za-z0-9_]+
 define('PHURL_ALLOW_MAILTO', getenv('PHURL_ALLOW_MAILTO') === '1');
 define('PHURL_ALLOW_INTRANET_LITERALS', getenv('PHURL_ALLOW_INTRANET_LITERALS') === '1');
 $_ERROR = array();
-$_ENABLE_GEO = false;
 require_once __DIR__.'/version.php';
 ?>
