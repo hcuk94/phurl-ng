@@ -17,8 +17,10 @@ session_start();
 if (PHP_SAPI !== 'cli') {
     header('X-Content-Type-Options: nosniff');
     header('Referrer-Policy: no-referrer');
+    header('X-Frame-Options: DENY');
+    header('Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()');
     header('Cache-Control: no-store');
-    header("Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; object-src 'none'");
+    header("Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; style-src-attr 'none'; img-src 'self' data:; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; object-src 'none'");
 }
 $_CACHE = ['option' => []];
 
@@ -317,7 +319,9 @@ function phurl_click_summary(string $code): array {
     return ['clicks'=>$total,'regions'=>$regions];
 }
 function resolve_link($link) {
-    if (!$link || !valid_destination($link['url']) || destination_reputation($link['url']) !== \Phurl\Security\ReputationVerdict::Allowed) {
+    if (!$link || !valid_destination($link['url']) ||
+        \Phurl\Links\UrlPolicy::selfDestination($link['url'],get_phurl_option('site_url'),(string)getenv('PHURL_SITE_ALIASES')) !== false ||
+        destination_reputation($link['url']) !== \Phurl\Security\ReputationVerdict::Allowed) {
         http_response_code(404);
         exit('Link not found.');
     }

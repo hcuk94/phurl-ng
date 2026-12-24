@@ -28,6 +28,8 @@ if (file_exists("../".get_phurl_option('theme_path') . "header.php")) {
 } else {
         die ("<h2>Could not load theme</h2>");
 }
+$settingNotice = null;
+$settingNoticeClass = 'setting-info';
 $shortCodeType = array('r'=>'random', 'c'=>'consecutive');
 $db_result = db_query("SELECT * FROM ".DB_PREFIX."options");
 while ($db_row = db_fetch_assoc($db_result)) {
@@ -42,7 +44,7 @@ if (isset($_POST['form']) && isset($_POST['data'])) {
 	} elseif (!in_array($form, array('shortcode_type', 'site_url', 'site_title', 'site_slogan', 'api_limit', 'pr_email', 'user_sett'))) {
 		$_ERROR[] = "The option you tried to edit is unknown.<br />";
 	} elseif ($data == $options[$form]) {
-		$_ERROR[] = "No changes were made<br />";
+		$settingNotice = "No changes were made.";
 	} elseif ($form == "shortcode_type" && $data != "r" && $data != "c") {
 		$_ERROR[] = "Not a valid shortcode type<br />";
 	} elseif ($form == "site_url" && !valid_site_origin($data)) {
@@ -54,9 +56,10 @@ if (isset($_POST['form']) && isset($_POST['data'])) {
 	} elseif ($form == "user_sett" && !in_array($data, array('00', '01', '10', '11'))) {
 		$_ERROR[] = "Unknown user setting.<br />";
 	}
-	if (count($_ERROR) == 0) {
+	if (count($_ERROR) == 0 && $settingNotice === null) {
 		$db_result = db_query("UPDATE ".DB_PREFIX."options SET value=? WHERE ".DB_PREFIX."options.option=?", [$data, $form]) or die(db_error());
-		$_ERROR[] = $form." has been updated. You may need to refresh to see changes.<br />";
+		$settingNotice = "Settings updated successfully. You may need to refresh to see changes.";
+		$settingNoticeClass = 'setting-success';
 		$options[$form] = $data;
 	}
 }
@@ -76,6 +79,9 @@ if (isset($_POST['form']) && isset($_POST['data'])) {
 // Historical manual updater retired; use the fixed GitHub release source.
 echo "<p>Regional lookup is currently disabled; aggregate click counts remain available.</p>";
 print_errors();
+if ($settingNotice !== null) {
+    echo '<p id="setting-notice" class="setting-notice '.h($settingNoticeClass).'" role="status">'.h($settingNotice).'</p>';
+}
 ?>
 <form method="post" action="admin/site.php"><input type="hidden" name="csrf" value="<?php echo h(csrf_token()); ?>">
 Site title: <input type="text" name="data" value="<?php echo htmlspecialchars((string)$options['site_title'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>" size="32"><br />
