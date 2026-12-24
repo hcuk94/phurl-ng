@@ -40,7 +40,7 @@ case "${1:-}" in
     docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges:true --entrypoint "${pm[0]}" "$tag" "${pm[@]:1}" > "$report/$kind.packages.txt"
     test -s "$report/$kind.packages.txt"
   done
-  docker run --rm --network none --read-only --cap-drop ALL --entrypoint php "$app" -r 'if (!extension_loaded("pdo_mysql")) exit(1); echo PHP_VERSION, " libxml ", LIBXML_DOTTED_VERSION, PHP_EOL;' > "$report/runtime.txt"
+  docker run --rm --network none --read-only --cap-drop ALL --entrypoint php "$app" -r 'if (!extension_loaded("pdo_mysql") || !extension_loaded("curl") || !extension_loaded("openssl")) exit(1); echo PHP_VERSION, " libxml ", LIBXML_DOTTED_VERSION, PHP_EOL;' > "$report/runtime.txt"
   bash tests/container-notices.sh "$app" "$web" "$db" "$baseline"
   cat "$report/sizes.tsv" "$report/runtime.txt"
   ;;
@@ -93,7 +93,7 @@ case "${1:-}" in
   started=0
   transition_override=''
   baseline_comp=()
-  comp=(docker compose --project-name "$project" -f compose.yml -f compose.experimental-alpine.yml -f "$override")
+  comp=(docker compose --project-name "$project" -f compose.alpine.yml -f "$override")
   cleanup() {
     local status=$?
     trap - EXIT
@@ -121,12 +121,18 @@ case "${1:-}" in
   cat > "$override" <<'YAML'
 services:
   app:
+    image: phurl-experimental-fpm:local
+    pull_policy: never
     labels:
       org.phurl.candidate.fixture: "${PHURL_CANDIDATE_OWNER:?Missing disposable fixture owner}"
   web:
+    image: phurl-experimental-nginx:local
+    pull_policy: never
     labels:
       org.phurl.candidate.fixture: "${PHURL_CANDIDATE_OWNER:?Missing disposable fixture owner}"
   db:
+    image: phurl-experimental-db:local
+    pull_policy: never
     labels:
       org.phurl.candidate.fixture: "${PHURL_CANDIDATE_OWNER:?Missing disposable fixture owner}"
 volumes:
@@ -168,7 +174,15 @@ YAML
   "${comp[@]}" exec -T app php /opt/phurl/migrate.php --check
   printf '%s\n' ci-strong-test-password-only | "${comp[@]}" exec -T app php /opt/phurl/create-admin.php
   export BASE_URL=http://127.0.0.1:18080
-  bash tests/http.sh
+  # Both runtimes must preserve the relative 308 and original query; the
+  # internal nginx must never manufacture a backend hostname or port.
+  headers=$(curl --noproxy '*' -sS -D - -o /dev/null -H 'Host: short.example' -H 'X-Forwarded-Proto: https' "$BASE_URL/admin?list=all&x=1")
+  grep -qiE '^HTTP/[^ ]+ 308' <<< "$headers"
+  grep -qiE '^Location: /admin/\?list=all&x=1' <<< "$headers"
+  "${comp[@]}" exec -T -e PHURL_TEST_RELEASE_CACHE=1 app php < tests/release-cache-fixture.php
+  PHURL_TEST_RELEASE_CACHE=1 bash tests/http.sh
+  "${comp[@]}" exec -T -e PHURL_TEST_RELEASE_CACHE=1 app php < tests/release-cache-fixture.php
+  "${comp[@]}" exec -T app php /opt/phurl/check-releases.php | grep -F 'Unable to check GitHub'
   bash tests/admin-links.sh
   "${comp[@]}" exec -T app php < tests/admin-users-fixture.php
   bash tests/admin-users.sh

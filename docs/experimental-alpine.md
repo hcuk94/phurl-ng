@@ -6,12 +6,12 @@ The candidate CI requires GitHub Actions, explicit disposable-fixture opt-in and
 
 The PHP and Alpine base images are pinned to the exact immutable index digests qualified on both native architectures. Candidate CI reads those pins from the Dockerfiles, records them and the exact built image IDs, then scans both components and the current Apache and DB baseline with one Trivy DB snapshot on each native arch. Alpine package repositories are mutable; do not claim byte reproducibility, and note that distro vulnerability databases can differ. Local image size and compressed Docker archive measurements are not registry transfer sizes.
 
-For **disposable development fixtures only**, using Docker Compose 2.24.4+ and a new project (never combine with an existing production volume), create test secrets as in existing CI and opt into both files:
+For **disposable development fixtures only**, using a current Docker Compose and a new project (never combine with an existing production volume), create test secrets as in the deployment guide and use the standalone candidate:
 
-    docker compose -p phurl-alpine-sandbox -f compose.yml -f compose.experimental-alpine.yml build
-    docker compose -p phurl-alpine-sandbox -f compose.yml -f compose.experimental-alpine.yml up -d --no-build --pull never
+    docker compose -p phurl-alpine-sandbox -f compose.alpine.yml build
+    docker compose -p phurl-alpine-sandbox -f compose.alpine.yml up -d --no-build --pull never
 
-The override includes the same DB fixture as the default stack. Do not point it at existing database data. For cleanup, use the same project/file arguments and `down -v` **only** for disposable test volumes.
+This is the complete candidate deployment file; do not layer it over the Apache Compose. Only the web service binds the chosen host port; app and DB are not published. The native qualification uses this exact standalone file with CI-only explicit image tags. The old experimental override remains available for compatibility with earlier fixture instructions. The standalone file includes the same DB fixture as the default stack. Do not point it at existing database data. For cleanup, use the same project/file arguments and `down -v` **only** for disposable test volumes.
 
 The nginx route allowlist deliberately mirrors the existing Apache allowlist and permits PHP scripts by fixed names only. If routes change, both configurations need regression tests. The candidate invokes the existing HTTP/admin suite, concurrent quota/allocation/redirect checks, an explicit denied-route matrix and actual local reputation evaluation in the same FPM image. The browser test runs on AMD64, including charts, privacy scopes and password retry protection. Both native builds retain package inventory, SBOMs, raw scan results and image sizes. Report generation is not security approval.
 
@@ -41,3 +41,11 @@ reported comparison scans, so rollback to it is a distinct risk decision;
 after supported-runtime promotion prefer an earlier verified FPM/web pair.
 Schema-changing releases require their own separate backup/restore and
 explicit migration plan; this rehearsal uses a single compatible schema.
+
+The candidate routes `/admin` to the same PHP canonicalisation as Apache,
+retaining the relative 308 and query string. Native CI tests the cached
+release notice and the scheduler CLI, with synthetic cache state instead of
+reaching the network, and an independent ARM64 logical backup/restore uses
+the exact standalone topology. Actual outbound GitHub connectivity remains
+an operator staging test. The default Compose and incumbent security report
+are unchanged until the supported-runtime decision and qualified release.
