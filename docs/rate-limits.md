@@ -59,7 +59,8 @@ namespace. No raw source address or bearer token is stored in these counters.
 Hashes are pseudonymous, not anonymized. The API quota bounds new accepted
 identity buckets within each window; denied requests cannot allocate new source
 buckets. Expired counters are removed opportunistically in small batches by API
-traffic (the existing authentication cleanup also removes expired counters).
+successful requests (the existing authentication cleanup also removes expired
+counters). Cleanup contention can defer cleanup to a later request.
 Idle installations may retain expired rows until the next request.
 
 Risk-triggered challenges, reputation screening and operator abuse-response

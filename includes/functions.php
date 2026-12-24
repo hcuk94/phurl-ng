@@ -464,41 +464,80 @@ function consume_api_limit($key, &$retryAfter = null): bool {
     return consume_api_rate_buckets($buckets, $retryAfter);
 }
 
-// Reuse the indexed expiry table (separate, hashed API namespace). Lock the
-// instance bucket first on every request, so concurrent requests cannot
-// bypass a ceiling. All increments commit together, or none do. In particular,
-// a denied request must not allocate an unlimited number of source buckets.
-function consume_api_rate_buckets(array $buckets, &$retryAfter): bool {
+// Keep PDO exceptions visible to this small transaction so a deadlock or
+// serialization failure can be retried safely. The shared db_query helper
+// deliberately terminates on database errors and is unchanged elsewhere.
+function api_rate_query(string $sql, array $parameters = []): PDOStatement {
     global $pdo;
-    $now = time();
-    $expires = (intdiv($now, 3600)+1)*3600;
-    $retryAfter = max(1, $expires-$now);
-    // Small, independently committed cleanup of stale buckets. The indexed
-    // expiry column keeps it bounded; opportunistic cleanup is not retention
-    // scheduling when a deployment is idle.
-    db_query("DELETE FROM ".DB_PREFIX."auth_attempts WHERE expires<=? ORDER BY expires LIMIT 256", [$now]);
-    $pdo->beginTransaction();
-    foreach ($buckets as $bucket => $limit) {
-        $hash = api_rate_bucket($bucket);
-        // ON DUPLICATE KEY UPDATE obtains an exclusive row lock; INSERT IGNORE
-        // alone could lead to competing shared-lock upgrades under concurrency.
-        db_query("INSERT INTO ".DB_PREFIX."auth_attempts (bucket,expires,attempts) VALUES (?,?,0) ON DUPLICATE KEY UPDATE bucket=bucket", [$hash,$expires]);
-        $row = db_fetch_assoc(db_query("SELECT attempts,expires FROM ".DB_PREFIX."auth_attempts WHERE bucket=? FOR UPDATE", [$hash]));
-        if (!$row) { $pdo->rollBack(); return false; }
-        $attempts = (int)$row['expires'] <= $now ? 0 : (int)$row['attempts'];
-        if ($attempts >= $limit) {
-            $retryAfter = max(1, (int)$row['expires']-time());
-            $pdo->rollBack();
-            return false;
-        }
-        $bucketExpires = (int)$row['expires'] <= $now ? $expires : (int)$row['expires'];
-        db_query("UPDATE ".DB_PREFIX."auth_attempts SET attempts=?,expires=? WHERE bucket=?", [$attempts+1,$bucketExpires,$hash]);
+    $statement = $pdo->prepare($sql);
+    foreach ($parameters as $index => $parameter) {
+        $statement->bindValue($index+1, $parameter, is_int($parameter) ? PDO::PARAM_INT : PDO::PARAM_STR);
     }
-    $pdo->commit();
-    $retryAfter = 0;
-    return true;
+    $statement->execute();
+    return $statement;
 }
 
+function api_rate_retryable(PDOException $e): bool {
+    return (string)$e->getCode() === '40001';
+}
+
+// Reuse the indexed expiry table (separate, hashed API namespace). Lock the
+// instance bucket first on every request, so concurrent requests cannot
+// bypass a ceiling. All increments commit together, or none do.
+function consume_api_rate_buckets(array $buckets, &$retryAfter): bool {
+    global $pdo;
+    db_connect();
+    for ($attempt = 0; $attempt < 3; $attempt++) {
+        $now = time();
+        $expires = (intdiv($now, 3600)+1)*3600;
+        $retryAfter = max(1, $expires-$now);
+        try {
+            // No phantom reads are needed: the upsert locks each unique
+            // bucket. READ COMMITTED avoids gap locks from unrelated expiry
+            // scans and concurrent creation of previously unseen buckets.
+            api_rate_query("SET TRANSACTION ISOLATION LEVEL READ COMMITTED");
+            $pdo->beginTransaction();
+            foreach ($buckets as $bucket => $limit) {
+                $hash = api_rate_bucket($bucket);
+                api_rate_query("INSERT INTO ".DB_PREFIX."auth_attempts (bucket,expires,attempts) VALUES (?,?,0) ON DUPLICATE KEY UPDATE bucket=bucket", [$hash,$expires]);
+                $row = api_rate_query("SELECT attempts,expires FROM ".DB_PREFIX."auth_attempts WHERE bucket=? FOR UPDATE", [$hash])->fetch(PDO::FETCH_ASSOC);
+                if (!$row) { $pdo->rollBack(); return false; }
+                $attempts = (int)$row['expires'] <= $now ? 0 : (int)$row['attempts'];
+                if ($attempts >= $limit) {
+                    $retryAfter = max(1, (int)$row['expires']-time());
+                    $pdo->rollBack();
+                    return false;
+                }
+                $bucketExpires = (int)$row['expires'] <= $now ? $expires : (int)$row['expires'];
+                api_rate_query("UPDATE ".DB_PREFIX."auth_attempts SET attempts=?,expires=? WHERE bucket=?", [$attempts+1,$bucketExpires,$hash]);
+            }
+            $pdo->commit();
+            $retryAfter = 0;
+            break;
+        } catch (PDOException $e) {
+            if ($pdo->inTransaction()) { $pdo->rollBack(); }
+            if ($attempt === 2 || !api_rate_retryable($e)) {
+                error_log('Phurl API rate limit database error SQLSTATE '.(string)$e->getCode());
+                db_die(__FILE__, __LINE__, '');
+            }
+            usleep(random_int(1000, 20000));
+        }
+    }
+    // Cleanup only after a successful quota commit; denial never creates
+    // buckets, and cleanup contention cannot invalidate a successful charge.
+    // READ COMMITTED avoids expiry-range gap locks. The row limit bounds work.
+    try {
+        api_rate_query("SET TRANSACTION ISOLATION LEVEL READ COMMITTED");
+        $pdo->beginTransaction();
+        api_rate_query("DELETE FROM ".DB_PREFIX."auth_attempts WHERE expires<=? ORDER BY expires LIMIT 256", [$now]);
+        $pdo->commit();
+    } catch (PDOException $e) {
+        if ($pdo->inTransaction()) { $pdo->rollBack(); }
+        // Opportunistic cleanup can be retried on a later accepted request.
+        error_log('Phurl API rate limit cleanup deferred SQLSTATE '.(string)$e->getCode());
+    }
+    return true;
+}
 
 function consume_auth_attempt($bucket, $limit) {
     global $pdo;

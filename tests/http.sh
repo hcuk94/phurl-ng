@@ -50,6 +50,8 @@ done
 for pid in "${rate_pids[@]}"; do wait "$pid"; done
 # A missing synthetic alias is a 404 after a successful quota charge.
 cat "$tmp"/rate-parallel-*.status > "$tmp/rate-parallel"
+echo "Concurrent quota response status counts:"
+sort "$tmp/rate-parallel" | uniq -c
 equal "$(grep -c '^404$' "$tmp/rate-parallel")" 4
 equal "$(grep -c '^429$' "$tmp/rate-parallel")" 4
 for i in $(seq 1 8); do
