@@ -41,7 +41,7 @@ equal "$(status -H "Authorization: Bearer $key" "$base/api/stats.php?alias=api-t
 curl -fsS -D "$tmp/api-headers" -o "$tmp/api-json" -H "Authorization: Bearer $key" "$base/api/stats.php?alias=api-test"
 grep -qi "^Content-Type: application/json" "$tmp/api-headers"
 grep -qi "^X-Content-Type-Options: nosniff" "$tmp/api-headers"
-node -e 'const r=JSON.parse(require("fs").readFileSync(process.argv[1])); if (r.code!=="200" || "api" in r.data || "password" in r.data || "ip" in r.data) process.exit(1);' "$tmp/api-json"
+node -e 'const r=JSON.parse(require("fs").readFileSync(process.argv[1])); if (r.code!=="200" || !r.url.endsWith("/api-test") || "api" in r.data || "password" in r.data || "ip" in r.data) process.exit(1);' "$tmp/api-json"
 equal "$(status -H "Authorization: Bearer $key" -d "url=example.org&response=json&a=scheme-test" "$base/api/create.php")" 200
 curl -sS -I "$base/scheme-test" | grep -i "Location: https://example.org"
 equal "$(status -b "$cookie" "$base/admin/api.php")" 200
@@ -76,6 +76,16 @@ grep -q 'test-one' "$tmp/body"
 equal "$(status -b "$cookie" --data-urlencode "csrf=$csrf" -d "url=https://example.org&response=json&a=test-one" "$base/api/create.php")" 409
 equal "$(status -b "$cookie" --data-urlencode "csrf=$csrf" -d "url=javascript:alert(1)&response=json" "$base/api/create.php")" 400
 equal "$(status "$base/test-one")" 302
+curl -fsS -b "$cookie" "$base/test-one-" > "$tmp/stats-page"
+grep -q 'href="https://example.org" rel="noreferrer noopener"' "$tmp/stats-page"
+grep -q 'type="datetime-local"' "$tmp/stats-page"
+equal "$(status -b "$cookie" --data-urlencode "csrf=$csrf" -d 'form=expire_date&alias=test-one&expire_date=2099-02-30T12:30' "$base/update_url.php")" 400
+code=$(curl -sS -b "$cookie" --data-urlencode "csrf=$csrf" -d 'form=expire_date&alias=test-one&expire_date=2099-06-01T12:30' -D "$tmp/updated" -o /dev/null -w '%{http_code}' "$base/update_url.php")
+equal "$code" 303
+grep -qi '^Location: /test-one-' "$tmp/updated"
+curl -fsS -b "$cookie" "$base/test-one-" > "$tmp/expiry-page"
+grep -q 'value="2099-06-01T12:30:00"' "$tmp/expiry-page"
+equal "$(status -b "$cookie" --data-urlencode "csrf=$csrf" -d 'form=expire_date&alias=test-one&expire_date=' "$base/update_url.php")" 303
 curl -sS -I "$base/test-one" | grep -i 'Location: https://example.org'
 # The dynamic statistics response preserves structured data for the native UI.
 curl -fsS -D "$tmp/stats-headers" -o "$tmp/stats-json" "$base/includes/dynstats.php?alias=test-one"
@@ -84,6 +94,10 @@ node -e 'const x=JSON.parse(require("fs").readFileSync(process.argv[1]));if(!Num
 equal "$(status -b "$cookie" -d "form=url_password&alias=test-one&password=strong-url-password" "$base/update_url.php")" 403
 equal "$(status -b "$cookie" --data-urlencode "csrf=$csrf" -d "form=url_password&alias=test-one&password=strong-url-password" "$base/update_url.php")" 303
 equal "$(status "$base/test-one-")" 404
+cp "$tmp/body" "$tmp/private-stats"
+equal "$(status "$base/nonexistent-test-link-")" 404
+cmp "$tmp/body" "$tmp/private-stats"
+grep -q 'Statistics unavailable or private' "$tmp/body"
 equal "$(status "$base/includes/dynstats.php?alias=test-one")" 404
 equal "$(status "$base/test-one")" 302
 curl -sS -I "$base/test-one" | grep -i 'Location: /password.php?alias=test-one'
@@ -92,6 +106,11 @@ guest_csrf=$(get_csrf "$tmp/protected")
 equal "$(status -b "$tmp/guest" --data-urlencode "csrf=$guest_csrf" -d "urlPass=wrong" "$base/password.php?alias=test-one")" 200
 grep -q 'incorrect password' "$tmp/body"
 equal "$(status -b "$tmp/guest" --data-urlencode "csrf=$guest_csrf" -d "urlPass=strong-url-password" "$base/password.php?alias=test-one")" 302
+equal "$(status -b "$cookie" -d 'form=url_unprotect&alias=test-one&confirm=yes' "$base/update_url.php")" 403
+equal "$(status -b "$cookie" --data-urlencode "csrf=$csrf" -d 'form=url_unprotect&alias=test-one' "$base/update_url.php")" 400
+equal "$(status -b "$cookie" --data-urlencode "csrf=$csrf" -d 'form=url_unprotect&alias=test-one&confirm=yes' "$base/update_url.php")" 303
+equal "$(status "$base/test-one-")" 200
+curl -sS -I "$base/test-one" | grep -i 'Location: https://example.org'
 equal "$(status -b "$cookie" "$base/admin/logout.php")" 403
 equal "$(status -b "$cookie" --data-urlencode "csrf=$csrf" "$base/admin/logout.php")" 303
 equal "$(status -b "$cookie" "$base/admin/")" 302
