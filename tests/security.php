@@ -1,6 +1,7 @@
 <?php
 require __DIR__.'/../includes/config.php';
 require __DIR__.'/../includes/functions.php';
+require __DIR__.'/url-policy.php';
 function test($condition, $message) {
     if (!$condition) { fwrite(STDERR, "FAIL: $message\n"); exit(1); }
 }

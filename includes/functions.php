@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__.'/UrlPolicy.php';
 // Session defaults apply before any HTML is sent.
 ini_set('display_errors', '0');
 ini_set('session.use_strict_mode', '1');
@@ -219,14 +220,10 @@ function require_csrf() {
     }
 }
 function valid_alias($alias) {
-    return is_string($alias) && preg_match('/^[a-zA-Z0-9_](?:[a-zA-Z0-9_-]{0,38}[a-zA-Z0-9_])?$/D', $alias)
-        && !in_array(strtolower($alias), ['admin','api','assets','includes','images','index','go','password','password_reset','update_url'], true);
+    return \Phurl\Links\UrlPolicy::validAlias($alias);
 }
 function valid_destination($url) {
-    if (!is_string($url) || strlen($url) > 4096 || preg_match('/[\x00-\x20\x7f\\\\]/', $url)) { return false; }
-    $parts = parse_url($url);
-    if (!$parts || !isset($parts['scheme'], $parts['host']) || isset($parts['user']) || isset($parts['pass'])) { return false; }
-    return in_array(strtolower($parts['scheme']), ['http','https'], true) && filter_var($url, FILTER_VALIDATE_URL) !== false;
+    return \Phurl\Links\UrlPolicy::validDestination($url);
 }
 function valid_site_origin($url) {
     if (!valid_destination($url)) { return false; }
