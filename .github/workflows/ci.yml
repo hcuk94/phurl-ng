@@ -91,6 +91,7 @@ jobs:
           BASE_URL=http://localhost:18080 bash tests/admin-links.sh
           docker compose exec -T app php < tests/admin-users-fixture.php
           BASE_URL=http://localhost:18080 bash tests/admin-users.sh
+          PHURL_CONCURRENCY_TEST=1 BASE_URL=http://localhost:18080 bash tests/concurrency.sh
           test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:18080/phurl3db.sql)" = 404
           test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:18080/includes/config.php)" = 404
           test "$(docker compose exec -T app id -u)" != 0
