@@ -19,6 +19,11 @@ foreach (['2026-02-30T05:30','2026-13-01 00:00:00','0000-01-01 00:00:00','2026-0
     test($rejected, 'invalid expiry rejected');
 }
 test(valid_site_origin('https://example.org'), 'HTTPS origin');
+test(!valid_site_origin('mailto:contact@example.invalid'), 'mail address never accepted as site origin');
+test(valid_destination('mailto:contact+tag@example.invalid') === PHURL_ALLOW_MAILTO, 'mail addresses opt-in');
+foreach (['mailto:one@example.invalid,two@example.invalid','mailto:one@example.invalid?subject=test','mailto:one@example.invalid?bcc=other@example.invalid','mailto:one%0d%0a@example.invalid','mailto://one@example.invalid','mailto:one@example.invalid#fragment','ftp://example.invalid','ftps://example.invalid','news://example.invalid','mms://example.invalid','rtmp://example.invalid','rtmpt://example.invalid','e2dk://example.invalid','ed2k://example.invalid','data:text/html,test'] as $bad) {
+    test(!valid_destination($bad), 'unsafe or unsupported legacy handler rejected');
+}
 test(!valid_site_origin('http://example.org') && !valid_site_origin('https://example.org/other'), 'invalid origin rejected');
 $first=hashPassword('testing-password-123');
 $second=hashPassword('testing-password-123');

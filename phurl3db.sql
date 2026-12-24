@@ -175,3 +175,12 @@ CREATE TABLE IF NOT EXISTS phurl_auth_attempts (
   attempts int unsigned NOT NULL,
   KEY (expires)
 ) ENGINE=InnoDB;
+
+-- Phurl-ng forward migration baseline, version independent of application VERSION.
+CREATE TABLE IF NOT EXISTS phurl_schema_migrations (
+  version smallint unsigned NOT NULL PRIMARY KEY,
+  name varchar(80) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  applied_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+INSERT INTO phurl_schema_migrations (version, name) VALUES (1, 'baseline-phurl-ng');
