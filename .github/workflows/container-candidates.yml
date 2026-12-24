@@ -28,6 +28,7 @@ jobs:
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
     env:
+      PHURL_DISPOSABLE_CI_FIXTURE: '1'
       CANDIDATE_ARCH: ${{ matrix.arch }}
       TRIVY_ASSET: ${{ matrix.trivy_asset }}
       TRIVY_SHA256: ${{ matrix.trivy_sha256 }}
@@ -37,7 +38,9 @@ jobs:
         with:
           persist-credentials: false
       - name: Validate report parser fixtures
-        run: node --test tests/candidate-report.test.mjs
+        run: |
+          node --test tests/candidate-report.test.mjs
+          bash tests/candidate-fixture.sh
       - name: Build and measure exact local candidates
         run: bash scripts/container-candidates.sh build
       - name: Install pinned Trivy binary

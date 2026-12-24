@@ -8,6 +8,14 @@ images and source/version labels, fresh package downloads and no build cache.
 OS package repositories are mutable, so re-running a build is not guaranteed
 to produce the same digest.
 
+The script refuses to run without GitHub Actions, an explicit disposable-fixture
+flag, and valid run/attempt/platform identifiers. Smoke tests derive a fresh
+Compose project from these identifiers and reject pre-existing matching
+containers, volumes or networks before startup. Every fixture resource has a
+unique ownership label; cleanup refuses to remove resources with another owner
+and deletes only the generated secret files and their empty directory. This
+remains intended exclusively for disposable hosted runners, not operator systems.
+
 For each architecture the workflow retains a short-lived artifact with:
 
 - checked-out revision, version, platform and tool versions;

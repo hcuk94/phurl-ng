@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Runs exclusively on a disposable CI runner. Reports never include runtime secrets.
 set -euo pipefail
+source "$(dirname -- "${BASH_SOURCE[0]}")/candidate-fixture.sh"
+candidate_require_ci
 : "${RUNNER_TEMP:?Run on an isolated CI runner}"
 : "${GITHUB_SHA:?Missing source revision}"
 : "${CANDIDATE_ARCH:?Specify amd64 or arm64}"
@@ -88,28 +90,67 @@ case "${1:-}" in
   smoke)
     image_matches "$app" app
     image_matches "$db" db
-    # No pre-existing secrets or persistent data are reused.
-    test ! -e secrets
+    # Use a run/attempt/platform-specific project. Never adopt existing resources.
+    project=$(candidate_project_name)
+    candidate_project_is_empty "$project"
+    test ! -e secrets && test ! -L secrets
     umask 077
-    mkdir -m 700 secrets
+    PHURL_CANDIDATE_OWNER=$(openssl rand -hex 16)
+    export PHURL_CANDIDATE_OWNER
+    [[ $PHURL_CANDIDATE_OWNER =~ ^[a-f0-9]{32}$ ]]
     override=$(mktemp "$RUNNER_TEMP/phurl-candidate-compose.XXXXXXXX")
+    created_secrets=0
+    started=0
+    comp=(docker compose --project-name "$project" -f compose.yml -f "$override")
+    cleanup() {
+        local status=$?
+        trap - EXIT
+        set +e
+        # Down is permitted only after a clean preflight and an attempted up.
+        # Explicit ownership labels protect against unexpected later collisions.
+        if ((started)); then
+            if candidate_project_is_owned "$project" "$PHURL_CANDIDATE_OWNER"; then
+                "${comp[@]}" down -v || status=1
+            else
+                status=1
+            fi
+        fi
+        rm -f -- "$override" || status=1
+        if ((created_secrets)); then candidate_cleanup_secrets || status=1; fi
+        exit "$status"
+    }
+    trap cleanup EXIT
+    mkdir -m 700 secrets
+    created_secrets=1
     cat > "$override" <<'YAML'
 services:
   app:
     image: phurl-candidate-app:local
     pull_policy: never
+    labels:
+      org.phurl.candidate.fixture: "${PHURL_CANDIDATE_OWNER:?Missing disposable fixture owner}"
   db:
     image: phurl-candidate-db:local
     pull_policy: never
+    labels:
+      org.phurl.candidate.fixture: "${PHURL_CANDIDATE_OWNER:?Missing disposable fixture owner}"
+volumes:
+  db-data:
+    labels:
+      org.phurl.candidate.fixture: "${PHURL_CANDIDATE_OWNER:?Missing disposable fixture owner}"
+networks:
+  default:
+    labels:
+      org.phurl.candidate.fixture: "${PHURL_CANDIDATE_OWNER:?Missing disposable fixture owner}"
 YAML
     export PHURL_ADMIN_USER=testadmin PHURL_ADMIN_EMAIL=admin@example.invalid
     export PHURL_SITE_URL=https://short.example PHURL_BIND_ADDRESS=127.0.0.1 PHURL_BIND_PORT=18080
-    comp=(docker compose --project-name phurl-candidate -f compose.yml -f "$override")
-    cleanup() { "${comp[@]}" down -v --remove-orphans; rm -f "$override"; rm -rf secrets; }
-    trap cleanup EXIT
     openssl rand -hex 32 > secrets/database_password
     openssl rand -hex 32 > secrets/database_root_password
     chmod 444 secrets/database_password secrets/database_root_password
+    # Recheck immediately before the first potentially state-changing command.
+    candidate_project_is_empty "$project"
+    started=1
     "${comp[@]}" up -d --no-build --pull never --wait --wait-timeout 120
     app_id=$("${comp[@]}" ps -q app)
     db_id=$("${comp[@]}" ps -q db)
