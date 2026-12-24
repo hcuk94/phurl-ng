@@ -13,8 +13,15 @@ require_admin();
 $releaseCache = phurl_release_cache();
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['form'] ?? '') === 'check_updates') {
     require_csrf();
-    if (!consume_auth_attempt('release-check-global', 3)) { http_response_code(429); exit('Try again later.'); }
-    $releaseCache = phurl_refresh_release_cache();
+    $manual=($_POST['automatic'] ?? '')!=='1';
+    // Do not serialize other requests from this administrator behind a network call.
+    if (($_POST['release_json'] ?? '')==='1') session_write_close();
+    $releaseCache = phurl_refresh_release_cache($manual);
+    if (($_POST['release_json'] ?? '')==='1') {
+        header('Content-Type: application/json; charset=utf-8');
+        echo json_encode(phurl_release_status($releaseCache), JSON_THROW_ON_ERROR);
+        exit;
+    }
 }
 $WORKING_DIR = '../';
 if (file_exists("../".get_phurl_option('theme_path') . "header.php")) {
@@ -60,19 +67,13 @@ if (isset($_POST['form']) && isset($_POST['data'])) {
 <h3>Site admin</h3>
 <h4>Phurl-ng version <?php echo htmlspecialchars(phurl_ng_version(), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?></h4>
 <p><a href="https://github.com/hcuk94/phurl-ng/releases">GitHub Releases</a></p>
-<?php if ($releaseCache): ?>
-<p>Last checked: <?php echo htmlspecialchars(gmdate('Y-m-d H:i', $releaseCache['checked_at']), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?> UTC.
-<?php if ($releaseCache['status'] === 'ok'): ?>
-Latest eligible release: <?php echo htmlspecialchars($releaseCache['latest'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>.
-<?php echo phurl_compare_versions(phurl_parse_version($releaseCache['latest']),phurl_parse_version(phurl_ng_version()))>0 ? 'An update is available.' : 'No newer release found.'; ?>
-<?php elseif ($releaseCache['status'] === 'none'): ?>No published release found for this release channel.
-<?php else: ?>Unable to contact GitHub. The site continues to operate normally.<?php endif; ?></p>
-<?php endif; ?>
-<form method="post" action="/admin/site.php">
-<input type="hidden" name="csrf" value="<?php echo htmlspecialchars(csrf_token(), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>">
+<?php $releaseStatus=phurl_release_status($releaseCache); ?>
+<p id="release-status" class="release-status release-<?php echo h($releaseStatus['state']); ?>" role="status" aria-live="polite"><?php echo h($releaseStatus['message']); ?></p>
+<form id="release-check-form" method="post" action="/admin/site.php">
+<input type="hidden" name="csrf" value="<?php echo h(csrf_token()); ?>">
 <button type="submit" name="form" value="check_updates">Check GitHub for updates</button>
 </form>
-<p>This sends a bounded HTTPS request only when requested by a site administrator; no automatic updates are installed.</p>
+<p>Release notices refresh automatically in the administration area. No updates are installed automatically.</p>
 <?php
 // Historical manual updater retired; use the fixed GitHub release source.
 echo "<p>Regional lookup is currently disabled; aggregate click counts remain available.</p>";
