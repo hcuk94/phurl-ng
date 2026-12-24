@@ -29,3 +29,20 @@
 		</table>
 	</div>
 </div>
+
+<?php
+// The bookmarklet navigates to the configured HTTPS origin with a fragment.
+// A fragment stays in the browser and never triggers a server-side creation.
+// The user reviews the prefilled destination and submits the usual CSRF form.
+$bookmarkletOrigin = json_encode(rtrim(get_phurl_option('site_url'),'/'), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_THROW_ON_ERROR);
+$bookmarklet = "javascript:(function(){location.href=".$bookmarkletOrigin."+'/#phurl-url='+encodeURIComponent(location.href);})();";
+$bookmarkletCustom = "javascript:(function(){location.href=".$bookmarkletOrigin."+'/#phurl-url='+encodeURIComponent(location.href)+'&phurl-custom=1';})();";
+?>
+<div id="bookmarklets">
+<h3>Browser bookmarklets</h3>
+<p>Drag a link to your bookmarks bar, then use it on another web page to prepare a short URL. Review the address before creating the link.</p>
+<ul>
+<li><a href="<?php echo htmlspecialchars($bookmarklet, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>">Shorten the current page</a></li>
+<li><a href="<?php echo htmlspecialchars($bookmarkletCustom, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>">Shorten with a custom alias</a></li>
+</ul>
+</div>

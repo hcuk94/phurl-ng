@@ -287,3 +287,6 @@ border-style: none;
 #panel {
 	text-align: left;
 }
+
+#bookmarklets { margin: 2em auto; max-width: 440px; text-align: left; padding: 0 10px; }
+#bookmarklets ul { padding-left: 1.5em; }

@@ -37,6 +37,23 @@ document.addEventListener('DOMContentLoaded', () => {
             }
         });
     }
+    // Historical bookmarklets now pass a fragment, not a state-changing GET.
+    // Remove it promptly; only a deliberate form submission creates the link.
+    const fragment = new URLSearchParams(window.location.hash.slice(1));
+    const toShorten = fragment.get('phurl-url');
+    if (toShorten !== null) {
+        history.replaceState(null, '', window.location.pathname + window.location.search);
+        try {
+            const url = new URL(toShorten);
+            if (toShorten.length > 4096 || !['http:', 'https:'].includes(url.protocol) || url.username || url.password) throw new Error('Invalid URL');
+            field.value = toShorten;
+            if (fragment.get('phurl-custom') === '1' && aliasField && options && toggle) {
+                options.hidden = false; options.style.display = 'block'; toggle.setAttribute('aria-expanded', 'true');
+                const custom = document.getElementById('alias-custom');
+                if (custom) { custom.checked = true; aliasField.disabled = false; aliasField.focus(); }
+            } else field.focus();
+        } catch (_) { window.alert('The bookmarklet did not contain a valid HTTP or HTTPS address.'); }
+    }
     if (stats) stats.addEventListener('click', event => {
         event.preventDefault();
         if (short) window.location.assign(new URL(short).pathname + '-');

@@ -46,10 +46,12 @@ try {
   await navigate('/admin/login.php','document.querySelector("input[value=Login]") !== null');
   await evaluate(`(()=>{const f=document.querySelector('input[name=form][value=login]').form;f.elements.uname.value='testadmin';f.elements.password.value='ci-strong-test-password-only';f.querySelector('input[type=submit]').click();})()`);
   await waitFor("location.pathname==='/admin/' && document.body.textContent.includes('Listing urls created by testadmin')");
-  await navigate('/','location.pathname==="/" && document.querySelector("#surlform") !== null && document.readyState==="complete"');
+  await navigate('/#phurl-url=https%3A%2F%2Fexample.org%2Fbrowser-fixture&phurl-custom=1', "location.pathname==='/' && document.querySelector('#surlform') !== null && document.readyState==='complete'");
+  await waitFor("location.hash==='' && document.querySelector('#url').value==='https://example.org/browser-fixture' && document.querySelector('#alias-custom').checked");
+  assert.equal(await evaluate("fetch('/browser-test').then(r=>r.status)"),404);
   assert.equal(await evaluate("document.querySelector('#shorten img').naturalWidth > 0"),true,'Original graphic loads');
   assert.equal(await evaluate("getComputedStyle(document.getElementById('header')).opacity"),'1');
-  await evaluate(`(()=>{document.querySelector('#show-options').click();document.querySelector('#alias-custom').click();document.querySelector('#custom-alias').value='browser-test';document.querySelector('#url').value='https://example.org/browser-fixture';document.querySelector('#button').click();})()`);
+  await evaluate(`(()=>{document.querySelector('#custom-alias').value='browser-test';document.querySelector('#url').value='https://example.org/browser-fixture';document.querySelector('#button').click();})()`);
   await waitFor("document.querySelector('#url').value === 'https://localhost:18443/browser-test'");
   await evaluate("document.querySelector('#hbutton').click()");
   await waitFor("location.pathname==='/browser-test-' && document.body.textContent.includes('Statistics for')");
@@ -64,5 +66,5 @@ try {
   await waitFor("document.body.textContent.includes('0 URL(s) found.') && document.querySelector('#url_list tbody') !== null");
   assert.equal(await evaluate("fetch('/browser-test').then(r=>r.status)"),404);
   assert.deepEqual(errors,[]);
-  console.log('Real HTTPS browser: original theme, login, shortening, stats, redirect, search and confirmation deletion passed.');
+  console.log('Real HTTPS browser: original theme, login, bookmarklet prefill, shortening, stats, redirect, search and confirmation deletion passed.');
 } finally {ws?.close();chrome?.kill();proxy.close();rmSync(dir,{force:true,recursive:true});}
