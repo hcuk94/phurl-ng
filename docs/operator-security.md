@@ -204,3 +204,16 @@ fit shared database capacity. Use a local writable private temporary
 filesystem for each application instance (the bundled app already provides
 one). The counter has constant size and contains only a second and count;
 there is no new database schema, queue, external service or retention job.
+
+
+## Managing unavailable links
+
+A policy block does not erase a stored link. The owner can find it in My URLs
+and use **Edit expiry / password** to change or remove its protection even
+when the public redirect or statistics page is unavailable. The management
+page shows the destination as escaped text, not an external link, and
+explains its unavailable status. Site administrators may inspect and
+delete other accounts' links in Site URLs, but cannot reset their passwords
+or expiry. Management writes never override destination safety or revive a
+deleted identifier; password hashing shares a bounded per-account budget
+across both settings entry points. No destination is visited or fetched.

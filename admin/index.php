@@ -32,28 +32,63 @@ function link_id($value): int {
 }
 $scopeSql = $all ? '' : ' AND api=?';
 $scopeArgs = $all ? [] : [$owner];
+// Public eligibility is independent of management ownership. Never turn a
+// policy-blocked destination into a clickable link in administration.
+function management_link_status(array $link): string {
+    if (!valid_destination($link['url']) ||
+        \Phurl\Links\UrlPolicy::selfDestination($link['url'], get_phurl_option('site_url'), (string)getenv('PHURL_SITE_ALIASES')) !== false ||
+        destination_reputation($link['url']) !== \Phurl\Security\ReputationVerdict::Allowed) {
+        return 'Unavailable under site safety policy';
+    }
+    return phurl_link_expired($link['expire_date']) ? 'Expired' : 'Available';
+}
 
 // Delete is deliberately a confirm-then-POST workflow, never a GET mutation.
 // Keep only the reserved identifiers as a tombstone, preventing link takeover.
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     require_csrf();
     $form = request_string($_POST['form'] ?? '');
-    if ($form === 'edit_expiry') {
+    if (in_array($form, ['edit_expiry','edit_password','remove_password'], true)) {
         $id = link_id($_POST['id'] ?? '');
-        try {
-            $expiry = parse_link_expiry(request_string($_POST['expire_date'] ?? ''));
-        } catch (InvalidArgumentException $e) {
-            http_response_code(400); exit('Invalid expiry date.');
+        $expiry = null;
+        $passwordHash = null;
+        if ($form === 'edit_expiry') {
+            try {
+                $expiry = parse_link_expiry(request_string($_POST['expire_date'] ?? ''));
+            } catch (InvalidArgumentException $e) {
+                http_response_code(400); exit('Invalid expiry date.');
+            }
+        } elseif ($form === 'edit_password') {
+            $password = request_string($_POST['password'] ?? '');
+            if (!valid_link_password($password)) { http_response_code(400); exit('Password must be 12–512 bytes.'); }
+            // Verify ownership before charging the shared hash budget, then
+            // revalidate under the row lock after hashing outside the transaction.
+            if (!db_fetch_assoc(db_query("SELECT id FROM ".DB_PREFIX."urls WHERE id=? AND api=? AND url<>''", [$id,$owner]))) {
+                http_response_code(404); exit('Link not found.');
+            }
+            if (!consume_auth_attempt('link-password-change:'.$_USER['id'], 30)) {
+                http_response_code(429); exit('Try again later.');
+            }
+            $passwordHash = hashPassword($password);
+        } elseif (request_string($_POST['confirm'] ?? '') !== 'yes') {
+            http_response_code(400); exit('Confirm password removal first.');
         }
-        // Management lookup deliberately includes expired links, but never deleted
-        // tombstones or another owner's links (even when listing all links as admin).
+        // Management lookup deliberately includes expired and blocked links, but
+        // never tombstones or other owners' links (even in an admin's all-links list).
+        // An administrator may inspect and delete other accounts' links, not reset
+        // their password or expiry. No reputation/quarantine override is written.
         global $pdo;
         $pdo->beginTransaction();
         $link = db_fetch_assoc(db_query("SELECT id FROM ".DB_PREFIX."urls WHERE id=? AND api=? AND url<>'' FOR UPDATE", [$id,$owner]));
         if (!$link) { $pdo->rollBack(); http_response_code(404); exit('Link not found.'); }
-        db_query("UPDATE ".DB_PREFIX."urls SET expire_date=? WHERE id=? AND api=? AND url<>''", [$expiry,$id,$owner]);
+        if ($form === 'edit_expiry') {
+            db_query("UPDATE ".DB_PREFIX."urls SET expire_date=? WHERE id=? AND api=? AND url<>''", [$expiry,$id,$owner]);
+        } else {
+            $passwordHash = $form === 'edit_password' ? $passwordHash : '';
+            db_query("UPDATE ".DB_PREFIX."urls SET password=? WHERE id=? AND api=? AND url<>''", [$passwordHash,$id,$owner]);
+        }
         $pdo->commit();
-        header('Location: '.listing_url($filters), true, 303);
+        header('Location: '.listing_url(array_merge($filters,['edit_expiry'=>$id])), true, 303);
         exit;
     }
     if ($form !== 'delete_url' || request_string($_POST['confirm'] ?? '') !== '1') {
@@ -81,7 +116,7 @@ if (isset($_GET['delete'])) {
 $editExpiry = null;
 if (isset($_GET['edit_expiry'])) {
     $id = link_id($_GET['edit_expiry']);
-    $editExpiry = db_fetch_assoc(db_query("SELECT id,code,alias,expire_date FROM ".DB_PREFIX."urls WHERE id=? AND api=? AND url<>''", [$id,$owner]));
+    $editExpiry = db_fetch_assoc(db_query("SELECT id,code,alias,url,expire_date,(password<>'') AS protected FROM ".DB_PREFIX."urls WHERE id=? AND api=? AND url<>''", [$id,$owner]));
     if (!$editExpiry) { http_response_code(404); exit('Link not found.'); }
 }
 $WORKING_DIR = '../';
@@ -89,8 +124,10 @@ include __DIR__.'/../includes/themes/default/header.php';
 ?>
 <div id="panel">
 <?php if ($editExpiry): ?>
-<h3>Edit expiry for <?php echo htmlspecialchars((string)($editExpiry['alias'] !== '' ? $editExpiry['alias'] : $editExpiry['code']), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?></h3>
-<p>Clear the expiry or choose a future date to reactivate an expired link. Its original destination, password and statistics remain unchanged.</p>
+<h3>Manage link: <?php echo htmlspecialchars((string)($editExpiry['alias'] !== '' ? $editExpiry['alias'] : $editExpiry['code']), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?></h3>
+<p>Destination: <span class="managed-destination"><?php echo h($editExpiry['url']); ?></span></p>
+<p class="link-management-status" role="status"><?php echo h(management_link_status($editExpiry)); ?></p>
+<p>Changes to expiry or password do not override the site safety policy. The destination and statistics remain unchanged.</p>
 <form method="post" action="<?php echo htmlspecialchars((string)(listing_url($filters)), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>">
 <label for="edit-expire-date">Expire at (UTC)</label>
 <input id="edit-expire-date" type="datetime-local" step="1" name="expire_date" value="<?php echo htmlspecialchars((string)($editExpiry['expire_date'] === null || $editExpiry['expire_date'] === '0000-00-00 00:00:00' ? '' : str_replace(' ','T',$editExpiry['expire_date'])), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>">
@@ -98,8 +135,25 @@ include __DIR__.'/../includes/themes/default/header.php';
 <input type="hidden" name="form" value="edit_expiry">
 <input type="hidden" name="id" value="<?php echo htmlspecialchars((string)((string)(int)$editExpiry['id']), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>">
 <button type="submit">Save expiry</button>
-<a href="<?php echo htmlspecialchars((string)(listing_url($filters)), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>">Cancel</a>
 </form>
+<form method="post" action="<?php echo h(listing_url($filters)); ?>">
+<label for="manage-link-password">Set or replace link password</label>
+<input id="manage-link-password" name="password" type="password" minlength="12" maxlength="512" autocomplete="new-password" required>
+<input type="hidden" name="csrf" value="<?php echo h(csrf_token()); ?>">
+<input type="hidden" name="form" value="edit_password">
+<input type="hidden" name="id" value="<?php echo h((string)(int)$editExpiry['id']); ?>">
+<button type="submit">Save password</button>
+</form>
+<?php if ((int)$editExpiry['protected'] === 1): ?>
+<form method="post" action="<?php echo h(listing_url($filters)); ?>">
+<input type="hidden" name="csrf" value="<?php echo h(csrf_token()); ?>">
+<input type="hidden" name="form" value="remove_password">
+<input type="hidden" name="id" value="<?php echo h((string)(int)$editExpiry['id']); ?>">
+<label><input type="checkbox" name="confirm" value="yes" required> Confirm removing the link password</label>
+<button type="submit">Remove password</button>
+</form>
+<?php endif; ?>
+<p><a href="<?php echo h(listing_url($filters)); ?>">Return to URLs</a></p>
 <?php elseif ($delete): ?>
 <h3>Delete shortened URL?</h3>
 <p><strong><?php echo htmlspecialchars($delete['alias'] !== '' ? $delete['alias'] : $delete['code'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?></strong> points to <?php echo htmlspecialchars($delete['url'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>.</p>
@@ -147,6 +201,7 @@ include __DIR__.'/../includes/themes/default/header.php';
     $alias = $row['alias'] !== '' ? $row['alias'] : $row['code'];
     $never = $row['expire_date'] === null || $row['expire_date'] === '0000-00-00 00:00:00';
     $expired = phurl_link_expired($row['expire_date']);
+    $linkStatus = management_link_status($row);
 ?>
 <tr>
 <?php if ($admin): ?><td><?php echo htmlspecialchars((string)(int)$row['id'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?></td><?php endif; ?>
@@ -155,7 +210,8 @@ include __DIR__.'/../includes/themes/default/header.php';
 <td><?php echo htmlspecialchars($row['url'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?></td>
 <td><?php echo htmlspecialchars($row['date_added'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?></td>
 <td><?php echo htmlspecialchars($never ? 'Never' : $row['expire_date'].($expired ? ' (expired)' : ''), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?></td>
-<td><?php if (!$expired): ?><a href="/<?php echo htmlspecialchars(rawurlencode($alias), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>" target="_blank" rel="noopener noreferrer">Open</a> | <a href="/<?php echo htmlspecialchars(rawurlencode($alias), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>-">Stats</a><?php else: ?>Expired<?php if (hash_equals((string)$row['api'], $owner)): ?> | <a href="<?php echo htmlspecialchars((string)(listing_url(array_merge($filters,['edit_expiry'=>(int)$row['id']]))), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>">Edit expiry</a><?php endif; ?><?php endif; ?></td>
+<td><?php if ($linkStatus === 'Available'): ?><a href="/<?php echo h(rawurlencode($alias)); ?>" target="_blank" rel="noopener noreferrer">Open</a> | <a href="/<?php echo h(rawurlencode($alias)); ?>-">Stats</a><?php else: ?><span class="link-management-status"><?php echo h($linkStatus); ?></span><?php endif; ?>
+<?php if (hash_equals((string)$row['api'], $owner)): ?> | <a href="<?php echo h(listing_url(array_merge($filters,['edit_expiry'=>(int)$row['id']]))); ?>">Edit expiry / password</a><?php endif; ?></td>
 <?php if ($all): ?><td><?php echo htmlspecialchars((int)$row['owner_id']===1 ? 'User not logged in' : ($row['uname'] ?? 'Unknown'), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?></td><?php endif; ?>
 <td><a href="<?php echo htmlspecialchars(listing_url(array_merge($filters,['delete'=>(int)$row['id']])), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>">Delete</a></td>
 </tr>

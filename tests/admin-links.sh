@@ -68,6 +68,17 @@ equal "$(status -b "$admin" "$base/admin/?search_alias=page-target-01")" 200
 grep -q 'Edit expiry' "$tmp/body"
 equal "$(status -b "$admin" "$base/admin/?edit_expiry=$id")" 200
 grep -q '2001-01-01T00:00:00' "$tmp/body"
+grep -q 'Manage link:' "$tmp/body"
+grep -q 'Set or replace link password' "$tmp/body"
+equal "$(status -b "$other" --data-urlencode "csrf=$othercsrf" -d "form=edit_password&id=$id&password=ci-other-link-password" "$base/admin/")" 404
+equal "$(status -b "$admin" -d "form=edit_password&id=$id&password=ci-updated-link-password" "$base/admin/")" 403
+equal "$(status -b "$admin" --data-urlencode "csrf=$csrf" -d "form=edit_password&id=$id&password=short" "$base/admin/")" 400
+equal "$(status -b "$admin" --data-urlencode "csrf=$csrf" -d "form=edit_password&id=$id&password=ci-updated-link-password" "$base/admin/")" 303
+equal "$(status "$base/page-target-01")" 404
+equal "$(status -b "$admin" --data-urlencode "csrf=$csrf" -d "form=remove_password&id=$id" "$base/admin/")" 400
+equal "$(status -b "$admin" "$base/admin/?edit_expiry=$id")" 200
+grep -q '2001-01-01T00:00:00' "$tmp/body"
+grep -q 'Confirm removing the link password' "$tmp/body"
 equal "$(status -b "$other" "$base/admin/?edit_expiry=$id")" 404
 equal "$(status -b "$other" --data-urlencode "csrf=$othercsrf" -d "form=edit_expiry&id=$id&expire_date=" "$base/admin/")" 404
 equal "$(status -b "$admin" -d "form=edit_expiry&id=$id&expire_date=" "$base/admin/")" 403
@@ -76,6 +87,9 @@ equal "$(status -b "$admin" --data-urlencode "csrf=$csrf" -d "form=edit_expiry&i
 equal "$(status "$base/page-target-01")" 302
 curl -sS -o /dev/null -D "$tmp/reactivated-headers" "$base/page-target-01"
 grep -qi '^Location: /password.php?alias=page-target-01' "$tmp/reactivated-headers"
+equal "$(status -b "$admin" --data-urlencode "csrf=$csrf" -d 'urlPass=ci-expired-link-password' "$base/password.php?alias=page-target-01")" 200
+grep -q 'incorrect password' "$tmp/body"
+equal "$(status -b "$admin" --data-urlencode "csrf=$csrf" -d 'urlPass=ci-updated-link-password' "$base/password.php?alias=page-target-01")" 302
 equal "$(status -b "$admin" "$base/page-target-01-")" 200
 equal "$(status "$base/page-target-01-")" 404
 equal "$(status -b "$admin" --data-urlencode "csrf=$csrf" -d 'form=url_unprotect&alias=page-target-01&confirm=yes' "$base/update_url.php")" 303
@@ -91,12 +105,16 @@ equal "$(status -b "$other" --data-urlencode "csrf=$othercsrf" -d 'url=https://e
 curl -fsS -b "$admin" "$base/admin/?list=all&search_alias=other-owned" > "$tmp/othermatch"
 otherid=$(node -e 'const d=require("fs").readFileSync(process.argv[1],"utf8");const m=d.match(/delete=(\d+)/);if(!m)process.exit(1);console.log(m[1]);' "$tmp/othermatch")
 grep -q 'testnormal' "$tmp/othermatch"
+equal "$(status -b "$admin" "$base/admin/?list=all&edit_expiry=$otherid")" 404
+equal "$(status -b "$admin" --data-urlencode "csrf=$csrf" -d "form=edit_password&id=$otherid&password=ci-admin-link-password" "$base/admin/?list=all")" 404
 equal "$(status -b "$admin" --data-urlencode "csrf=$csrf" -d "form=delete_url&id=$otherid&confirm=1" "$base/admin/?list=all")" 303
 equal "$(status "$base/other-owned")" 404
 equal "$(status -b "$admin" --data-urlencode "csrf=$csrf" -d "form=delete_url&id=$id&confirm=1" "$base/admin/")" 303
 equal "$(status "$base/page-target-01")" 404
 equal "$(status -b "$admin" "$base/admin/?edit_expiry=$id")" 404
 equal "$(status -b "$admin" --data-urlencode "csrf=$csrf" -d "form=edit_expiry&id=$id&expire_date=" "$base/admin/")" 404
+equal "$(status -b "$admin" --data-urlencode "csrf=$csrf" -d "form=edit_password&id=$id&password=ci-deleted-link-password" "$base/admin/")" 404
+equal "$(status -b "$admin" --data-urlencode "csrf=$csrf" -d "form=remove_password&id=$id&confirm=yes" "$base/admin/")" 404
 equal "$(status "$base/$code")" 404
 equal "$(status "$base/page-target-01-")" 404
 equal "$(status -b "$admin" --data-urlencode "csrf=$csrf" -d 'url=https://example.net&response=json&a=page-target-01' "$base/api/create.php")" 409
