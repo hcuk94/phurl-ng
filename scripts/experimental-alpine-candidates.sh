@@ -31,6 +31,7 @@ case "${1:-}" in
   docker buildx build "${common[@]}" --file docker/experimental-alpine/Dockerfile.nginx --build-arg "ALPINE_BASE=$alpine_base" --tag "$web" .
   docker buildx build "${common[@]}" --file Dockerfile --tag "$baseline" .
   docker buildx build "${common[@]}" --file Dockerfile.db --tag "$db" .
+  bash tests/container-notices.sh "$app" "$web" "$db" "$baseline"
   for kind in app web baseline db; do
     tag=$(tag_for "$kind")
     test "$(docker image inspect -f '{{.Os}}/{{.Architecture}}' "$tag")" = "linux/$CANDIDATE_ARCH"

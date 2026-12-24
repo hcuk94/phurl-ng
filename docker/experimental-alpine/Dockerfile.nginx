@@ -7,6 +7,7 @@ WORKDIR /var/www/html
 COPY includes/themes/default/style.css includes/themes/default/phurl.js includes/themes/default/enter-url-here.png includes/themes/default/
 COPY images/ images/
 RUN chmod -R a=rX /var/www/html
+COPY --chown=0:0 --chmod=0444 docs/Phurl-2.4.2-LICENSE.txt /usr/share/doc/phurl-ng/Phurl-2.4.2-LICENSE.txt
 USER nginx
 EXPOSE 8080
 HEALTHCHECK --interval=10s --timeout=3s --retries=6 CMD ["wget","-q","--spider","http://127.0.0.1:8080/"]
