@@ -79,7 +79,7 @@ for i in $(seq 1 "$parallel"); do
     case "$result" in
         200) test -z "$winner"; winner=$i ;;
         409) ;;
-        *) echo "Unexpected alias allocation status $result" >&2; exit 1 ;;
+        *) echo "Unexpected alias allocation status $result" >&2; head -c 200 "$tmp/alias-$i.json" >&2; echo >&2; exit 1 ;;
     esac
 done
 test -n "$winner"
