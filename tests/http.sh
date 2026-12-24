@@ -53,6 +53,14 @@ test "$key" != "$second"
 equal "$(status -H "Authorization: Bearer $key" "$base/api/stats.php?alias=api-test")" 401
 equal "$(status -H "Authorization: Bearer $second" "$base/api/stats.php?alias=api-test")" 200
 equal "$(status -b "$cookie" -d "url=https://example.org&response=json&a=test-one" "$base/api/create.php")" 403
+curl -fsS -b "$cookie" "$base/" > "$tmp/native-form"
+grep -q 'id="surlform" method="post" action="/api/create.php"' "$tmp/native-form"
+grep -q 'id="alias-long" type="radio" name="mode" data-mode="long" value="default" checked' "$tmp/native-form"
+equal "$(status -b "$cookie" --data-urlencode "csrf=$csrf" -d 'url=https://example.org/native-form&response=html&mode=custom&a=native-form-test' "$base/api/create.php")" 200
+grep -q 'id="server-short-link"' "$tmp/body"
+grep -q '/native-form-test' "$tmp/body"
+equal "$(status -b "$cookie" --data-urlencode "csrf=$csrf" -d 'url=javascript:alert(1)&response=html&mode=default' "$base/api/create.php")" 400
+grep -q 'Unable to shorten URL' "$tmp/body"
 # Restore the visible shortcode modes and same-owner eligible duplicate reuse.
 get_short() { node -e 'const j=JSON.parse(require("fs").readFileSync(process.argv[1]));console.log(j.url)' "$tmp/body"; }
 equal "$(status -b "$cookie" --data-urlencode "csrf=$csrf" -d 'url=https://example.org/unique-duplicate&response=json' "$base/api/create.php")" 200
