@@ -52,6 +52,22 @@ test "${#second}" = 64
 test "$key" != "$second"
 equal "$(status -H "Authorization: Bearer $key" "$base/api/stats.php?alias=api-test")" 401
 equal "$(status -H "Authorization: Bearer $second" "$base/api/stats.php?alias=api-test")" 200
+# The admin's existing account limit applies to both endpoints, including token rotation.
+equal "$(status -b "$cookie" --data-urlencode "csrf=$csrf" -d 'form=api_limit&data=1' "$base/admin/site.php")" 200
+# A fixed UTC-hour window can reset; an authorized probe consumes its one slot.
+limit_window=$(($(date +%s)/3600))
+status -H "Authorization: Bearer $second" "$base/api/stats.php?alias=api-test" > /dev/null
+if [[ "$limit_window" != "$(($(date +%s)/3600))" ]]; then
+    status -H "Authorization: Bearer $second" "$base/api/stats.php?alias=api-test" > /dev/null
+fi
+equal "$(curl -sS -D "$tmp/limit-headers" -o "$tmp/body" -w '%{http_code}' -H "Authorization: Bearer $second" "$base/api/stats.php?alias=api-test")" 429
+grep -qi '^Retry-After: [1-9][0-9]*' "$tmp/limit-headers"
+grep -q '"11"' "$tmp/body"
+equal "$(curl -sS -D "$tmp/limit-headers" -o "$tmp/body" -w '%{http_code}' -H "Authorization: Bearer $second" -d 'url=https://example.org/rate-fixture&response=json' "$base/api/create.php")" 429
+grep -qi '^Retry-After: [1-9][0-9]*' "$tmp/limit-headers"
+grep -q '"11"' "$tmp/body"
+equal "$(status -b "$cookie" --data-urlencode "csrf=$csrf" -d 'form=api_limit&data=250' "$base/admin/site.php")" 200
+equal "$(status -H "Authorization: Bearer $second" "$base/api/stats.php?alias=api-test")" 200
 equal "$(status -b "$cookie" -d "url=https://example.org&response=json&a=test-one" "$base/api/create.php")" 403
 curl -fsS -b "$cookie" "$base/" > "$tmp/native-form"
 grep -q 'id="surlform" method="post" action="/api/create.php"' "$tmp/native-form"
@@ -122,4 +138,7 @@ curl -sS -I "$base/test-one" | grep -i 'Location: https://example.org'
 equal "$(status -b "$cookie" "$base/admin/logout.php")" 403
 equal "$(status -b "$cookie" --data-urlencode "csrf=$csrf" "$base/admin/logout.php")" 303
 equal "$(status -b "$cookie" "$base/admin/")" 302
+curl -fsS -c "$tmp/anonymous-disabled" "$base/" > "$tmp/anonymous-form"
+anonymous_csrf=$(get_csrf "$tmp/anonymous-form")
+equal "$(status -b "$tmp/anonymous-disabled" --data-urlencode "csrf=$anonymous_csrf" -d 'url=https://example.org/anonymous-fixture&response=json' "$base/api/create.php")" 401
 echo "Original login, shorten, redirect, protected link, and logout workflows passed."

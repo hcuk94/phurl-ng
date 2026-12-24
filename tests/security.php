@@ -24,4 +24,5 @@ for ($n=1;$n<=6;$n++){ db_query("INSERT INTO ".DB_PREFIX."stats (alias,country,c
 $summary=phurl_click_summary('summary-fixture');
 test($summary['clicks']===21 && count($summary['regions'])===5 && $summary['regions'][0]['clicks']===6,'aggregate total includes omitted regions');
 $pdo->rollBack();
+require __DIR__.'/rate-limits.php';
 echo "Security and database smoke passed.\n";
