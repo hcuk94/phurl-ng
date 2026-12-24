@@ -56,18 +56,30 @@ a {
     margin-right:2px;
     position:relative;
 }
-#menu a{
+#menu a, #menu > li > form > button{
     display:block;
     padding:5px;
     color:#000;
     background:#eee;
     text-decoration:none;
+    font:inherit;
+    line-height:inherit;
+    border:0;
+    border-radius:0;
+    cursor:pointer;
 }
-#menu a:hover{
+#menu > li > form { margin:0; padding:0; }
+#menu a:hover, #menu > li > form > button:hover{
     color:#fff;
     background:#000;
     text-decoration:none;
 }
+.shorten-sign-in { text-align:center; }
+.shorten-sign-in #shorten-sign-in-link {
+    display:inline-block; padding:9px 14px; font-weight:bold;
+    border:1px solid #36454f; border-radius:4px; color:#fff; background:#36454f;
+}
+.shorten-sign-in #shorten-sign-in-link:hover { background:#233a4b; }
 #menu ul{
     background:#fff; 
     background:rgba(255,255,255,0);
