@@ -1,0 +1,216 @@
+#!/usr/bin/env bash
+set -euo pipefail
+source "$(dirname -- "${BASH_SOURCE[0]}")/candidate-fixture.sh"
+candidate_require_ci
+: "${RUNNER_TEMP:?Isolated runner required}" "${GITHUB_SHA:?Source revision required}" "${CANDIDATE_ARCH:?Architecture required}"
+case "$(uname -m):$CANDIDATE_ARCH" in x86_64:amd64|aarch64:arm64) ;; *) exit 2 ;; esac
+test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+report="$RUNNER_TEMP/phurl-alpine-report"
+mkdir -p "$report"
+app=phurl-experimental-fpm:local
+web=phurl-experimental-nginx:local
+db=phurl-experimental-db:local
+baseline=phurl-experimental-baseline:local
+image_id(){ docker image inspect -f '{{.Id}}' "$1"; }
+tag_for(){ case "$1" in app) echo "$app";; web) echo "$web";; db) echo "$db";; baseline) echo "$baseline";; *) exit 2;; esac; }
+match_image(){ test "$(image_id "$(tag_for "$1")")" = "$(cat "$report/$1.image-id")"; }
+case "${1:-}" in
+ build)
+  chmod -R go-rwx .
+  test ! -e secrets
+  php_base=$(sed -n 's/^ARG PHP_BASE=//p' docker/experimental-alpine/Dockerfile.fpm)
+  alpine_base=$(sed -n 's/^ARG ALPINE_BASE=//p' docker/experimental-alpine/Dockerfile.nginx)
+  [[ "$php_base" =~ ^php:[a-zA-Z0-9.-]+@sha256:[a-f0-9]{64}$ && "$alpine_base" =~ ^alpine:[0-9.]+@sha256:[a-f0-9]{64}$ ]]
+  printf 'revision=%s\nplatform=linux/%s\nphp_base=%s\nalpine_base=%s\n' "$GITHUB_SHA" "$CANDIDATE_ARCH" "$php_base" "$alpine_base" > "$report/source.txt"
+  printf 'Component\tArchitecture\tImage ID\tLocal bytes\tCompressed archive bytes\n' > "$report/sizes.tsv"
+  common=(--pull --no-cache --load --platform "linux/$CANDIDATE_ARCH" --provenance=false --sbom=false --label "org.opencontainers.image.revision=$GITHUB_SHA")
+  docker buildx build "${common[@]}" --file docker/experimental-alpine/Dockerfile.fpm --build-arg "PHP_BASE=$php_base" --tag "$app" .
+  docker buildx build "${common[@]}" --file docker/experimental-alpine/Dockerfile.nginx --build-arg "ALPINE_BASE=$alpine_base" --tag "$web" .
+  docker buildx build "${common[@]}" --file Dockerfile --tag "$baseline" .
+  docker buildx build "${common[@]}" --file Dockerfile.db --tag "$db" .
+  for kind in app web baseline db; do
+    tag=$(tag_for "$kind")
+    test "$(docker image inspect -f '{{.Os}}/{{.Architecture}}' "$tag")" = "linux/$CANDIDATE_ARCH"
+    id=$(image_id "$tag")
+    printf '%s\n' "$id" > "$report/$kind.image-id"
+    size=$(docker image inspect -f '{{.Size}}' "$tag")
+    archive=$(docker image save "$tag" | gzip -n -6 | wc -c)
+    printf '%s\t%s\t%s\t%s\t%s\n' "$kind" "$CANDIDATE_ARCH" "$id" "$size" "$archive" >> "$report/sizes.tsv"
+    case "$kind" in app|web) pm=(apk --no-network info -v);; *) pm=(dpkg-query -W -f='${binary:Package}\t${Version}\n');; esac
+    docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges:true --entrypoint "${pm[0]}" "$tag" "${pm[@]:1}" > "$report/$kind.packages.txt"
+    test -s "$report/$kind.packages.txt"
+  done
+  docker run --rm --network none --read-only --cap-drop ALL --entrypoint php "$app" -r 'if (!extension_loaded("pdo_mysql")) exit(1); echo PHP_VERSION, " libxml ", LIBXML_DOTTED_VERSION, PHP_EOL;' > "$report/runtime.txt"
+  bash tests/container-notices.sh "$app" "$web" "$db" "$baseline"
+  cat "$report/sizes.tsv" "$report/runtime.txt"
+  ;;
+ scan)
+  tmp=$(mktemp -d "$RUNNER_TEMP/phurl-alpine-trivy.XXXXXXXX")
+  trap 'rm -rf "$tmp"' EXIT
+  touch "$tmp/empty.ignore"
+  printf '{}\n' > "$tmp/empty.yaml"
+  trivy --config "$tmp/empty.yaml" --cache-dir "$tmp" image --download-db-only
+  trivy --config "$tmp/empty.yaml" --cache-dir "$tmp" --version > "$report/trivy-version.txt"
+  for kind in app web baseline db; do
+    tag=$(tag_for "$kind")
+    match_image "$kind"
+    trivy --config "$tmp/empty.yaml" --cache-dir "$tmp" image --skip-db-update --image-src docker --scanners vuln --severity HIGH,CRITICAL \
+      --ignorefile "$tmp/empty.ignore" --ignore-unfixed=false --list-all-pkgs --format json --exit-code 0 --output "$report/$kind.trivy.json" "$tag"
+    jq -e --arg tag "$tag" --arg id "$(cat "$report/$kind.image-id")" --arg arch "$CANDIDATE_ARCH" '
+      .SchemaVersion == 2 and .ArtifactType == "container_image" and .ArtifactName == $tag and
+      .Metadata.ImageID == $id and .Metadata.ImageConfig.os == "linux" and .Metadata.ImageConfig.architecture == $arch and
+      any(.Results[]; .Class == "os-pkgs" and (.Packages | type == "array" and length > 0)) and
+      all(.Results[] | .Vulnerabilities[]?; (.Severity == "HIGH" or .Severity == "CRITICAL") and
+        (.VulnerabilityID | type == "string" and length > 0) and (.PkgName | type == "string" and length > 0))
+    ' "$report/$kind.trivy.json" > /dev/null
+    jq --arg kind "$kind" '[.Results[] | .Vulnerabilities[]?] | {kind: $kind, high: (map(select(.Severity=="HIGH")) | length), critical: (map(select(.Severity=="CRITICAL")) | length), fixable: (map(select((.FixedVersion // "") != "")) | length), critical_ids: (map(select(.Severity=="CRITICAL")|.VulnerabilityID)|unique)}' "$report/$kind.trivy.json" > "$report/$kind.findings.json"
+    trivy --config "$tmp/empty.yaml" --cache-dir "$tmp" convert --format cyclonedx --output "$report/$kind.sbom.cdx.json" "$report/$kind.trivy.json"
+    cat "$report/$kind.findings.json"
+  done
+  {
+    echo '### Experimental image footprint and scan comparison (not release approval)'
+    echo '| Component | Architecture | Image ID | Local bytes | Archive bytes |'
+    echo '|---|---|---|---:|---:|'
+    tail -n+2 "$report/sizes.tsv" | awk -F '\t' '{print "| "$1" | "$2" | "$3" | "$4" | "$5" |"}'
+    echo
+    echo '| Component | HIGH | CRITICAL | Fix reported |'
+    echo '|---|---:|---:|---:|'
+    for kind in app web baseline db; do jq -r '"| \(.kind) | \(.high) | \(.critical) | \(.fixable) |"' "$report/$kind.findings.json"; done
+  } >> "$GITHUB_STEP_SUMMARY"
+  ;;
+ smoke)
+  for kind in app web db; do match_image "$kind"; done
+  project=$(candidate_project_name)
+  candidate_project_is_empty "$project"
+  test ! -e secrets && test ! -L secrets
+  umask 077
+  PHURL_CANDIDATE_OWNER=$(openssl rand -hex 16)
+  export PHURL_CANDIDATE_OWNER
+  [[ $PHURL_CANDIDATE_OWNER =~ ^[a-f0-9]{32}$ ]]
+  override=$(mktemp "$RUNNER_TEMP/phurl-alpine-compose.XXXXXXXX")
+  created_secrets=0
+  started=0
+  comp=(docker compose --project-name "$project" -f compose.yml -f compose.experimental-alpine.yml -f "$override")
+  cleanup() {
+    local status=$?
+    trap - EXIT
+    set +e
+    if ((started)); then
+      if candidate_project_is_owned "$project" "$PHURL_CANDIDATE_OWNER"; then
+        "${comp[@]}" down -v || status=1
+      else
+        status=1
+      fi
+    fi
+    rm -f -- "$override" || status=1
+    if ((created_secrets)); then candidate_cleanup_secrets || status=1; fi
+    exit "$status"
+  }
+  trap cleanup EXIT
+  mkdir -m 700 secrets
+  created_secrets=1
+  cat > "$override" <<'YAML'
+services:
+  app:
+    labels:
+      org.phurl.candidate.fixture: "${PHURL_CANDIDATE_OWNER:?Missing disposable fixture owner}"
+  web:
+    labels:
+      org.phurl.candidate.fixture: "${PHURL_CANDIDATE_OWNER:?Missing disposable fixture owner}"
+  db:
+    labels:
+      org.phurl.candidate.fixture: "${PHURL_CANDIDATE_OWNER:?Missing disposable fixture owner}"
+volumes:
+  db-data:
+    labels:
+      org.phurl.candidate.fixture: "${PHURL_CANDIDATE_OWNER:?Missing disposable fixture owner}"
+networks:
+  front:
+    labels:
+      org.phurl.candidate.fixture: "${PHURL_CANDIDATE_OWNER:?Missing disposable fixture owner}"
+  back:
+    labels:
+      org.phurl.candidate.fixture: "${PHURL_CANDIDATE_OWNER:?Missing disposable fixture owner}"
+YAML
+  export PHURL_ADMIN_USER=testadmin PHURL_ADMIN_EMAIL=admin@example.invalid
+  export PHURL_SITE_URL=https://short.example PHURL_BIND_ADDRESS=127.0.0.1 PHURL_BIND_PORT=18080
+  openssl rand -hex 32 > secrets/database_password
+  openssl rand -hex 32 > secrets/database_root_password
+  chmod 444 secrets/database_password secrets/database_root_password
+  candidate_project_is_empty "$project"
+  started=1
+  "${comp[@]}" up -d --no-build --pull never --wait --wait-timeout 180
+  for kind in app web db; do
+    id=$("${comp[@]}" ps -q "$kind")
+    test "$(docker inspect -f '{{.Image}}' "$id")" = "$(cat "$report/$kind.image-id")"
+    if [[ $kind == app || $kind == web ]]; then
+      test "$("${comp[@]}" exec -T "$kind" id -u)" != 0
+      test "$(docker inspect -f '{{.HostConfig.ReadonlyRootfs}}' "$id")" = true
+      docker inspect -f '{{json .HostConfig.CapDrop}}' "$id" | jq -e 'index("ALL") != null'
+      docker inspect -f '{{json .HostConfig.SecurityOpt}}' "$id" | jq -e 'index("no-new-privileges:true") != null'
+      "${comp[@]}" exec -T "$kind" sh -ec 'test ! -w /var/www/html; test -w /tmp'
+    fi
+    if [[ $kind == web ]]; then
+      docker inspect -f '{{json .HostConfig.PortBindings}}' "$id" | jq -e '."8080/tcp" == [{"HostIp":"127.0.0.1","HostPort":"18080"}]'
+    else test -z "$(docker port "$id")"; fi
+  done
+  "${comp[@]}" exec -T web sh -ec 'test -z "$(find /var/www/html -name "*.php")"; test ! -e /run/secrets/database_password; test ! -e /opt/phurl'
+  "${comp[@]}" exec -T app sh -ec 'test -r /run/secrets/database_password; test ! -w /opt/phurl; test ! -e /run/secrets/database_root_password'
+  "${comp[@]}" exec -T app php /opt/phurl/migrate.php --check
+  printf '%s\n' ci-strong-test-password-only | "${comp[@]}" exec -T app php /opt/phurl/create-admin.php
+  export BASE_URL=http://127.0.0.1:18080
+  bash tests/http.sh
+  bash tests/admin-links.sh
+  "${comp[@]}" exec -T app php < tests/admin-users-fixture.php
+  bash tests/admin-users.sh
+  PHURL_CONCURRENCY_TEST=1 bash tests/concurrency.sh
+  for path in /phurl3db.sql /includes/config.php /includes/functions.php /includes/UrlPolicy.php /includes/country-attribution.php /includes/DestinationReputation.php /includes/stats-geography.php /includes/data/world-countries.json /includes/theme-asset.php /admin/unknown.php /api/unknown.php /go.php /VERSION /.git/config /opt/phurl/create-admin.php /opt/phurl/migrate.php /does-not-exist /includes/../includes/config.php /%2e%2e/includes/config.php '/includes//config.php' /admin/login.php/extra /api/create.php%2f; do
+    actual=$(curl --path-as-is -s -o /dev/null -w '%{http_code}' "$BASE_URL$path")
+    # nginx rejects traversal above the root in its parser with 400 before evaluating locations.
+    expected=404
+    [[ "$path" != '/%2e%2e/includes/config.php' ]] || expected=400
+    if [[ "$actual" != "$expected" ]]; then echo "Private/invalid route unexpectedly returned $actual (expected $expected): $path"; exit 1; fi
+  done
+  # Real browser on x86_64, where hosted Chrome is available.
+  if [[ $CANDIDATE_ARCH == amd64 ]]; then
+    "${comp[@]}" exec -T app php -r 'require "/var/www/html/includes/config.php"; require "/var/www/html/includes/functions.php"; db_connect(); db_query("UPDATE ".DB_PREFIX."options SET value=? WHERE `option`=?", ["https://localhost:18443","site_url"]);'
+    PHURL_BROWSER_FIXTURE_CONTAINER="$("${comp[@]}" ps -q app)" node tests/browser.mjs
+  fi
+  # Test local policy with the actual FPM/Nginx transport, not the Apache
+  # fixture. Only the known synthetic owner and verified owned project may
+  # be used; recreate the app with its exact image, never the web or DB.
+  candidate_project_is_owned "$project" "$PHURL_CANDIDATE_OWNER"
+  "${comp[@]}" exec -T app php -r '
+    require "/var/www/html/includes/config.php";require "/var/www/html/includes/functions.php";db_connect();
+    $owner=db_query("SELECT apiKey FROM ".DB_PREFIX."users WHERE uname=? AND email=?",["testadmin","admin@example.invalid"])->fetchColumn();
+    if(!$owner)exit(1);
+    insert_url("https://blocked.example.invalid/fixture","alpine-reputation","",$owner);
+    insert_url("https://allowed.example.invalid/fixture","alpine-allowed","",$owner);
+  '
+  test "$(curl --noproxy '*' -s -o /dev/null -w '%{http_code}' -I "$BASE_URL/alpine-reputation")" = 302
+  web_before=$("${comp[@]}" ps -q web)
+  db_before=$("${comp[@]}" ps -q db)
+  PHURL_REPUTATION_DENY_HOSTS=blocked.example.invalid "${comp[@]}" up -d --no-build --pull never --no-deps --force-recreate --wait app
+  test "$(docker inspect -f '{{.Image}}' "$("${comp[@]}" ps -q app)")" = "$(cat "$report/app.image-id")"
+  test "$("${comp[@]}" ps -q web)" = "$web_before"
+  test "$("${comp[@]}" ps -q db)" = "$db_before"
+  # DNS re-resolution is bounded by nginx's 10s cache. Retry only a
+  # temporary upstream 502 while the exact app is starting.
+  actual=''
+  for i in {1..15}; do
+    actual=$(curl --noproxy '*' -sS -o /dev/null -w '%{http_code}' "$BASE_URL/alpine-reputation")
+    [[ "$actual" == 502 ]] || break
+    sleep 1
+  done
+  test "$actual" = 404
+  test "$(curl --noproxy '*' -sS -o /dev/null -w '%{http_code}' -I "$BASE_URL/alpine-allowed")" = 302
+  test "$(curl --noproxy '*' -sS -o /dev/null -w '%{http_code}' "$BASE_URL/alpine-reputation-")" = 404
+  "${comp[@]}" exec -T app php -r '
+    require "/var/www/html/includes/config.php";require "/var/www/html/includes/functions.php";
+    if(phurl_click_summary("alpine-reputation")["clicks"]!==0)exit(1);
+  '
+  echo 'Exact FPM local reputation policy blocks without counting; web and DB untouched.'
+  printf 'Native FPM/nginx HTTP, quota/concurrency, local reputation, route isolation, attribution, schema readiness, permissions and image identity checks passed.\n' > "$report/smoke.txt"
+  ;;
+ *) exit 2;;
+esac
