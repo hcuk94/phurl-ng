@@ -91,7 +91,8 @@ curl -fsS -D "$tmp/api-headers" -o "$tmp/api-json" -H "Authorization: Bearer $ke
 grep -qi "^Content-Type: application/json" "$tmp/api-headers"
 grep -qi "^X-Content-Type-Options: nosniff" "$tmp/api-headers"
 node -e 'const r=JSON.parse(require("fs").readFileSync(process.argv[1])); if (r.code!=="200" || !r.url.endsWith("/api-test") || "api" in r.data || "password" in r.data || "ip" in r.data) process.exit(1);' "$tmp/api-json"
-equal "$(status -H "Authorization: Bearer $key" -d "url=example.org&response=json&a=scheme-test" "$base/api/create.php")" 200
+equal "$(status -H "Authorization: Bearer $key" -d "url=example.org&response=browser-json&a=scheme-test" "$base/api/create.php")" 200
+node -e 'const r=JSON.parse(require("fs").readFileSync(process.argv[1])); if(r.destination!=="https://example.org" || !r.url.endsWith("/scheme-test"))process.exit(1)' "$tmp/body"
 curl -sS -I "$base/scheme-test" | grep -i "Location: https://example.org"
 # Unconfigured installations never trust a visitor-controlled country header.
 equal "$(status -H 'X-Phurl-Country: GB' -H 'X-Forwarded-For: 127.0.0.1' "$base/scheme-test")" 302

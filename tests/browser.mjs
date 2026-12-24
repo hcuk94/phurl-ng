@@ -71,9 +71,10 @@ try {
   await waitFor("innerWidth===375");
   assert.equal(await evaluate("document.documentElement.scrollWidth<=innerWidth && document.querySelector('#url-box').getBoundingClientRect().right<=innerWidth"),true,'No horizontal overflow on narrow home screen');
   await call('Emulation.clearDeviceMetricsOverride');
-  await evaluate(`(()=>{document.querySelector('#custom-alias').value='browser-test';document.querySelector('#url').value='https://example.org/browser-fixture';document.querySelector('#button').click();})()`);
+  await evaluate(`(()=>{document.querySelector('#custom-alias').value='browser-test';document.querySelector('#url').value='example.org/browser-fixture';document.querySelector('#button').click();})()`);
   await waitFor("document.querySelector('#url').value === 'https://localhost:18443/browser-test'");
   assert.equal(await evaluate("!document.querySelector('#shorten-result').hidden && document.querySelector('#result-short').href==='https://localhost:18443/browser-test' && Number(document.querySelector('#result-short-length').textContent)>0"),true);
+  assert.equal(await evaluate("document.querySelector('#result-original').textContent==='https://example.org/browser-fixture' && Number(document.querySelector('#result-original-length').textContent)===[...'https://example.org/browser-fixture'].length && Number(document.querySelector('#result-short-length').textContent)===[...document.querySelector('#result-short').textContent].length"),true,'Character count compares complete normalized URLs including the scheme');
   assert.equal(await evaluate("fetch('/includes/jquery.js').then(r=>r.status)"),404);
   assert.equal(await evaluate("fetch('/includes/themes/default/jquery.js').then(r=>r.status)"),404);
   assert.equal(await evaluate("fetch('/includes/data/world-countries.json').then(r=>r.status)"),404,'Map data is packaged for server rendering, not an extra direct route');

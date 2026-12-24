@@ -3,7 +3,7 @@ require_once __DIR__.'/../includes/config.php';
 require_once __DIR__.'/../includes/functions.php';
 db_connect();
 header('Cache-Control: no-store');
-$response = match (request_string($_POST['response'] ?? '')) {'json'=>'json','html'=>'html',default=>'text'};
+$response = match (request_string($_POST['response'] ?? '')) {'json'=>'json','browser-json'=>'browser-json','html'=>'html',default=>'text'};
 $submittedDestination='';
 function respond_create($error, $url = null, $status = 400) {
     global $response,$submittedDestination;
@@ -23,8 +23,8 @@ function respond_create($error, $url = null, $status = 400) {
         <p><?php echo htmlspecialchars($settingsMessages[$error] ?? $messages[$error] ?? 'Please try again.',ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8'); ?></p>
         <?php else: ?>
         <h3>Short URL has been created!</h3>
-        <p>Original address: <?php echo htmlspecialchars($submittedDestination,ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8'); ?> (<?php echo htmlspecialchars((string)strlen($submittedDestination),ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8'); ?> characters)</p>
-        <p>Short URL: <a id="server-short-link" href="<?php echo htmlspecialchars($url,ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8'); ?>"><?php echo htmlspecialchars($url,ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8'); ?></a> (<?php echo htmlspecialchars((string)strlen($url),ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8'); ?> characters)</p>
+        <p>Original address: <?php echo htmlspecialchars($submittedDestination,ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8'); ?> (<?php echo htmlspecialchars((string)(preg_match_all('/./us',$submittedDestination) ?: strlen($submittedDestination)),ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8'); ?> characters)</p>
+        <p>Short URL: <a id="server-short-link" href="<?php echo htmlspecialchars($url,ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8'); ?>"><?php echo htmlspecialchars($url,ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8'); ?></a> (<?php echo htmlspecialchars((string)(preg_match_all('/./us',$url) ?: strlen($url)),ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8'); ?> characters)</p>
         <p><a href="<?php echo htmlspecialchars((string)parse_url($url,PHP_URL_PATH).'-',ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8'); ?>">View statistics</a></p>
         <?php endif; ?>
         <p><a href="/">Shorten another URL</a></p>
@@ -33,8 +33,10 @@ function respond_create($error, $url = null, $status = 400) {
         include __DIR__.'/../includes/themes/default/footer.php';
         exit;
     }
-    if ($response==='json') {
-        phurl_send_json($url === null ? ['code'=>(string)$status,'error'=>[$error]] : ['code'=>'200','url'=>$url]);
+    if ($response==='json' || $response==='browser-json') {
+        $payload=$url===null ? ['code'=>(string)$status,'error'=>[$error]] : ['code'=>'200','url'=>$url];
+        if ($url!==null && $response==='browser-json') { $payload['destination']=$submittedDestination; }
+        phurl_send_json($payload);
     }
     header('Content-Type: text/plain; charset=UTF-8');
     echo $url === null ? "error: ".$error."\n" : $url."\n";

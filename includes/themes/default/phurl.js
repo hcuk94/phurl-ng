@@ -212,7 +212,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (mode === 'custom' && !alias) { window.alert('Enter a custom alias.'); aliasField?.focus(); return; }
         const token = document.querySelector('meta[name="csrf-token"]').content;
         const original = field.value;
-        const data = new URLSearchParams({url: original, a: alias, response: 'json', csrf: token, mode});
+        const data = new URLSearchParams({url: original, a: alias, response: 'browser-json', csrf: token, mode});
         if (expiryField?.value) data.set('expire_date', expiryField.value);
         if (passwordField?.value) data.set('password', passwordField.value);
         // Preserve protection if the request fails or its outcome is uncertain.
@@ -231,15 +231,15 @@ document.addEventListener('DOMContentLoaded', () => {
                 throw new Error(settingsMessages[result.error?.[0]] || messages[result.error?.[0]] || (reply.status===403 ? 'Request expired. Reload the page and try again.' : 'Unable to shorten URL. Please try again.'));
             }
             const parsed = new URL(result.url);
-            if (parsed.origin !== window.location.origin) throw new Error('Invalid short URL.');
+            if (parsed.origin !== window.location.origin || typeof result.destination !== 'string' || result.destination.length === 0) throw new Error('Invalid shortening response.');
             if (passwordField) passwordField.value = '';
             short = parsed.href;
             field.value = short; field.select();
             if (resultPanel) {
-                document.getElementById('result-original').textContent = original;
-                document.getElementById('result-original-length').textContent = String([...original].length);
+                document.getElementById('result-original').textContent = result.destination;
+                document.getElementById('result-original-length').textContent = String([...result.destination].length);
                 const shortLink = document.getElementById('result-short'); shortLink.href = parsed.href; shortLink.textContent = short;
-                document.getElementById('result-short-length').textContent = String(short.length);
+                document.getElementById('result-short-length').textContent = String([...short].length);
                 resultPanel.hidden = false;
             }
             if (button) button.style.display = 'none';
