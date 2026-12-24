@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__.'/UrlPolicy.php';
 require_once __DIR__.'/country-attribution.php';
+require_once __DIR__.'/DestinationReputation.php';
 // Session defaults apply before any HTML is sent.
 ini_set('display_errors', '0');
 ini_set('session.use_strict_mode', '1');
@@ -267,7 +268,16 @@ function get_link($alias) {
     if (db_num_rows($result) !== 1) { return false; }
     $link = db_fetch_assoc($result);
     if (!$link || $link['url'] === '' || ($link['expire_date'] !== null && $link['expire_date'] !== '0000-00-00 00:00:00' && strtotime($link['expire_date']) <= time())) { return false; }
+    if (destination_reputation($link['url']) !== \Phurl\Security\ReputationVerdict::Allowed) { return false; }
     return $link;
+}
+function destination_reputation(string $destination): \Phurl\Security\ReputationVerdict {
+    static $policy = null;
+    if ($policy === null) {
+        $raw = getenv('PHURL_REPUTATION_DENY_HOSTS');
+        $policy = \Phurl\Security\LocalHostDenylist::fromConfiguration($raw === false ? '' : $raw);
+    }
+    return $policy->evaluate($destination);
 }
 function record_click($code) {
     // Only store a coarse country code from an explicitly trusted offline proxy,
@@ -286,7 +296,7 @@ function phurl_click_summary(string $code): array {
     return ['clicks'=>$total,'regions'=>$regions];
 }
 function resolve_link($link) {
-    if (!$link || !valid_destination($link['url'])) {
+    if (!$link || !valid_destination($link['url']) || destination_reputation($link['url']) !== \Phurl\Security\ReputationVerdict::Allowed) {
         http_response_code(404);
         exit('Link not found.');
     }

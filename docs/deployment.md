@@ -197,6 +197,7 @@ changing environment variables.
 | `PHURL_RATE_GUEST_SOURCE_LIMIT` | `20` | Per-source guest quota, capped by `api_limit`. |
 | `PHURL_COUNTRY_SOURCE` | unset | Optional `offline_proxy` mode; see [country attribution](country-attribution.md). |
 | `PHURL_COUNTRY_TRUSTED_PEERS` | unset | Exact trusted ingress transport addresses only; no CIDRs. |
+| `PHURL_REPUTATION_DENY_HOSTS` | unset | Optional bounded comma-separated ASCII DNS host list, including subdomains; [local policy](local-reputation.md). |
 | `PHURL_DB_PREFIX` | `phurl_` | Native config table-prefix override. The provided schema and Compose stack use phurl_; custom schema preparation is not part of quickstart. |
 
 The Compose DB uses `MARIADB_DATABASE=phurl3`, `MARIADB_USER=phurl`,

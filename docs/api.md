@@ -146,7 +146,7 @@ owner and matching expiry. Protected creation never reuses a prior link. Explici
 cross-owner or anonymous duplicate reuse is not allowed. Recreating with an
 already-reserved explicit alias returns a conflict, including after deletion.
 Creation-side password and expiry are supported atomically for active accounts;
-custom privacy and reputation metadata are not supported at this revision.
+custom privacy and remote reputation metadata are not supported at this revision. An optional [local DNS host denylist](local-reputation.md) may reject destinations at creation and resolution.
 
 ```bash
 curl --silent --show-error --fail-with-body \
@@ -245,6 +245,8 @@ for example:
 | 400 | `04` | Destination is on configured shortener hostname (create). |
 | 400 | `05` | Invalid alias or mode combination (create). |
 | 400 | `14`, `15` | Invalid/past expiry or invalid password. |
+| 403 | `12` | Destination blocked under the optional local DNS-host policy. |
+| 503 | `13` | Local safety policy cannot evaluate the destination or is misconfigured. |
 | 403 | `16` | Anonymous request attempts password/expiry protection. |
 | 401 | `08` | Authentication missing/invalid or account suspended; for create also if CSRF-authenticated browser has no permitted user/anonymous access. |
 | 403 | plain response | A browser POST failed CSRF validation. Bearer clients do not need a browser CSRF token. |

@@ -60,8 +60,11 @@ shortener's reputation depends on its operators as well as the code.
 Use synthetic reports and links only. Do not click or contact a suspected
 malicious destination to investigate it. Inspect the stored destination and
 its hostname in the Site URLs list as text, and record the short-link
-identifier. Current code has no automated reputation service, public abuse
-intake, reversible quarantine or moderator case history.
+identifier. The optional [local DNS host denylist](local-reputation.md) blocks matching
+DNS hosts and subdomains at creation and resolution. It does not fetch or
+resolve destinations; literal IPs and allowed non-web schemes are outside this
+list. Malformed nonempty policy fails closed. There is no remote reputation
+service, public abuse intake, per-link quarantine or moderator case history.
 
 For a link that should simply expire, the owner can set an expiry (UTC) from
 its stats page. Owners can recover expired, undeleted links through Edit
@@ -119,7 +122,7 @@ it, and how deletion/restore affect it before using real data.
 
 | Work | Goal |
 | --- | --- |
-| [#30 URL reputation](https://github.com/hcuk94/phurl-ng/issues/30) | Privacy-conscious screening at creation and periodic rechecks, provider outage policy and safe handling of unknown verdicts; no direct untrusted destination fetching. |
+| [#30 URL reputation](https://github.com/hcuk94/phurl-ng/issues/30) | Extend the optional local host denylist with privacy-conscious configurable screening, periodic rechecks and outage behavior; no direct untrusted destination fetching. |
 | [#32 Abuse/moderation](https://github.com/hcuk94/phurl-ng/issues/32) | Report intake, reversible quarantine and moderation audit trail. |
 | [#33 Abuse limits](https://github.com/hcuk94/phurl-ng/issues/33) | Risk-triggered challenge and broader abuse controls beyond the implemented fair quotas. |
 | [#36 Private stats/preview](https://github.com/hcuk94/phurl-ng/issues/36) | Separate access to statistics from redirect protection, safe destination preview. |

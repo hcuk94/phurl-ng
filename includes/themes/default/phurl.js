@@ -181,6 +181,8 @@ document.addEventListener('DOMContentLoaded', () => {
             if (!reply.ok) {
                 const settingsMessages = {'14':'Enter a valid future expiry in UTC.','15':'Link password must be 12–512 bytes.','16':'Sign in to set a link password or expiry.'};
                 const messages = {'01':'Enter a web address.','02':'Enter a supported destination URL.','04':'You cannot shorten an address from this site.','05':'Choose a valid shortening option and alias.','06':'This alias is already reserved.','08':'Sign in to shorten a URL; anonymous creation may be disabled.','11':'Shortening limit reached. Please try again later.'};
+                messages['12']='Destination unavailable under the site safety policy.';
+                messages['13']='Link safety checks unavailable. Please try again later.';
                 throw new Error(settingsMessages[result.error?.[0]] || messages[result.error?.[0]] || (reply.status===403 ? 'Request expired. Reload the page and try again.' : 'Unable to shorten URL. Please try again.'));
             }
             const parsed = new URL(result.url);

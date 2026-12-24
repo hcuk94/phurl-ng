@@ -14,6 +14,8 @@ function respond_create($error, $url = null, $status = 400) {
         define('PHURL',true);
         include __DIR__.'/../includes/themes/default/header.php';
         $messages=['01'=>'Enter a web address.','02'=>'Enter a supported destination address.','04'=>'You cannot shorten an address from this site.','05'=>'Choose a valid shortening format and alias.','06'=>'This alias is already reserved.','07'=>'Use the shortening form.','08'=>'Sign in to shorten a URL.','11'=>'Shortening limit reached. Please try again later.'];
+        $messages['12']='Destination unavailable under the site safety policy.';
+        $messages['13']='Link safety checks unavailable. Please try again later.';
         ?>
         <section class="stats-panel" id="server-shorten-result">
         <?php if ($url===null): ?>
@@ -57,6 +59,9 @@ if ($url === '') { respond_create('01'); }
 // This URL is stored and used only for a client redirect, never a server-side request.
 if (!preg_match('~^[a-z][a-z0-9+.-]*:~i', $url)) { $url = 'https://'.$url; } // nosemgrep: php.lang.security.injection.tainted-url-host.tainted-url-host
 if (!valid_destination($url)) { respond_create('02'); }
+$reputation = destination_reputation($url);
+if ($reputation === \Phurl\Security\ReputationVerdict::Blocked) { respond_create('12', null, 403); }
+if ($reputation === \Phurl\Security\ReputationVerdict::Unavailable) { respond_create('13', null, 503); }
 $submittedDestination=$url;
 if (strcasecmp((string)parse_url($url, PHP_URL_HOST), (string)get_hostname()) === 0) { respond_create('04'); }
 if ($alias !== '' && !valid_alias($alias)) { respond_create('05'); }
