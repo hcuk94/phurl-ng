@@ -12,7 +12,8 @@ function respond_create($error, $url = null, $status = 400) {
         header('Content-Type: text/html; charset=UTF-8');
         define('PHURL',true);
         include __DIR__.'/../includes/themes/default/header.php';
-        $messages=['01'=>'Enter a web address.','02'=>'Enter a valid HTTP or HTTPS address.','04'=>'You cannot shorten an address from this site.','05'=>'Choose a valid shortening format and alias.','06'=>'This alias is already reserved.','07'=>'Use the shortening form.','08'=>'Sign in to shorten a URL.','11'=>'Shortening limit reached. Please try again later.'];
+        $messages=['01'=>'Enter a web address.','02'=>'Enter a supported destination address.','04'=>'You cannot shorten an address from this site.','05'=>'Choose a valid shortening format and alias.','06'=>'This alias is already reserved.','07'=>'Use the shortening form.','08'=>'Sign in to shorten a URL.','11'=>'Shortening limit reached. Please try again later.'];
+        $messages['12']='Destination unavailable under the site safety policy.';
         ?>
         <section class="stats-panel" id="server-shorten-result">
         <?php if ($url===null): ?>
@@ -68,8 +69,12 @@ if ($alias !== '' && (code_exists($alias) || alias_exists($alias))) {
 // Limit this to the same authenticated owner, and exclude protected, expired
 // or deleted links. Never reveal another user's or an anonymous prior link.
 if ($mode === 'default' && $alias === '' && db_query("SELECT id FROM ".DB_PREFIX."users WHERE apiKey=? AND id<>1 AND suspended='0'", [$apiKey])->fetchColumn() !== false) {
-    $existing = db_fetch_assoc(db_query("SELECT code,alias FROM ".DB_PREFIX."urls WHERE api=? AND BINARY url=? AND url<>'' AND password='' AND (expire_date IS NULL OR expire_date>NOW()) ORDER BY id LIMIT 1", [$apiKey,$url]));
+    $existing = db_fetch_assoc(db_query("SELECT id,code,alias FROM ".DB_PREFIX."urls WHERE api=? AND BINARY url=? AND url<>'' AND password='' AND (expire_date IS NULL OR expire_date>NOW()) ORDER BY id LIMIT 1", [$apiKey,$url]));
     if ($existing) {
+        // Never return a quarantined short link as a successful duplicate.
+        if (link_is_quarantined($existing['id'])) {
+            $pdo->rollBack(); respond_create('12', null, 403);
+        }
         $pdo->commit();
         $code = $existing['alias'] !== '' ? $existing['alias'] : $existing['code'];
         respond_create(null, rtrim(get_phurl_option('site_url'), '/').'/'.$code);
