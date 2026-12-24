@@ -11,6 +11,9 @@ grep -qiE '^Location: /admin/
 ?$' "$tmp/admin-redirect"
 # The rendered asset URLs are content-addressed, and stale fingerprints never serve new bytes.
 curl -fsS "$base/" > "$tmp/asset-home"
+grep -q 'id="shorten-sign-in-link"' "$tmp/asset-home"
+! grep -q 'id="surlform"' "$tmp/asset-home"
+! grep -q 'id="bookmarklets"' "$tmp/asset-home"
 for pair in 'style css' 'phurl js'; do
   read -r stem ext <<< "$pair"
   path=$(grep -oE "/includes/themes/default/$stem\\.[a-f0-9]{64}\\.$ext" "$tmp/asset-home" | head -1)
@@ -235,6 +238,8 @@ curl -sS -I "$base/native-atomic" | grep -qi '^Location: /password.php?alias=nat
 # A guest cannot set management-only fields even if anonymous creation is enabled.
 equal "$(status -b "$cookie" --data-urlencode "csrf=$csrf" -d 'form=user_sett&data=01' "$base/admin/site.php")" 200
 curl -fsS -c "$tmp/atomic-anon" "$base/" > "$tmp/atomic-anon-form"
+grep -q 'id="surlform"' "$tmp/atomic-anon-form"
+grep -q 'id="bookmarklets"' "$tmp/atomic-anon-form"
 ! grep -q 'name="expire_date"' "$tmp/atomic-anon-form"
 anon_settings_csrf=$(get_csrf "$tmp/atomic-anon-form")
 equal "$(status -b "$tmp/atomic-anon" --data-urlencode "csrf=$anon_settings_csrf" --data-urlencode 'password=ci-not-anonymous-password' -d 'url=https://example.invalid/anonymous-atomic&a=anonymous-atomic&response=json' "$base/api/create.php")" 403
