@@ -50,7 +50,11 @@ avoid this. For deployments requiring distinct guest identities behind a proxy,
 operators may configure trusted-proxy resolution at the web-server layer (e.g.
 Apache mod_remoteip, restricted to the exact ingress addresses) and block direct
 access to the origin. Ensure the ingress overwrites untrusted client headers.
-Without that protection the default shared-peer behavior is deliberately safer.
+Do not rewrite the application-side REMOTE_ADDR if using
+[trusted offline country attribution](country-attribution.md), which requires
+the actual transport peer identity. In that mode keep shared application guest
+buckets and enforce distinct per-client quotas at the trusted ingress.
+Without appropriate protection the default shared-peer behavior is deliberately safer.
 Also rate-limit at the trusted ingress, including unauthorized and non-API
 requests; the application-level limiter does not replace infrastructure controls.
 
