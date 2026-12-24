@@ -16,3 +16,28 @@ The override includes the same DB fixture as the default stack. Do not point it 
 The nginx route allowlist deliberately mirrors the existing Apache allowlist and permits PHP scripts by fixed names only. If routes change, both configurations need regression tests. The candidate invokes the existing HTTP/admin suite, concurrent quota/allocation/redirect checks, an explicit denied-route matrix and actual local reputation evaluation in the same FPM image. The browser test runs on AMD64, including charts, privacy scopes and password retry protection. Both native builds retain package inventory, SBOMs, raw scan results and image sizes. Report generation is not security approval.
 
 Before any default-runtime change or publishing: use exact platform digest security gates (#44), review all reported findings and library versions, complete integrated backup/upgrade and migration tests (#37), verify headers and proxy edge cases including trusted proxies and opt-in offline country attribution, load/latency and cold-start benchmarking, review process lifecycle/restart behavior, and agree on deployment/rollback docs and release approvals. No registry push or deploy is implemented here.
+
+## Same-volume transition rehearsal (synthetic CI only)
+
+On both native architectures the isolated candidate now rehearses the
+FPM/nginx → incumbent Apache → FPM/nginx sequence with the same verified
+database image and exact named synthetic volume. It stops writers and
+gracefully stops the database, removes **containers only** (not the volume),
+then starts the other topology from already built exact images without
+pulling or rebuilding. A complete deterministic logical database digest is
+compared before and after each transition, the schema check passes, retained
+protected, policy-blocked and ordinary links behave correctly, and only
+the correct frontend publishes the loopback port. The final FPM topology
+has a private back network; the DB and FPM have no published ports.
+
+This measures cold transition/reversal, not zero downtime, a production
+migration or a reason to re-use the disposable CI commands on real data.
+A real cutover needs a verified independent backup, traffic maintenance
+window, exact image/configuration evidence, and explicit operator approval.
+Recreating the DB **container** for a network change is not the same as
+deleting or migrating its named data volume. Never use down -v on a
+retained deployment. The incumbent Apache image remains vulnerable in
+reported comparison scans, so rollback to it is a distinct risk decision;
+after supported-runtime promotion prefer an earlier verified FPM/web pair.
+Schema-changing releases require their own separate backup/restore and
+explicit migration plan; this rehearsal uses a single compatible schema.
