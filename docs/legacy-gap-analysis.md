@@ -23,10 +23,26 @@ copy its obsolete database/authentication implementation.
 | Mailto and several other legacy URL schemes | Explicit HTTP(S)-only safety boundary | Evaluate each scheme separately, with strict standards and abuse controls; never restore unrestricted or executable schemes. |
 | Version notification in admin | Removed unsafe remote HTTP lookup | Replaced by the Phurl-ng SemVer/GitHub Releases checker: explicit administrator request, fixed verified HTTPS origin and cached result. |
 | Web installation wizard with generated credentials/config | Replaced by container setup and private CLI initialization | Preserve secure operator setup; do not revive the web wizard that stored plaintext credentials and generated PHP source. |
-| 2.4.2 SQL schema and historical URLs | New schema supports multiple accounts, API keys, expiry and stats | Provide a separately tested migration path for validated historical data; do not import plaintext administrator credentials or obsolete secrets. |
+| 2.4.2 SQL schema and historical URLs | New schema supports multiple accounts, API keys, expiry and stats | The [data-only migration CLI](import-legacy-242.md) preflights a bounded 2.4.2 export, preserves supported codes/aliases/timestamps under an explicit active owner and uses transactional application. No old credentials or executable config/SQL are imported. |
 | 301 redirects and unknown alias returned home | HTTP 302/no-store and 404 for absent/expired aliases | Deliberately retain reversible, uncached redirects and explicit missing-link status; evaluate legacy direct redirect endpoint only if migration evidence requires it. |
 
 Additional 3.0 capabilities, such as account ownership, protected links,
 expiry, statistics and API authentication, remain supported. Restore
 features in small reviewed changes with regression tests; never undo
 the security boundaries just to reproduce unsafe historical behavior.
+
+## Interface parity audit
+
+The archived 2.4.2 release has a public shortening form and result, two
+bookmarklets, a linked site title, a single administrator sign-in, and an
+administrator search/listing/delete/pagination view. The modern theme retains
+those workflows: labelled native form fields and an explicit custom-alias
+option; a shortening result and copyable short URL; safe fragment bookmarklet
+prefill; linked site title; responsive login and user registration; scoped
+search, table headings, filtered paging and confirmed deletion. The 3.0
+account/expiry/password/statistics views are later additions, not missing
+2.4.2 features. The historical installer is intentionally replaced by secure
+container and CLI setup; the admin version notification is replaced by the
+explicit GitHub Releases action. Redirect status and missing/expired URL
+behavior remain deliberately uncached and safer. Responsive polishing beyond
+these original workflows is a separate modernization task.
