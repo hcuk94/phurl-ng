@@ -1,4 +1,6 @@
 <?php
+require_once __DIR__.'/UrlPolicy.php';
+require_once __DIR__.'/country-attribution.php';
 // Session defaults apply before any HTML is sent.
 ini_set('display_errors', '0');
 ini_set('session.use_strict_mode', '1');
@@ -219,20 +221,13 @@ function require_csrf() {
     }
 }
 function valid_alias($alias) {
-    return is_string($alias) && preg_match('/^[a-zA-Z0-9_](?:[a-zA-Z0-9_-]{0,38}[a-zA-Z0-9_])?$/D', $alias)
-        && !in_array(strtolower($alias), ['admin','api','assets','includes','images','index','go','password','password_reset','update_url'], true);
+    return \Phurl\Links\UrlPolicy::validAlias($alias);
 }
 function valid_web_destination($url) {
-    if (!is_string($url) || strlen($url) > 4096 || preg_match('/[\x00-\x20\x7f\\\\]/', $url)) { return false; }
-    $parts = parse_url($url);
-    if (!$parts || !isset($parts['scheme'], $parts['host']) || isset($parts['user']) || isset($parts['pass'])) { return false; }
-    return in_array(strtolower($parts['scheme']), ['http','https'], true) && filter_var($url, FILTER_VALIDATE_URL) !== false;
+    return \Phurl\Links\UrlPolicy::validWebDestination($url);
 }
-// A deliberately conservative subset of RFC 6068: one plain ASCII mailbox.
-// No escaped bytes, list of recipients, message headers, subject or body.
 function valid_mailto_destination($url) {
-    if (!is_string($url) || strlen($url)>261 || !preg_match('~^mailto:([A-Za-z0-9._+-]+@[A-Za-z0-9.-]+)$~iD', $url, $matches)) { return false; }
-    return filter_var($matches[1], FILTER_VALIDATE_EMAIL) !== false;
+    return \Phurl\Links\UrlPolicy::validMailtoDestination($url);
 }
 function valid_destination($url) {
     return valid_web_destination($url) || (PHURL_ALLOW_MAILTO && valid_mailto_destination($url));
@@ -271,8 +266,10 @@ function get_link($alias) {
     return $link;
 }
 function record_click($code) {
-    // Keep aggregate statistics without forwarding user data to external services.
-    db_query("INSERT INTO ".DB_PREFIX."stats (alias,country,clicks) SELECT code, 'Unknown', 1 FROM ".DB_PREFIX."urls WHERE BINARY code=? AND url<>'' ON DUPLICATE KEY UPDATE clicks=clicks+1", [$code]);
+    // Only store a coarse country code from an explicitly trusted offline proxy,
+    // or Unknown. Never store visitor addresses or forward them for analytics.
+    $country=phurl_click_country($_SERVER);
+    db_query("INSERT INTO ".DB_PREFIX."stats (alias,country,clicks) SELECT code, ?, 1 FROM ".DB_PREFIX."urls WHERE BINARY code=? AND url<>'' ON DUPLICATE KEY UPDATE clicks=clicks+1", [$country,$code]);
 }
 function phurl_click_summary(string $code): array {
     $rows=db_query("SELECT country,SUM(clicks) AS clicks,SUM(SUM(clicks)) OVER () AS total FROM ".DB_PREFIX."stats WHERE BINARY alias=? GROUP BY country ORDER BY clicks DESC,country ASC LIMIT 5", [$code]);

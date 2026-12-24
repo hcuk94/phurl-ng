@@ -1,15 +1,16 @@
 #!/usr/bin/env bash
 set -euo pipefail
 # Run only against a disposable, loopback-bound CI instance. No redirect is followed.
-if [[ "${PHURL_CONCURRENCY_TEST:-}" != 1 ]]; then
-    echo 'Run only with PHURL_CONCURRENCY_TEST=1 against a disposable test instance.' >&2
+if [[ "${GITHUB_ACTIONS:-}" != true || "${PHURL_CONCURRENCY_TEST:-}" != 1 ]]; then
+    echo 'Run only in an explicitly enabled disposable GitHub Actions instance.' >&2
     exit 1
 fi
 base=${BASE_URL:-http://localhost:18080}
-if [[ ! "$base" =~ ^http://(localhost|127\.0\.0\.1):[0-9]+$ ]]; then
+if [[ "$base" != http://localhost:18080 && "$base" != http://127.0.0.1:18080 ]]; then
     echo 'Concurrency smoke requires an isolated loopback HTTP instance.' >&2
     exit 1
 fi
+umask 077
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 run_id="race-$(openssl rand -hex 6)"
@@ -26,6 +27,9 @@ http -f -c "$cookie" "$base/admin/login.php" > "$tmp/login"
 csrf=$(get_csrf "$tmp/login")
 test -n "$csrf"
 assert_status "$(http -o "$tmp/login-result" -w '%{http_code}' -b "$cookie" -c "$cookie" --data-urlencode "csrf=$csrf" -d 'form=login&uname=testadmin&password=ci-strong-test-password-only' "$base/admin/login.php")" 302
+http -f -b "$cookie" "$base/admin/account.php" > "$tmp/account"
+# Refuse to rotate credentials unless we see the known synthetic account.
+grep -q 'admin@example.invalid' "$tmp/account"
 http -f -b "$cookie" "$base/admin/" > "$tmp/admin"
 csrf=$(get_csrf "$tmp/admin")
 assert_status "$(http -o "$tmp/token-result" -w '%{http_code}' -b "$cookie" --data-urlencode "csrf=$csrf" -d 'form=rotate_token' "$base/admin/api.php")" 200
