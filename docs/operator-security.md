@@ -42,7 +42,7 @@ shortener's reputation depends on its operators as well as the code.
   mail or contacts the destination to resolve a link. A scheme-less web address receives an
   HTTPS scheme. The shortener's own hostname is rejected. The server is
   not a destination crawler: legacy external preview, URL checking and
-  region lookup were disabled. A syntactically valid URL can still be
+  external region lookup were disabled. A syntactically valid URL can still be
   deceptive, compromised or malicious.
 - The redirect is temporary (HTTP 302, no-store), not a permanent redirect
   cache. Keep caches and intermediate proxies from bypassing expiration or
@@ -88,9 +88,10 @@ authorized to moderate.
   anyone with the stats URL. Do not create links for secret-bearing URLs,
   personal tokens, documents with private share tokens, or internal systems.
   Do not include such data in bug reports.
-- New clicks use aggregate counts without regional lookups, forwarded raw
-  visitor IPs or third-party charts. Historical country aggregates may be
-  displayed if already present. Counts are visits, not unique people;
+- New clicks default to Unknown; optional [offline country attribution](country-attribution.md)
+  accepts a coarse code only from explicitly trusted ingress peers. No raw
+  visitor IP is retained or forwarded for analytics; third-party charts are
+  not used. Historical country aggregates may be displayed if already present. Counts are visits, not unique people;
   GET-based crawlers and link testers can increment them, while HEAD
   redirects do not. Referer policy is no-referrer.
 - New records leave legacy IP fields empty in the shown creation/login/reset

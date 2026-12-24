@@ -58,9 +58,10 @@ are preserved; permanently deleted links cannot be recovered.
 
 Non-protected stats expose the original destination and aggregate click
 counts. Expired, deleted and private-to-other-account stats are deliberately
-unavailable. No separate stats privacy option is available yet. New click
-counts are not geolocated; region counts only reflect known historical data
-or the Unknown region. Clicks do not distinguish unique people from bots.
+unavailable. No separate stats privacy option is available yet. New clicks
+default to Unknown; operators may explicitly enable [offline country
+attribution](country-attribution.md) at a trusted ingress. Clicks do not
+distinguish unique people from bots.
 
 ### Account and administration boundaries
 
@@ -209,8 +210,9 @@ code, `data.alias` is the custom alias (empty if absent), and `date_added`
 is the recorded creation timestamp. `clicks` is the aggregate integer count.
 When present, `location` contains rows with `country` and `clicks`; handle
 database aggregate values that may be represented as numeric strings.
-New clicks are recorded under Unknown location, not forwarded to a third
-party. Responses deliberately exclude link password data, owner identifiers,
+New clicks are recorded as Unknown unless optional trusted offline country
+attribution is enabled; no visitor addresses are forwarded for analytics.
+Responses deliberately exclude link password data, owner identifiers,
 raw API secrets and visitor IP fields.
 
 Unprotected stats may be read by other authenticated API clients who know
