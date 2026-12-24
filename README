@@ -6,8 +6,8 @@ The original source, theme and Git history are retained.
 The core login, shortening, redirects, password-protected links, API keys,
 statistics and logout are being exercised on PHP 8.4/8.5 and MariaDB. The
 legacy Flash bookmarklet, discontinued regional GeoIP downloader and external
-page previews are disabled until safely repaired. Existing historical database
-migration is not yet supported; only initialize a fresh test database.
+page previews are disabled until safely repaired. A [data-only 2.4.2 import utility](docs/import-legacy-242.md) is available for
+rehearsed migrations into a separately initialized Phurl-ng database.
 
 ### Isolated container test
 
