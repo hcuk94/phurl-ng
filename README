@@ -1,71 +1,105 @@
-## Phurl-ng
-Maintenance continuation of the original Phurl PHP URL shortening system.
-The original source, theme and Git history are retained.
+# Phurl-ng
 
-**Development preview. Do not deploy publicly until the first supported release.**
-The core login, shortening, redirects, password-protected links, API keys,
-statistics and logout are being exercised on PHP 8.4/8.5 and MariaDB. The
-legacy Flash bookmarklet, discontinued regional GeoIP downloader and external
-page previews are disabled until safely repaired. Existing historical database
-migration is not yet supported; only initialize a fresh test database.
+Phurl-ng is the maintenance continuation of the original Phurl PHP URL
+shortener. The original application, theme and Git history are retained.
+Create short HTTP(S) links, optionally choose an alias, manage expiration and
+password protection, and inspect aggregate click counts.
 
-### Isolated container test
+**Development preview only. Do not expose this build to the public Internet
+or use it for real user data.** No supported production release exists yet.
+Review [SECURITY.md](SECURITY.md) and the [release guidance](docs/releasing.md)
+before evaluating a build.
 
-Use a supported Docker Engine and Compose. On a trusted Linux test host,
-create independent database secrets in a private directory:
+## What is tested?
 
-    umask 077
-    mkdir -m 700 secrets
-    openssl rand -hex 32 > secrets/database_password
-    openssl rand -hex 32 > secrets/database_root_password
-    chmod 444 secrets/database_password secrets/database_root_password
+- PHP 8.4 and 8.5 native compatibility and HTTP regression suites.
+- The supplied Docker Compose stack (PHP 8.4 / Apache and MariaDB 11.4)
+  on the Linux GitHub Actions runner, including a real browser over an
+  isolated HTTPS proxy.
+- Authentication, API credentials, shortening, redirects, protected links,
+  stats, account administration and recovery with synthetic fixtures only.
 
-The directory remains owner-only; file readability is needed by the
-non-root container account. Keep these files out of version control.
-Create a private .env containing your administrator username/email and
-canonical HTTPS origin (example values only):
+This is not a support matrix or a promise that every architecture or
+deployment works. The container workflow does not currently exercise every
+architecture. Build images from a reviewed source revision for now; there
+is no documented published registry image or supported in-place upgrade.
+Check the exact revision's CI/security results and the value of `VERSION`
+before evaluating it.
 
-    PHURL_ADMIN_USER=admin
-    PHURL_ADMIN_EMAIL=admin@example.invalid
-    PHURL_SITE_URL=https://short.example
+## Quickstart (local, isolated test)
 
-The app binds to loopback by default, uses a non-root read-only application
-container, and a MariaDB service with no exposed database port. The database image uses the official MariaDB 11.4 base with OS updates, an upstream gosu build using a patched Go toolchain, and the non-secret initialization schema embedded at build time. Both image scans review the resulting runtime packages. Run
-`docker compose up -d --build --wait`, then create the first administrator
-using a password entered locally (minimum 12 characters; never share it):
+On a trusted Linux test host with Docker Engine, Compose, OpenSSL and Git:
 
-    read -r -s -p "Administrator password: " admin_password; echo
-    printf '%s\n' "$admin_password" | docker compose exec -T app php /opt/phurl/create-admin.php
-    unset admin_password
+```sh
+git clone https://github.com/hcuk94/phurl-ng.git
+cd phurl-ng
+git rev-parse HEAD
+cat VERSION
+```
 
-Use a trusted, rate-limiting HTTPS reverse proxy to the isolated backend.
-The default installation has anonymous link creation and registration
-disabled. API credentials are displayed only when generated; protect
-them like passwords and send as Authorization: Bearer, not URL parameters.
-A password reset or change invalidates old sessions and API credentials.
-Password recovery uses a configured sender/mail transport; the default
-container does not ship an SMTP relay. Native CI tests mail delivery using
-an isolated local capture only.
+Choose a reviewed revision/tag before building. Use a fresh database volume,
+not an existing Phurl database. Below, `short.example.invalid` is a reserved
+example hostname; arrange trusted local DNS/hosts resolution and HTTPS on your
+test machine before signing in (see [Deployment](docs/deployment.md)).
 
-Do not reuse a previous database volume or import a historical SQL dump
-without a tested migration. Back up MariaDB using standard native
-database tooling and verify restore independently before live use.
+```sh
+umask 077
+mkdir -m 700 secrets
+openssl rand -hex 32 > secrets/database_password
+openssl rand -hex 32 > secrets/database_root_password
+chmod 444 secrets/database_password secrets/database_root_password
 
-### Maintenance and security
+cat > .env <<'EOF'
+PHURL_ADMIN_USER=testadmin
+PHURL_ADMIN_EMAIL=admin@example.invalid
+PHURL_SITE_URL=https://short.example.invalid
+PHURL_BIND_ADDRESS=127.0.0.1
+PHURL_BIND_PORT=18080
+EOF
+chmod 600 .env
 
-CI tests PHP syntax, bound SQL, authentication, link lifecycle, recovery
-and an isolated container. GitHub CodeQL covers supported languages,
-Semgrep covers PHP and JavaScript, Trivy scans the container image, and
-Dependabot monitors Actions and container dependencies. The results are
-reviewed before releases. The PHP development server router is for
-isolated tests only. Never expose it to the public Internet.
+docker compose up -d --build --wait
+```
 
-### Compatibility with the last stable Phurl release
+Create the first administrator locally using Bash and a new, strong password
+(the server accepts 12–512 bytes; use a long one). The initializer reads stdin and refuses
+to overwrite an existing administrator:
 
-See [the Phurl 2.4.2 compatibility review](docs/legacy-gap-analysis.md)
-for the recovered features, intentional security differences and remaining
-historical migration work. Search, pagination and confirmed link deletion
-are available in the administration panel; deleted links' identifiers
-remain reserved to prevent reassignment.
+```bash
+read -r -s -p "Administrator password: " admin_password; echo
+printf '%s\n' "$admin_password" | docker compose exec -T app php /opt/phurl/create-admin.php
+unset admin_password
+```
 
-Project versions use [Phurl-ng SemVer and release guidance](docs/releasing.md).
+Verify that the backend is responding, using HTTP only for this local,
+unauthenticated readiness check:
+
+```sh
+curl -fsS http://127.0.0.1:18080/ > /dev/null
+docker compose ps
+```
+
+Then visit `https://short.example.invalid/admin/login.php` through your
+trusted local HTTPS proxy. Sign in, create a synthetic destination such as
+`https://destination.example.invalid/test`, check its redirect without following it,
+and view its stats. Do not disable secure cookies or bypass TLS verification.
+
+The default installation does **not** allow public sign-up or anonymous
+shortening. API keys are generated on your account's Developer page and are
+sent in an Authorization header, never in a URL.
+
+## Guides
+
+- [Administrator and deployment](docs/deployment.md): setup, HTTPS,
+  configuration, email, backups, troubleshooting and upgrade boundaries.
+- [Operator security and abuse controls](docs/operator-security.md):
+  current defaults, protection, privacy and planned moderation.
+- [Using Phurl and its HTTP API](docs/api.md): browser workflow, permissions,
+  example requests and errors.
+- [Phurl 2.4.2 compatibility and recovery](docs/legacy-gap-analysis.md):
+  restored features and the remaining historical import work.
+- [Versioning and releases](docs/releasing.md): SemVer and release checks.
+
+New destination reputation checking, abuse reporting, revised authentication,
+migration tooling and other roadmap features are not implied by a preview.
+Follow the linked issues and verify the build's exact behavior before use.
