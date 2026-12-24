@@ -1,7 +1,18 @@
 #!/usr/bin/env bash
 set -euo pipefail
 # This script recreates only the explicitly opted-in disposable CI application container.
+test "${GITHUB_ACTIONS:-}" = true
 test "${PHURL_REPUTATION_TEST:-}" = 1
+[[ "${GITHUB_RUN_ID:-}" =~ ^[1-9][0-9]*$ && "${GITHUB_RUN_ATTEMPT:-}" =~ ^[1-9][0-9]*$ ]]
+test "${COMPOSE_PROJECT_NAME:-}" = "phurl-php-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+for service in app db; do
+  fixture_id=$(docker compose ps -q "$service")
+  test -n "$fixture_id"
+  test "$(docker inspect -f '{{ index .Config.Labels "com.docker.compose.project" }}' "$fixture_id")" = "$COMPOSE_PROJECT_NAME"
+  test "$(docker inspect -f '{{ index .Config.Labels "com.docker.compose.service" }}' "$fixture_id")" = "$service"
+done
+test "$(docker port "$(docker compose ps -q app)" 8080/tcp)" = 127.0.0.1:18080
+test -z "$(docker port "$(docker compose ps -q db)")"
 base=${BASE_URL:-}
 test "$base" = http://localhost:18080
 tmp=$(mktemp -d)
@@ -50,6 +61,15 @@ equal "$(request -d 'urlPass=ci-link-test-password' "$base/password.php?alias=re
 equal "$(request "$base/reputation-old-")" 404
 equal "$(request -H "Authorization: Bearer $key" "$base/api/stats.php?alias=reputation-old")" 404
 equal "$(request -I "$base/reputation-allowed")" 302
+# Preserve the separate, default-disabled narrow mailto policy; never follow a redirect.
+equal "$(create mailto:test@blocked.example.invalid reputation-mailto-disabled)" 400
+PHURL_ALLOW_MAILTO=1 PHURL_REPUTATION_DENY_HOSTS=blocked.example.invalid docker compose up -d --no-deps --force-recreate --wait app
+equal "$(create mailto:test@blocked.example.invalid reputation-mailto)" 200
+equal "$(request -I "$base/reputation-mailto")" 302
+grep -qi '^Location: mailto:test@blocked.example.invalid' "$tmp/body"
+equal "$(create 'mailto:test@blocked.example.invalid?subject=unexpected' reputation-mailto-headers)" 400
+PHURL_ALLOW_MAILTO=0 PHURL_REPUTATION_DENY_HOSTS=blocked.example.invalid docker compose up -d --no-deps --force-recreate --wait app
+equal "$(request -I "$base/reputation-mailto")" 404
 login
 equal "$(request -b "$cookie" --data-urlencode "csrf=$csrf" -d 'url=https://blocked.example.invalid/fixture-private-value&response=html' "$base/api/create.php")" 403
 grep -Fq 'Destination unavailable under the site safety policy.' "$tmp/body"

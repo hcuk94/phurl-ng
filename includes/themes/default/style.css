@@ -346,3 +346,33 @@ a:focus-visible, button:focus-visible, input:focus-visible { outline: 2px solid 
 .shorten-choice input { margin: 0; }
 .custom-alias-label { font-size: .9em; color: #505c64; }
 #custom-alias { max-width: 100%; box-sizing: border-box; padding: 7px; }
+
+/* Keep the original simple Phurl pages readable and keyboard/mobile friendly. */
+#header #logo a { color: inherit; overflow-wrap: anywhere; }
+#header #logo a:hover { text-decoration: underline; }
+.account-entry { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 16px; max-width: 820px; margin: 32px auto; text-align: left; align-items: start; }
+.account-entry #login, .account-entry #register { float: none; width: auto; margin: 0; min-width: 0; }
+.entry-card { border: 1px solid #d2dce3; border-radius: 5px; padding: 16px; box-sizing: border-box; }
+.entry-card h2 { margin-top: 0; }
+.entry-form { display: grid; gap: 8px; }
+.entry-form label { font-weight: bold; }
+.entry-form input:not([type=submit]) { width: 100%; min-width: 0; box-sizing: border-box; padding: 8px; font: inherit; }
+.entry-form input[type=submit] { justify-self: start; padding: 7px 12px; font: inherit; cursor: pointer; }
+.entry-hint { margin: 0; color: #505c64; }
+#error { display: block; color: #8b1520; background: #fff3f4; border: 1px solid #eab8bf; padding: 10px; margin: 12px auto; max-width: 720px; overflow-wrap: anywhere; }
+#panel > form[method=get] { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 12px 0; }
+#panel > form[method=get] input[type=text] { flex: 1 1 130px; min-width: 0; max-width: 360px; padding: 6px; box-sizing: border-box; }
+#panel > form[method=get] label { font-weight: bold; }
+#url_list { width: 100%; border-collapse: collapse; font-size: .95em; text-align: left; }
+#url_list th, #url_list td { border-bottom: 1px solid #d2dce3; padding: 9px; vertical-align: top; overflow-wrap: anywhere; }
+#url_list th { background: #edf3f7; color: #233a4b; }
+#url_list tr:nth-child(even) { background: #f7f9fa; }
+#url_list td:nth-child(4) { min-width: 100px; }
+#panel nav[aria-label="URL pages"] { display: flex; gap: 12px; padding: 12px 0; }
+@media (max-width: 650px) {
+  .account-entry { grid-template-columns: minmax(0,1fr); margin: 16px auto; }
+  #panel > form[method=get] { display: grid; grid-template-columns: minmax(0,1fr); align-items: start; }
+  #panel > form[method=get] input[type=text] { width: 100%; max-width: 100%; }
+  #panel > form[method=get] button { justify-self: start; }
+  #url_list { min-width: 620px; }
+}

@@ -109,7 +109,7 @@ document.addEventListener('DOMContentLoaded', () => {
             const reply = await fetch('/api/create.php', {method: 'POST', body: data, redirect: 'error', credentials: 'same-origin'});
             const result = reply.headers.get('Content-Type')?.includes('application/json') ? await reply.json() : {};
             if (!reply.ok) {
-                const messages = {'01':'Enter a web address.','02':'Enter a valid HTTP or HTTPS URL.','04':'You cannot shorten an address from this site.','05':'Choose a valid shortening option and alias.','06':'This alias is already reserved.','08':'Sign in to shorten a URL; anonymous creation may be disabled.','11':'Shortening limit reached. Please try again later.'};
+                const messages = {'01':'Enter a web address.','02':'Enter a supported destination URL.','04':'You cannot shorten an address from this site.','05':'Choose a valid shortening option and alias.','06':'This alias is already reserved.','08':'Sign in to shorten a URL; anonymous creation may be disabled.','11':'Shortening limit reached. Please try again later.'};
                 messages['12']='Destination unavailable under the site safety policy.';
                 messages['13']='Link safety checks unavailable. Please try again later.';
                 throw new Error(messages[result.error?.[0]] || (reply.status===403 ? 'Request expired. Reload the page and try again.' : 'Unable to shorten URL. Please try again.'));
