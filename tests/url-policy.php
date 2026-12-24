@@ -29,6 +29,27 @@ foreach ([
     ["https://example.org/\r\nX: test", false], ['https://example.org\\@example.net/', false],
     ['//example.org', false], ['https://', false], [null, false], [[], false],
 ] as $index => [$value, $expected]) {
-    $assertPolicy(UrlPolicy::validDestination($value), $expected, "destination #".$index);
+    $assertPolicy(UrlPolicy::validWebDestination($value), $expected, "destination #".$index);
+}
+foreach ([
+    ['mailto:contact+tag@example.invalid', true],
+    ['MAILTO:one.two@example.invalid', true],
+    ['mailto:one@example.invalid,two@example.invalid', false],
+    ['mailto:one@example.invalid?subject=test', false],
+    ['mailto:one@example.invalid?bcc=other@example.invalid', false],
+    ['mailto:one%0d%0a@example.invalid', false],
+    ['mailto://one@example.invalid', false],
+    ['mailto:one@example.invalid#fragment', false],
+    ["mailto:one@example.invalid\n", false],
+    ['mailto:one..two@example.invalid', false],
+    ['mailto:one@example..invalid', false],
+    ['mailto:one@localhost', false],
+    ['mailto:'.str_repeat('a', 256).'@example.invalid', false],
+    ['https://example.invalid', false],
+    ['mailto:one@éxample.invalid', false],
+    ['mailto:one\\@example.invalid', false],
+    [null, false], [[], false],
+] as $index => [$value, $expected]) {
+    $assertPolicy(UrlPolicy::validMailtoDestination($value), $expected, "mailto #".$index);
 }
 echo "Pure URL policy fixtures passed.\n";

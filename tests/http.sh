@@ -20,6 +20,7 @@ for pair in 'style css' 'phurl js'; do
   test "$(curl -sS -o /dev/null -w '%{http_code}' -X POST "$base$path")" = 405
 done
 test "$(curl -sS -o /dev/null -w '%{http_code}' "$base/includes/theme-assets.php")" = 404
+test "$(curl -sS -o /dev/null -w '%{http_code}' "$base/includes/UrlPolicy.php")" = 404
 get_csrf() { sed -n 's/.*name="csrf-token" content="\([^"]*\)".*/\1/p' "$1" | head -1; }
 status() { curl --silent --show-error -o "$tmp/body" -w '%{http_code}' "$@"; }
 equal() { if [[ "$1" != "$2" ]]; then echo "Expected status $2, got $1"; exit 1; fi; }
@@ -44,6 +45,19 @@ grep -qi "^X-Content-Type-Options: nosniff" "$tmp/api-headers"
 node -e 'const r=JSON.parse(require("fs").readFileSync(process.argv[1])); if (r.code!=="200" || !r.url.endsWith("/api-test") || "api" in r.data || "password" in r.data || "ip" in r.data) process.exit(1);' "$tmp/api-json"
 equal "$(status -H "Authorization: Bearer $key" -d "url=example.org&response=json&a=scheme-test" "$base/api/create.php")" 200
 curl -sS -I "$base/scheme-test" | grep -i "Location: https://example.org"
+# Test both the default denial and the explicit compatibility setting, never
+# follow a mailto redirect or invoke a real mail client.
+if [[ "${PHURL_ALLOW_MAILTO:-0}" == 1 ]]; then
+    equal "$(status -H "Authorization: Bearer $key" --data-urlencode 'url=mailto:contact+tag@example.invalid' -d 'response=json&a=mail-scheme-test' "$base/api/create.php")" 200
+    curl -sS -I "$base/mail-scheme-test" | grep -qi '^Location: mailto:contact+tag@example.invalid'
+    curl -fsS "$base/mail-scheme-test-" > "$tmp/mail-stats"
+    grep -q 'href="mailto:contact+tag@example.invalid"' "$tmp/mail-stats"
+else
+    equal "$(status -H "Authorization: Bearer $key" --data-urlencode 'url=mailto:contact+tag@example.invalid' -d 'response=json&a=mail-scheme-test' "$base/api/create.php")" 400
+fi
+for bad in 'mailto:one@example.invalid?bcc=other@example.invalid' 'mailto:one%0d%0a@example.invalid' 'ftp://example.invalid' 'javascript:alert(1)'; do
+    equal "$(status -H "Authorization: Bearer $key" --data-urlencode "url=$bad" -d 'response=json' "$base/api/create.php")" 400
+done
 equal "$(status -b "$cookie" "$base/admin/api.php")" 200
 ! grep -q "$key" "$tmp/body"
 equal "$(status -b "$cookie" --data-urlencode "csrf=$csrf" -d "form=rotate_token" "$base/admin/api.php")" 200

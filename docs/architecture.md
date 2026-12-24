@@ -4,7 +4,7 @@ The application intentionally retains its lightweight PHP entry points and exist
 
 ## First slice: pure URL input policy
 
-`includes/UrlPolicy.php` holds the pure alias and destination syntax policy (the `Phurl\\Links\\UrlPolicy` namespace). Legacy callers keep using `valid_alias` and `valid_destination` from `includes/functions.php`; these delegate to the component. No behavior change, no Composer runtime dependency and no schema changes. Site-origin validation continues to use the same destination policy.
+`includes/UrlPolicy.php` holds the pure alias and destination syntax policy (the `Phurl\Links\UrlPolicy` class). Legacy callers keep using the compatibility wrappers in `includes/functions.php`: `valid_alias`, `valid_web_destination`, and `valid_mailto_destination` delegate to the component. `valid_destination` combines web syntax with the existing explicit `PHURL_ALLOW_MAILTO` configuration; mailbox syntax validation is pure, and site-origin validation continues to require an HTTPS web origin. No behavior change, no Composer runtime dependency and no schema changes.
 
 The component does not access the database, a session, or the network, and syntax acceptance does **not** certify a destination as safe. Future reputation and moderation decisions should be separate services that share an eligibility decision at the actual redirect/preview boundaries.
 

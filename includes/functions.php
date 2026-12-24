@@ -222,15 +222,39 @@ function require_csrf() {
 function valid_alias($alias) {
     return \Phurl\Links\UrlPolicy::validAlias($alias);
 }
+function valid_web_destination($url) {
+    return \Phurl\Links\UrlPolicy::validWebDestination($url);
+}
+function valid_mailto_destination($url) {
+    return \Phurl\Links\UrlPolicy::validMailtoDestination($url);
+}
 function valid_destination($url) {
-    return \Phurl\Links\UrlPolicy::validDestination($url);
+    return valid_web_destination($url) || (PHURL_ALLOW_MAILTO && valid_mailto_destination($url));
 }
 function valid_site_origin($url) {
-    if (!valid_destination($url)) { return false; }
+    if (!valid_web_destination($url)) { return false; }
     $parts = parse_url($url);
     return $parts['scheme'] === 'https' && !isset($parts['query'], $parts['fragment']) &&
         !isset($parts['query']) && !isset($parts['fragment']) &&
         (!isset($parts['path']) || $parts['path'] === '/');
+}
+// Validate and normalize the UTC value used by both expiry settings entry points.
+function parse_link_expiry(string $value): ?string {
+    $value = trim($value);
+    if ($value === '') { return null; }
+    if (preg_match('/^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}$/D', $value)) {
+        $value = str_replace('T', ' ', $value).':00';
+    } elseif (preg_match('/^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}$/D', $value)) {
+        $value = str_replace('T', ' ', $value);
+    }
+    if (!preg_match('/^[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}$/D', $value)) {
+        throw new InvalidArgumentException('Invalid expiry date.');
+    }
+    $date = DateTimeImmutable::createFromFormat('!Y-m-d H:i:s', $value, new DateTimeZone('UTC'));
+    if (!$date || $date->format('Y-m-d H:i:s') !== $value || $date->format('Y') < '1000') {
+        throw new InvalidArgumentException('Invalid expiry date.');
+    }
+    return $date->format('Y-m-d H:i:s');
 }
 function get_link($alias) {
     if (!valid_alias($alias)) { return false; }
