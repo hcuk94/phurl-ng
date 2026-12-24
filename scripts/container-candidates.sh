@@ -29,7 +29,7 @@ case "${1:-}" in
     # Preserve the same checkout/file permissions used by the existing Compose smoke tests.
     chmod -R go-rwx .
     for kind in app db; do
-      if [[ $kind == app ]]; then tag=$app; file=Dockerfile; else tag=$db; file=Dockerfile.db; fi
+      if [[ $kind == app ]]; then tag=$app; file=Dockerfile.apache-comparison; else tag=$db; file=Dockerfile.db; fi
       docker buildx build --pull --no-cache --load --platform "linux/$CANDIDATE_ARCH" \
         --provenance=false --sbom=false --build-arg "SOURCE_DATE_EPOCH=$source_epoch" \
         --label "org.opencontainers.image.revision=$GITHUB_SHA" \
@@ -103,7 +103,7 @@ case "${1:-}" in
     override=$(mktemp "$RUNNER_TEMP/phurl-candidate-compose.XXXXXXXX")
     created_secrets=0
     started=0
-    comp=(docker compose --project-name "$project" -f compose.yml -f "$override")
+    comp=(docker compose --project-name "$project" -f compose.apache-comparison.yml -f "$override")
     cleanup() {
         local status=$?
         trap - EXIT

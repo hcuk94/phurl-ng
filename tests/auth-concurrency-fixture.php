@@ -42,6 +42,44 @@ fixture_assert((int)db_query("SELECT COUNT(*) FROM ".$urls)->fetchColumn()===2, 
 fixture_assert((int)db_query("SELECT COUNT(*) FROM ".$users." WHERE uname IN (?,?) AND email IN (?,?)", ['authfixture','authother','authfixture@example.invalid','authother@example.invalid'])->fetchColumn()===2, 'synthetic login accounts');
 fixture_assert((int)db_query("SELECT COUNT(*) FROM ".$urls." WHERE code IN (?,?) AND url=?", ['AuthCF01','AuthCF02','https://example.invalid/auth-fixture'])->fetchColumn()===2, 'synthetic protected links');
 
+// Independent transactions: force an InnoDB lock timeout before releasing
+// the exact synthetic counter. The successful retry must charge once.
+$retryBucket='auth-contention-fixture';
+$retryKey=hash('sha256',$retryBucket);
+$retrySignal='phurl-auth-contention-fixture-ready';
+if ($phase==='retry-seed') {
+    db_query("INSERT INTO ".$counters." (bucket,expires,attempts) VALUES (?,?,?)", [$retryKey,time()+900,1]);
+    exit;
+}
+if ($phase==='retry-hold') {
+    $pdo->beginTransaction();
+    fixture_assert((int)api_rate_query("SELECT attempts FROM ".$counters." WHERE bucket=? FOR UPDATE", [$retryKey])->fetchColumn()===1,'contention lock acquired');
+    echo "LOCK_READY\n"; flush();
+    $deadline=microtime(true)+10;
+    while (api_rate_query("SELECT IS_USED_LOCK(?)",[$retrySignal])->fetchColumn()===null) {
+        fixture_assert(microtime(true)<$deadline,'contender ready');
+        usleep(10000);
+    }
+    usleep(1500000);
+    $pdo->commit();
+    exit;
+}
+if ($phase==='retry-charge') {
+    api_rate_query("SET SESSION innodb_lock_wait_timeout=1");
+    fixture_assert((int)api_rate_query("SELECT GET_LOCK(?,3)",[$retrySignal])->fetchColumn()===1,'contender signal acquired');
+    $start=microtime(true);
+    fixture_assert(consume_auth_attempt($retryBucket,3),'retry admitted after contention');
+    fixture_assert(microtime(true)-$start>=0.95,'transaction actually waited for lock');
+    fixture_assert(!$pdo->inTransaction(),'retry left no transaction open');
+    fixture_assert((int)db_query("SELECT attempts FROM ".$counters." WHERE bucket=?",[$retryKey])->fetchColumn()===2,'retry charged once');
+    fixture_assert(consume_auth_attempt($retryBucket,3),'final slot remains available');
+    fixture_assert(!consume_auth_attempt($retryBucket,3),'exact cap remains enforced');
+    fixture_assert((int)db_query("SELECT attempts FROM ".$counters." WHERE bucket=?",[$retryKey])->fetchColumn()===3,'denial does not increment');
+    api_rate_query("SELECT RELEASE_LOCK(?)",[$retrySignal]);
+    echo "Transient lock wait recovered, exact quota preserved.\n";
+    exit;
+}
+
 if (!preg_match('/^(prepare|prime|verify)-(login|link)$/D', (string)$phase, $m)) exit(1);
 [, $action, $kind] = $m;
 $isLogin=$kind==='login';

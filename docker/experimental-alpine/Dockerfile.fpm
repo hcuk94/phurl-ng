@@ -1,4 +1,4 @@
-# Experimental candidate only; immutable index pin qualified on both native architectures.
+# Supported PHP-FPM runtime; immutable index pin qualified on both native architectures.
 ARG PHP_BASE=php:8.4.29-fpm-alpine3.25@sha256:d17ceb771c11fd5d5afa8c5a520224a0dc21fa9ed86800e5d7d0b5dd53305a8f
 FROM composer:2@sha256:e9b7acaf51666397cca0df2e570b7e1bf01a3bb8154737244025b6e215baaa0e AS country-deps
 WORKDIR /build

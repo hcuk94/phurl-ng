@@ -1,0 +1,65 @@
+# Unsupported Apache comparison/rollback fixture only; do not deploy publicly.
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile.apache-comparison
+    restart: unless-stopped
+    environment:
+      PHURL_DB_HOST: db
+      PHURL_DB_NAME: phurl3
+      PHURL_DB_USER: phurl
+      PHURL_DB_PASSWORD_FILE: /run/secrets/database_password
+      PHURL_ADMIN_USER: ${PHURL_ADMIN_USER:-}
+      PHURL_ADMIN_EMAIL: ${PHURL_ADMIN_EMAIL:-}
+      PHURL_SITE_URL: ${PHURL_SITE_URL:-}
+      PHURL_SITE_ALIASES: ${PHURL_SITE_ALIASES:-}
+      PHURL_RATE_GLOBAL_LIMIT: ${PHURL_RATE_GLOBAL_LIMIT:-10000}
+      PHURL_RATE_GUEST_GLOBAL_LIMIT: ${PHURL_RATE_GUEST_GLOBAL_LIMIT:-1000}
+      PHURL_RATE_GUEST_SOURCE_LIMIT: ${PHURL_RATE_GUEST_SOURCE_LIMIT:-20}
+      PHURL_RELEASE_CHECK: ${PHURL_RELEASE_CHECK:-1}
+      PHURL_ALLOW_MAILTO: ${PHURL_ALLOW_MAILTO:-0}
+      PHURL_REPUTATION_DENY_HOSTS: ${PHURL_REPUTATION_DENY_HOSTS:-}
+      PHURL_COUNTRY_SOURCE: ${PHURL_COUNTRY_SOURCE:-}
+      PHURL_COUNTRY_DB: ${PHURL_COUNTRY_DB:-}
+      PHURL_COUNTRY_CLIENT_HEADER: ${PHURL_COUNTRY_CLIENT_HEADER:-x-forwarded-for}
+      PHURL_COUNTRY_TRUSTED_PEERS: ${PHURL_COUNTRY_TRUSTED_PEERS:-}
+    secrets:
+      - database_password
+    ports:
+      - "${PHURL_BIND_ADDRESS:-127.0.0.1}:${PHURL_BIND_PORT:-8080}:8080"
+    read_only: true
+    tmpfs:
+      - /tmp:mode=1777,nosuid,nodev
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+    depends_on:
+      db:
+        condition: service_healthy
+  db:
+    build:
+      context: .
+      dockerfile: Dockerfile.db
+    restart: unless-stopped
+    environment:
+      MARIADB_DATABASE: phurl3
+      MARIADB_USER: phurl
+      MARIADB_PASSWORD_FILE: /run/secrets/database_password
+      MARIADB_ROOT_PASSWORD_FILE: /run/secrets/database_root_password
+    secrets:
+      - database_password
+      - database_root_password
+    volumes:
+      - db-data:/var/lib/mysql
+    healthcheck:
+      test: ['CMD','healthcheck.sh','--connect','--innodb_initialized']
+      interval: 5s
+      timeout: 5s
+      retries: 30
+volumes:
+  db-data:
+secrets:
+  database_password:
+    file: ./secrets/database_password
+  database_root_password:
+    file: ./secrets/database_root_password

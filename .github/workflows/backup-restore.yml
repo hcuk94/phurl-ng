@@ -10,14 +10,15 @@ jobs:
     timeout-minutes: 15
     env:
       PHURL_BACKUP_FIXTURE: '1'
+      PHURL_BACKUP_RUNTIME: alpine
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Rehearse isolated logical backup and restore
+      - name: Rehearse supported runtime logical backup and restore
         run: bash tests/backup-restore.sh
   alpine-restore:
-    name: Standalone Alpine backup and restore
+    name: ARM64 supported Alpine backup and restore
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 20
     env:
