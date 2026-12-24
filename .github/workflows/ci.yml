@@ -56,6 +56,7 @@ jobs:
           test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:8080/api/create.php)" = 403
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/missing)" = 404
           bash tests/http.sh
+          bash tests/admin-links.sh
           bash tests/reset.sh
       - name: Server error log
         if: failure()
@@ -82,6 +83,7 @@ jobs:
       - name: Verify HTTP lifecycle and private files
         run: |
           BASE_URL=http://localhost:18080 bash tests/http.sh
+          BASE_URL=http://localhost:18080 bash tests/admin-links.sh
           test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:18080/phurl3db.sql)" = 404
           test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:18080/includes/config.php)" = 404
           test "$(docker compose exec -T app id -u)" != 0

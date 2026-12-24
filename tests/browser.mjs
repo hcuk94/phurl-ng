@@ -55,6 +55,14 @@ try {
   await waitFor("location.pathname==='/browser-test-' && document.body.textContent.includes('Statistics for')");
   const redirect=await evaluate("fetch('/browser-test',{redirect:'manual'}).then(r=>r.type)");
   assert.equal(redirect,'opaqueredirect');
+  await navigate('/admin/',"location.pathname==='/admin/' && document.querySelector('#search_alias') !== null");
+  await evaluate("(()=>{const f=document.querySelector('#search_alias');f.value='browser-test';f.form.querySelector('button[type=submit]').click();})()");
+  await waitFor("document.body.textContent.includes('1 URL(s) found.') && document.querySelector('#url_list tbody').textContent.includes('browser-test')");
+  await evaluate("Array.from(document.querySelectorAll('#url_list tbody a')).find(a=>a.textContent==='Delete').click()");
+  await waitFor("document.body.textContent.includes('Delete shortened URL?') && document.querySelector('button[name=confirm]') !== null");
+  await evaluate("document.querySelector('button[name=confirm]').click()");
+  await waitFor("document.body.textContent.includes('0 URL(s) found.') && document.querySelector('#url_list tbody') !== null");
+  assert.equal(await evaluate("fetch('/browser-test').then(r=>r.status)"),404);
   assert.deepEqual(errors,[]);
-  console.log('Real HTTPS browser: original theme, login, shortening, stats and redirect passed.');
+  console.log('Real HTTPS browser: original theme, login, shortening, stats, redirect, search and confirmation deletion passed.');
 } finally {ws?.close();chrome?.kill();proxy.close();rmSync(dir,{force:true,recursive:true});}

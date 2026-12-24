@@ -240,12 +240,12 @@ function get_link($alias) {
     $result = db_query("SELECT * FROM ".DB_PREFIX."urls WHERE BINARY code=? OR BINARY alias=?", [$alias,$alias]);
     if (db_num_rows($result) !== 1) { return false; }
     $link = db_fetch_assoc($result);
-    if (!$link || ($link['expire_date'] !== null && $link['expire_date'] !== '0000-00-00 00:00:00' && strtotime($link['expire_date']) <= time())) { return false; }
+    if (!$link || $link['url'] === '' || ($link['expire_date'] !== null && $link['expire_date'] !== '0000-00-00 00:00:00' && strtotime($link['expire_date']) <= time())) { return false; }
     return $link;
 }
 function record_click($code) {
     // Keep aggregate statistics without forwarding user data to external services.
-    db_query("INSERT INTO ".DB_PREFIX."stats (alias,country,clicks) VALUES (?, 'Unknown', 1) ON DUPLICATE KEY UPDATE clicks=clicks+1", [$code]);
+    db_query("INSERT INTO ".DB_PREFIX."stats (alias,country,clicks) SELECT code, 'Unknown', 1 FROM ".DB_PREFIX."urls WHERE BINARY code=? AND url<>'' ON DUPLICATE KEY UPDATE clicks=clicks+1", [$code]);
 }
 function resolve_link($link) {
     if (!$link || !valid_destination($link['url'])) {

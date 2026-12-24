@@ -59,3 +59,11 @@ Semgrep covers PHP and JavaScript, Trivy scans the container image, and
 Dependabot monitors Actions and container dependencies. The results are
 reviewed before releases. The PHP development server router is for
 isolated tests only. Never expose it to the public Internet.
+
+### Compatibility with the last stable Phurl release
+
+See [the Phurl 2.4.2 compatibility review](docs/legacy-gap-analysis.md)
+for the recovered features, intentional security differences and remaining
+historical migration work. Search, pagination and confirmed link deletion
+are available in the administration panel; deleted links' identifiers
+remain reserved to prevent reassignment.
