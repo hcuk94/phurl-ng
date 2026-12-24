@@ -1,7 +1,7 @@
 FROM php:8.4-apache-trixie@sha256:1811802e779f3f1926156ff8d1b299437cc161cd8272c2db0144bb79273fcff9
 RUN apt-get update && apt-get upgrade -y --no-install-recommends && \
     docker-php-ext-install -j2 pdo_mysql && \
-    apt-get purge -y --auto-remove $PHPIZE_DEPS && rm -rf /var/lib/apt/lists/* && \
+    apt-get purge -y --auto-remove $PHPIZE_DEPS libc6-dev libc-dev-bin linux-libc-dev libcrypt-dev && rm -rf /var/lib/apt/lists/* && \
     a2enmod rewrite headers && \
     sed -i 's/^Listen 80$/Listen 8080/' /etc/apache2/ports.conf
 COPY docker/phurl.conf /etc/apache2/sites-available/000-default.conf
