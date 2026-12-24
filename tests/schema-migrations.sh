@@ -108,6 +108,11 @@ assert_status 0 php scripts/migrate.php --apply
 db -e "INSERT INTO phurl_abuse_reports (link_id,category,details,created_at) VALUES (101,'other','synthetic report',UTC_TIMESTAMP())"
 assert_status 0 php scripts/migrate.php --apply
 test "$(db --batch --skip-column-names -e 'SELECT COUNT(*) FROM phurl_abuse_reports')" = 1
+db -e "DELETE FROM phurl_schema_migrations WHERE version=3"
+assert_status 1 php scripts/migrate.php --check
+assert_status 1 php scripts/migrate.php --apply
+test "$(db --batch --skip-column-names -e 'SELECT COUNT(*) FROM phurl_abuse_reports')" = 1
+db -e "INSERT INTO phurl_schema_migrations (version,name) VALUES (3,'abuse-report-queue')"
 test "$(snapshot)" = "$before"
 # Refuse a newer version or a schema mismatch despite a current stamp.
 db -e "UPDATE phurl_schema_migrations SET version=4 WHERE version=3"

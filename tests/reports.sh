@@ -15,6 +15,8 @@ login() {
   curl -fsS -b "$cookie" "$base/admin/" > "$tmp/list"
 }
 admin="$tmp/admin"; owner="$tmp/owner"; guest="$tmp/guest"
+# Avoid crossing the fixed quota boundary during the HTTP fixture.
+remaining=$((900-$(date +%s)%900)); if (( remaining < 45 )); then sleep "$((remaining+1))"; fi
 login "$admin" testadmin ci-strong-test-password-only
 csrf=$(get_csrf "$tmp/list")
 login "$owner" testnormal ci-normal-password-only
@@ -63,14 +65,29 @@ grep -q 'checked' "$tmp/body"
 grep -q 'closed' "$tmp/body"
 equal "$(status "$base/$alias")" 302
 # Source cap includes unknown aliases and cannot be bypassed using forged forwarding headers.
-for n in 1 2 3; do
-  equal "$(status -b "$guest" -H "X-Forwarded-For: 192.0.2.$n" --data-urlencode "csrf=$guest_csrf" -d "alias=absent-fixture&category=other" "$base/report.php")" 303
+# Use distinct real sessions so Apache requests are not serialized by PHP's
+# session file lock. Two earlier admissions leave exactly three source slots.
+for n in $(seq 1 8); do
+  curl -fsS -c "$tmp/guest-$n" "$base/report.php" > "$tmp/form-$n"
 done
+pids=()
+for n in $(seq 1 8); do
+  token=$(get_csrf "$tmp/form-$n")
+  curl -sS -b "$tmp/guest-$n" -H "X-Forwarded-For: 192.0.2.$n" \
+    --data-urlencode "csrf=$token" -d "alias=absent-fixture&category=other" \
+    -D "$tmp/headers-$n" -o "$tmp/body-$n" -w '%{http_code}' "$base/report.php" > "$tmp/code-$n" &
+  pids+=("$!")
+done
+for pid in "${pids[@]}"; do wait "$pid"; done
+test "$(cat "$tmp"/code-* | grep -o '303' | wc -l)" = 3
+test "$(cat "$tmp"/code-* | grep -o '429' | wc -l)" = 5
 equal "$(status -b "$guest" -H 'X-Forwarded-For: 192.0.2.4' --data-urlencode "csrf=$guest_csrf" -d "alias=$alias&category=other" "$base/report.php")" 429
-grep -qi '^Retry-After: 900' "$tmp/headers"
-# Consume remaining global allowance with synthetic requests (source remains capped).
-# A separate fixture asserts the global counter saturates exactly and does not grow.
-for n in $(seq 1 100); do
+retry=$(sed -n 's/^[Rr]etry-[Aa]fter: \([0-9]*\).*/\1/p' "$tmp/headers" | head -1)
+test "$retry" -ge 1 && test "$retry" -le 900
+# A source that is already capped cannot consume any further global slots.
+# The following DB-backed fixture verifies count=5, normalized sources,
+# and distinct source contention up to the exact instance cap.
+for n in $(seq 1 15); do
   equal "$(status -b "$guest" --data-urlencode "csrf=$guest_csrf" -d 'alias=absent-fixture&category=other' "$base/report.php")" 429
 done
 echo 'Public report neutral submission, source throttle, admin-only reviewed/resolved audit, and no automatic takedown passed.'

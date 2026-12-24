@@ -58,7 +58,7 @@ include __DIR__.'/../includes/themes/default/header.php';
 <section class="stats-card">
 <h3>Abuse reports</h3>
 <p>Review reports manually. Review and resolve actions record the administrator, time and reason but do not change link access. For actual quarantine or reactivation, select Link moderation.</p>
-<p>Total retained reports: <?php echo htmlspecialchars((string)$total,ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8'); ?> of 10000 maximum.</p>
+<p>Total retained reports: <?php echo htmlspecialchars((string)$total,ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8'); ?> of 10000 maximum. Monitor capacity and use explicit operator archive/prune maintenance for eligible resolved cases.</p>
 <nav aria-label="Report status"><a href="/admin/reports.php?status=pending">Pending</a> | <a href="/admin/reports.php?status=reviewed">Reviewed</a> | <a href="/admin/reports.php?status=resolved">Resolved</a></nav>
 <p><?php echo htmlspecialchars((string)$count,ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8'); ?> report(s). Page <?php echo htmlspecialchars((string)$page,ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8'); ?> of <?php echo htmlspecialchars((string)$pages,ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8'); ?>.</p>
 <?php foreach ($reports as $report): ?>

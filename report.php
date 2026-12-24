@@ -15,11 +15,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         strlen($details)>500 || !preg_match('//u',$details) || preg_match('/[\x00-\x1f\x7f]/',$details)) {
         http_response_code(400); exit('Enter a valid short code, category and optional details of up to 500 bytes.');
     }
-    // Consume the global budget first to bound source key growth under abuse.
-    // Shared counter rows use hashes and expire; no IP stored in a report.
-    if (!consume_auth_attempt('abuse-report:instance',100) ||
-        !consume_auth_attempt('abuse-report:source:'.($_SERVER['REMOTE_ADDR'] ?? ''),5)) {
-        header('Retry-After: 900');
+    // Both allowances commit together, or neither does. The direct source
+    // is normalized consistently with the guest API limiter.
+    if (!consume_report_limit($_SERVER, $retryAfter)) {
+        header('Retry-After: '.(string)$retryAfter);
         http_response_code(429); exit('Report submission temporarily limited. Try again later.');
     }
     // Serialize the total queue cap. The settings lock already exists across
@@ -29,8 +28,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $total=(int)db_query("SELECT COUNT(*) FROM ".DB_PREFIX."abuse_reports")->fetchColumn();
     if ($total>=10000) {
         $pdo->rollBack();
-        header('Retry-After: 900');
-        http_response_code(503); exit('Report submission temporarily unavailable. Try again later.');
+        // Time alone cannot restore capacity; operator maintenance is required.
+        http_response_code(503); exit('Report submission currently unavailable. Use the site operator’s published abuse contact if urgent.');
     }
     // Unlike get_link, a quarantined/expired link remains eligible for reporting.
     $matches=db_query("SELECT id FROM ".DB_PREFIX."urls WHERE (BINARY code=? OR BINARY alias=?) AND url<>'' FOR UPDATE",[$alias,$alias])->fetchAll();
