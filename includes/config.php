@@ -9,7 +9,16 @@ error_reporting(E_ALL);
 // Database settings are provided by the operator, never committed.
 define('DB_HOSTNAME', getenv('PHURL_DB_HOST') ?: 'localhost');
 define('DB_USERNAME', getenv('PHURL_DB_USER') ?: '');
-define('DB_PASSWORD', getenv('PHURL_DB_PASSWORD') ?: '');
+$dbPasswordFile = getenv('PHURL_DB_PASSWORD_FILE');
+$dbPassword = getenv('PHURL_DB_PASSWORD');
+if ($dbPasswordFile !== false && $dbPasswordFile !== '') {
+    if ($dbPassword !== false && $dbPassword !== '') {
+        http_response_code(503); exit('Use only one database password source.');
+    }
+    $dbPassword = is_readable($dbPasswordFile) ? rtrim(file_get_contents($dbPasswordFile), "\r\n") : '';
+}
+define('DB_PASSWORD', $dbPassword ?: '');
+unset($dbPassword, $dbPasswordFile);
 define('DB_NAME', getenv('PHURL_DB_NAME') ?: 'phurl3');
 define('DB_PREFIX', getenv('PHURL_DB_PREFIX') ?: 'phurl_');
 if (!preg_match('/^[A-Za-z0-9_]+$/D', DB_PREFIX) || !preg_match('/^[A-Za-z0-9_]+$/D', DB_NAME) ||

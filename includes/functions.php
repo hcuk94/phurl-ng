@@ -29,6 +29,7 @@ function request_string($value) {
 
 function db_die($filename, $line, $message) {
     http_response_code(503);
+    if (PHP_SAPI === 'cli') { fwrite(STDERR, 'Database unavailable.\n'); exit(1); }
     exit('Database unavailable.');
 }
 
@@ -53,6 +54,7 @@ function db_connect() {
                 PDO::MYSQL_ATTR_MULTI_STATEMENTS => false
             ]);
     } catch (PDOException $e) {
+        error_log('Phurl database error SQLSTATE '.(string)$e->getCode());
         db_die(__FILE__, __LINE__, '');
     }
 }
@@ -76,6 +78,7 @@ function db_query($sql, array $parameters = []) {
         $last_db_statement = $statement;
         return $statement;
     } catch (PDOException $e) {
+        error_log('Phurl database error SQLSTATE '.(string)$e->getCode());
         db_die(__FILE__, __LINE__, '');
     }
 }
@@ -162,7 +165,7 @@ function generate_code_rand() {
 	return $short;
 }
 function insert_url($url, $code, $alias, $apiKey) {
-	db_query("INSERT INTO ".DB_PREFIX."urls (url, code, alias, date_added, api) VALUES (?, ?, ?, NOW(), ?)", [$url, $code, $alias, $apiKey]) or db_die(__FILE__, __LINE__, db_error());
+	db_query("INSERT INTO ".DB_PREFIX."urls (url, code, alias, date_added, api, password, ip) VALUES (?, ?, ?, NOW(), ?, '', '')", [$url, $code, $alias, $apiKey]) or db_die(__FILE__, __LINE__, db_error());
 	return db_insert_id();
 }
 function update_url($id, $alias) {

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
-base=http://localhost:8080
+base=${BASE_URL:-http://localhost:8080}
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 cookie="$tmp/cookie"
