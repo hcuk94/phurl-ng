@@ -3,10 +3,33 @@ require_once __DIR__.'/../includes/config.php';
 require_once __DIR__.'/../includes/functions.php';
 db_connect();
 header('Cache-Control: no-store');
-$response = ($_POST['response'] ?? '') === 'json' ? 'json' : 'text';
+$response = match (request_string($_POST['response'] ?? '')) {'json'=>'json','html'=>'html',default=>'text'};
+$submittedDestination='';
 function respond_create($error, $url = null, $status = 400) {
-    global $response;
+    global $response,$submittedDestination;
     http_response_code($url === null ? $status : 200);
+    if ($response==='html') {
+        header('Content-Type: text/html; charset=UTF-8');
+        define('PHURL',true);
+        include __DIR__.'/../includes/themes/default/header.php';
+        $messages=['01'=>'Enter a web address.','02'=>'Enter a valid HTTP or HTTPS address.','04'=>'You cannot shorten an address from this site.','05'=>'Choose a valid shortening format and alias.','06'=>'This alias is already reserved.','07'=>'Use the shortening form.','08'=>'Sign in to shorten a URL.','11'=>'Shortening limit reached. Please try again later.'];
+        ?>
+        <section class="stats-panel" id="server-shorten-result">
+        <?php if ($url===null): ?>
+        <h3>Unable to shorten URL</h3>
+        <p><?php echo htmlspecialchars($messages[$error] ?? 'Please try again.',ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8'); ?></p>
+        <?php else: ?>
+        <h3>Short URL has been created!</h3>
+        <p>Original address: <?php echo htmlspecialchars($submittedDestination,ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8'); ?> (<?php echo htmlspecialchars((string)strlen($submittedDestination),ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8'); ?> characters)</p>
+        <p>Short URL: <a id="server-short-link" href="<?php echo htmlspecialchars($url,ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8'); ?>"><?php echo htmlspecialchars($url,ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8'); ?></a> (<?php echo htmlspecialchars((string)strlen($url),ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8'); ?> characters)</p>
+        <p><a href="<?php echo htmlspecialchars((string)parse_url($url,PHP_URL_PATH).'-',ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8'); ?>">View statistics</a></p>
+        <?php endif; ?>
+        <p><a href="/">Shorten another URL</a></p>
+        </section>
+        <?php
+        include __DIR__.'/../includes/themes/default/footer.php';
+        exit;
+    }
     header('Content-Type: '.($response === 'json' ? 'application/json' : 'text/plain').'; charset=UTF-8');
     echo $response === 'json'
         ? json_encode($url === null ? ['code'=>(string)$status,'error'=>[$error]] : ['code'=>'200','url'=>$url])
@@ -30,6 +53,7 @@ if ($url === '') { respond_create('01'); }
 // This URL is stored and used only for a client redirect, never a server-side request.
 if (!preg_match('~^[a-z][a-z0-9+.-]*:~i', $url)) { $url = 'https://'.$url; } // nosemgrep: php.lang.security.injection.tainted-url-host.tainted-url-host
 if (!valid_destination($url)) { respond_create('02'); }
+$submittedDestination=$url;
 if (strcasecmp((string)parse_url($url, PHP_URL_HOST), (string)get_hostname()) === 0) { respond_create('04'); }
 if ($alias !== '' && !valid_alias($alias)) { respond_create('05'); }
 
