@@ -91,6 +91,8 @@ case "${1:-}" in
   override=$(mktemp "$RUNNER_TEMP/phurl-alpine-compose.XXXXXXXX")
   created_secrets=0
   started=0
+  transition_override=''
+  baseline_comp=()
   comp=(docker compose --project-name "$project" -f compose.yml -f compose.experimental-alpine.yml -f "$override")
   cleanup() {
     local status=$?
@@ -98,12 +100,18 @@ case "${1:-}" in
     set +e
     if ((started)); then
       if candidate_project_is_owned "$project" "$PHURL_CANDIDATE_OWNER"; then
-        "${comp[@]}" down -v || status=1
+        "${comp[@]}" down -v --remove-orphans || status=1
+        if ((${#baseline_comp[@]})); then
+          if candidate_project_is_owned "$project" "$PHURL_CANDIDATE_OWNER"; then
+            "${baseline_comp[@]}" down -v --remove-orphans || status=1
+          else status=1; fi
+        fi
       else
         status=1
       fi
     fi
     rm -f -- "$override" || status=1
+    if [[ -n "$transition_override" ]]; then rm -f -- "$transition_override" || status=1; fi
     if ((created_secrets)); then candidate_cleanup_secrets || status=1; fi
     exit "$status"
   }
@@ -211,7 +219,101 @@ YAML
     if(phurl_click_summary("alpine-reputation")["clicks"]!==0)exit(1);
   '
   echo 'Exact FPM local reputation policy blocks without counting; web and DB untouched.'
-  printf 'Native FPM/nginx HTTP, quota/concurrency, local reputation, route isolation, attribution, schema readiness, permissions and image identity checks passed.\n' > "$report/smoke.txt"
+  # Rehearse a controlled same-volume switch in both directions. The
+  # project is a disposable CI fixture and the current app, web and DB
+  # have already passed exact-image, ownership, network and behavior checks.
+  # Never remove the DB volume during either transition.
+  candidate_project_is_owned "$project" "$PHURL_CANDIDATE_OWNER"
+  transition_override=$(mktemp "$RUNNER_TEMP/phurl-baseline-compose.XXXXXXXX")
+  cat > "$transition_override" <<'YAML'
+services:
+  app:
+    image: phurl-experimental-baseline:local
+    pull_policy: never
+    labels:
+      org.phurl.candidate.fixture: "${PHURL_CANDIDATE_OWNER:?Missing disposable fixture owner}"
+  db:
+    image: phurl-experimental-db:local
+    pull_policy: never
+    labels:
+      org.phurl.candidate.fixture: "${PHURL_CANDIDATE_OWNER:?Missing disposable fixture owner}"
+volumes:
+  db-data:
+    labels:
+      org.phurl.candidate.fixture: "${PHURL_CANDIDATE_OWNER:?Missing disposable fixture owner}"
+networks:
+  default:
+    labels:
+      org.phurl.candidate.fixture: "${PHURL_CANDIDATE_OWNER:?Missing disposable fixture owner}"
+YAML
+  baseline_comp=(docker compose --project-name "$project" -f compose.yml -f "$transition_override")
+  export PHURL_REPUTATION_DENY_HOSTS=blocked.example.invalid
+  volume_name() {
+    docker inspect -f '{{range .Mounts}}{{if eq .Destination "/var/lib/mysql"}}{{.Name}}{{end}}{{end}}' "$1"
+  }
+  data_digest() {
+    # Credentials remain inside the owned disposable DB and logical dump
+    # bytes are piped directly into a digest (never printed or retained).
+    "$@" exec -T db sh -eu -c '
+      umask 077
+      cfg=$(mktemp)
+      trap "rm -f \"$cfg\"" EXIT
+      printf "[client]\nuser=phurl\npassword=%s\n" "$(cat /run/secrets/database_password)" > "$cfg"
+      mariadb-dump --defaults-extra-file="$cfg" --single-transaction --skip-lock-tables --skip-comments --order-by-primary phurl3
+    ' | sha256sum | cut -d' ' -f1
+  }
+  verify_retained_behavior() {
+    test "$(curl --noproxy '*' -sS -o /dev/null -w '%{http_code}' -I "$BASE_URL/alpine-allowed")" = 302
+    test "$(curl --noproxy '*' -sS -o /dev/null -w '%{http_code}' -I "$BASE_URL/alpine-reputation")" = 404
+    test "$(curl --noproxy '*' -sS -o /dev/null -w '%{http_code}' "$BASE_URL/alpine-reputation-")" = 404
+    headers=$(curl --noproxy '*' -sS -I "$BASE_URL/native-atomic")
+    grep -qi '^Location: /password.php?alias=' <<< "$headers"
+    test "$(curl --noproxy '*' -sS -o /dev/null -w '%{http_code}' "$BASE_URL/native-atomic-")" = 404
+    local stats_html
+    stats_html=$(curl --noproxy '*' -fsS "$BASE_URL/alpine-allowed-")
+    grep -q 'stats-world-map' <<< "$stats_html"
+  }
+  exact_volume=$(volume_name "$("${comp[@]}" ps -q db)")
+  test -n "$exact_volume"
+  # Stop writers gracefully before comparing the complete logical state.
+  "${comp[@]}" stop -t 30 web app
+  before_rollback=$(data_digest "${comp[@]}")
+  "${comp[@]}" stop -t 30 db
+  candidate_project_is_owned "$project" "$PHURL_CANDIDATE_OWNER"
+  "${comp[@]}" rm -f web app db
+  test "$(docker volume inspect -f '{{index .Labels "org.phurl.candidate.fixture"}}' "$exact_volume")" = "$PHURL_CANDIDATE_OWNER"
+  "${baseline_comp[@]}" up -d --no-build --pull never --wait --wait-timeout 180
+  test "$(docker inspect -f '{{.Image}}' "$("${baseline_comp[@]}" ps -q app)")" = "$(cat "$report/baseline.image-id")"
+  test "$(docker inspect -f '{{.Image}}' "$("${baseline_comp[@]}" ps -q db)")" = "$(cat "$report/db.image-id")"
+  test "$(volume_name "$("${baseline_comp[@]}" ps -q db)")" = "$exact_volume"
+  test -z "$(docker ps -aq --filter "label=com.docker.compose.project=$project" --filter 'label=com.docker.compose.service=web')"
+  test -z "$(docker port "$("${baseline_comp[@]}" ps -q db)")"
+  test "$(data_digest "${baseline_comp[@]}")" = "$before_rollback"
+  "${baseline_comp[@]}" exec -T app php /opt/phurl/migrate.php --check
+  verify_retained_behavior
+  echo 'Rollback rehearsal: exact Apache and DB image, same volume, complete DB digest and retained protections.'
+  "${baseline_comp[@]}" stop -t 30 app
+  before_forward=$(data_digest "${baseline_comp[@]}")
+  "${baseline_comp[@]}" stop -t 30 db
+  candidate_project_is_owned "$project" "$PHURL_CANDIDATE_OWNER"
+  "${baseline_comp[@]}" rm -f app db
+  test "$(docker volume inspect -f '{{index .Labels "org.phurl.candidate.fixture"}}' "$exact_volume")" = "$PHURL_CANDIDATE_OWNER"
+  "${comp[@]}" up -d --no-build --pull never --wait --wait-timeout 180
+  for kind in app web db; do
+    test "$(docker inspect -f '{{.Image}}' "$("${comp[@]}" ps -q "$kind")")" = "$(cat "$report/$kind.image-id")"
+  done
+  test "$(volume_name "$("${comp[@]}" ps -q db)")" = "$exact_volume"
+  test -z "$(docker port "$("${comp[@]}" ps -q app)")"
+  test -z "$(docker port "$("${comp[@]}" ps -q db)")"
+  test "$(docker port "$("${comp[@]}" ps -q web)" 8080/tcp)" = 127.0.0.1:18080
+  test "$(docker network inspect -f '{{.Internal}}' "${project}_back")" = true
+  docker inspect -f '{{json .NetworkSettings.Networks}}' "$("${comp[@]}" ps -q web)" | jq -e --arg name "${project}_front" 'keys == [$name]'
+  docker inspect -f '{{json .NetworkSettings.Networks}}' "$("${comp[@]}" ps -q db)" | jq -e --arg name "${project}_back" 'keys == [$name]'
+  test "$(data_digest "${comp[@]}")" = "$before_forward"
+  "${comp[@]}" exec -T app php /opt/phurl/migrate.php --check
+  verify_retained_behavior
+  echo 'Forward rehearsal: exact FPM/web/DB, same volume, isolated back network, complete DB digest and retained protections.'
+  printf 'Native FPM/nginx HTTP, quota/concurrency, local reputation, route isolation, attribution, schema readiness, permissions, image identity and same-volume transition/reversal checks passed.\n' > "$report/smoke.txt"
   ;;
  gate)
   # Distinct scopes; independently report every candidate even if one blocks.
