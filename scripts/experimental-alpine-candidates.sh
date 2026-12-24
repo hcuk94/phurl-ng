@@ -39,7 +39,7 @@ case "${1:-}" in
     size=$(docker image inspect -f '{{.Size}}' "$tag")
     archive=$(docker image save "$tag" | gzip -n -6 | wc -c)
     printf '%s\t%s\t%s\t%s\t%s\n' "$kind" "$CANDIDATE_ARCH" "$id" "$size" "$archive" >> "$report/sizes.tsv"
-    case "$kind" in app|web) pm=(apk info -v);; *) pm=(dpkg-query -W -f='${binary:Package}\t${Version}\n');; esac
+    case "$kind" in app|web) pm=(apk --no-network info -v);; *) pm=(dpkg-query -W -f='${binary:Package}\t${Version}\n');; esac
     docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges:true --entrypoint "${pm[0]}" "$tag" "${pm[@]:1}" > "$report/$kind.packages.txt"
     test -s "$report/$kind.packages.txt"
   done
@@ -118,7 +118,10 @@ case "${1:-}" in
   bash tests/admin-users.sh
   for path in /phurl3db.sql /includes/config.php /includes/functions.php /includes/theme-asset.php /admin/unknown.php /api/unknown.php /go.php /VERSION /.git/config /opt/phurl/create-admin.php /does-not-exist /includes/../includes/config.php /%2e%2e/includes/config.php '/includes//config.php' /admin/login.php/extra /api/create.php%2f; do
     actual=$(curl --path-as-is -s -o /dev/null -w '%{http_code}' "$BASE_URL$path")
-    if [[ "$actual" != 404 ]]; then echo "Private/invalid route unexpectedly returned $actual: $path"; exit 1; fi
+    # nginx rejects traversal above the root in its parser with 400 before evaluating locations.
+    expected=404
+    [[ "$path" != '/%2e%2e/includes/config.php' ]] || expected=400
+    if [[ "$actual" != "$expected" ]]; then echo "Private/invalid route unexpectedly returned $actual (expected $expected): $path"; exit 1; fi
   done
   # Real browser on x86_64, where hosted Chrome is available.
   if [[ $CANDIDATE_ARCH == amd64 ]]; then
