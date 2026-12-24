@@ -37,12 +37,10 @@ CREATE TABLE IF NOT EXISTS `phurl_options` (
 INSERT INTO `phurl_options` (`option`, `value`) VALUES
 ('shortcode_type', 'r'),
 ('site_url', ''),
-('site_title', 'phurl 3.0'),
+('site_title', 'Phurl-ng'),
 ('site_slogan', 'URLs made shorter, URLs made simpler.'),
 ('theme_path', 'includes/themes/default/'),
-('phurl_version', '3.0'),
 ('api_limit', '250'),
-('phurl_numericalversion', '300'),
 ('pr_email', ''),
 ('user_sett', '00');
 

@@ -16,6 +16,10 @@ login() {
 admin="$tmp/admin"
 login "$admin" testadmin ci-strong-test-password-only
 csrf=$(get_csrf "$tmp/list")
+curl -fsS -b "$admin" "$base/admin/site.php" > "$tmp/version"
+grep -q "Phurl-ng version $(cat VERSION)" "$tmp/version"
+grep -q 'Check GitHub for updates' "$tmp/version"
+equal "$(status -b "$admin" -d 'form=check_updates' "$base/admin/site.php")" 403
 for i in $(seq -w 1 26); do
     equal "$(status -b "$admin" --data-urlencode "csrf=$csrf" --data-urlencode "url=https://example.org/admin-search-fixture/$i" -d "response=json&a=page-target-$i" "$base/api/create.php")" 200
 done

@@ -14,14 +14,14 @@ copy its obsolete database/authentication implementation.
 
 | Feature in 2.4.2 | 3.0 / maintenance baseline | Recovery or deliberate difference |
 | --- | --- | --- |
-| Exact code/custom alias search and literal long-URL substring search | Missing from the link listing | Restore parameterized, owner-scoped search and site-admin scope. |
-| 25-row administration pages with previous/next | Only first 25 records displayed | Restore deterministic pagination and retain filters. |
-| Delete shortened URLs from admin | Missing | Restore authenticated, CSRF-protected confirmed deletion; scrub destination/owner/stats while retaining code and alias as a tombstone against reassignment. |
-| Generated consecutive codes and optional custom alias | Consecutive/configurable random modes and custom aliases, but 3.0 UI radio choices not honored | Restore per-request choices without changing configured default. |
-| Reuse existing short URL for the same destination when no different custom alias is requested | Always creates a new code | Restore only for the same authenticated owner and eligible unprotected, unexpired links; never disclose another user's link or silently reuse anonymous records. |
+| Exact code/custom alias search and literal long-URL substring search | Missing from the link listing | Restored in PR #4: parameterized, owner-scoped search and site-admin scope. |
+| 25-row administration pages with previous/next | Only first 25 records displayed | Restored in PR #4: deterministic pagination and retained filters. |
+| Delete shortened URLs from admin | Missing | Restored in PR #4: authenticated, CSRF-protected confirmed deletion; scrub destination/owner/stats while retaining code and alias as a tombstone against reassignment. |
+| Generated consecutive codes and optional custom alias | Consecutive/configurable random modes and custom aliases, but 3.0 UI radio choices not honored | Restored in PR #6: per-request choices without changing configured default. |
+| Reuse existing short URL for the same destination when no different custom alias is requested | Always creates a new code | Restored in PR #6 only for the same authenticated owner and eligible unprotected, unexpired links; never disclose another user's link or silently reuse anonymous records. |
 | Browser bookmarklets, with or without custom alias | Legacy asset disabled; no safe equivalent | Restore bookmarklet-assisted form prefill without GET-based state mutation or target URLs in server logs. |
 | Mailto and several other legacy URL schemes | Explicit HTTP(S)-only safety boundary | Evaluate each scheme separately, with strict standards and abuse controls; never restore unrestricted or executable schemes. |
-| Version notification in admin | Removed unsafe remote HTTP lookup | Replace with operator-controlled, explicit upstream release information, not automatic untrusted HTTP requests. |
+| Version notification in admin | Removed unsafe remote HTTP lookup | Replaced by the Phurl-ng SemVer/GitHub Releases checker: explicit administrator request, fixed verified HTTPS origin and cached result. |
 | Web installation wizard with generated credentials/config | Replaced by container setup and private CLI initialization | Preserve secure operator setup; do not revive the web wizard that stored plaintext credentials and generated PHP source. |
 | 2.4.2 SQL schema and historical URLs | New schema supports multiple accounts, API keys, expiry and stats | Provide a separately tested migration path for validated historical data; do not import plaintext administrator credentials or obsolete secrets. |
 | 301 redirects and unknown alias returned home | HTTP 302/no-store and 404 for absent/expired aliases | Deliberately retain reversible, uncached redirects and explicit missing-link status; evaluate legacy direct redirect endpoint only if migration evidence requires it. |

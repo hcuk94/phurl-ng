@@ -67,3 +67,5 @@ for the recovered features, intentional security differences and remaining
 historical migration work. Search, pagination and confirmed link deletion
 are available in the administration panel; deleted links' identifiers
 remain reserved to prevent reassignment.
+
+Project versions use [Phurl-ng SemVer and release guidance](docs/releasing.md).
