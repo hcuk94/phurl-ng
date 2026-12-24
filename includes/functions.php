@@ -247,6 +247,16 @@ function record_click($code) {
     // Keep aggregate statistics without forwarding user data to external services.
     db_query("INSERT INTO ".DB_PREFIX."stats (alias,country,clicks) SELECT code, 'Unknown', 1 FROM ".DB_PREFIX."urls WHERE BINARY code=? AND url<>'' ON DUPLICATE KEY UPDATE clicks=clicks+1", [$code]);
 }
+function phurl_click_summary(string $code): array {
+    $rows=db_query("SELECT country,SUM(clicks) AS clicks,SUM(SUM(clicks)) OVER () AS total FROM ".DB_PREFIX."stats WHERE BINARY alias=? GROUP BY country ORDER BY clicks DESC,country ASC LIMIT 5", [$code]);
+    $total=0; $regions=[];
+    while ($row=db_fetch_assoc($rows)) {
+        $total=max(0,(int)$row['total']);
+        $country=(string)$row['country'];
+        $regions[]=['country'=>$country==='Unknown' ? 'Unknown (location not recorded)' : $country,'clicks'=>max(0,(int)$row['clicks'])];
+    }
+    return ['clicks'=>$total,'regions'=>$regions];
+}
 function resolve_link($link) {
     if (!$link || !valid_destination($link['url'])) {
         http_response_code(404);

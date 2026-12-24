@@ -82,7 +82,7 @@ a {
 #menu ul a{
     white-space:nowrap; 
 }
-#menu li:hover ul{
+#menu li:hover ul, #menu li:focus-within ul{
     left:0;
   margin:0;
   padding:0;
@@ -290,3 +290,39 @@ border-style: none;
 
 #bookmarklets { margin: 2em auto; max-width: 440px; text-align: left; padding: 0 10px; }
 #bookmarklets ul { padding-left: 1.5em; }
+
+.stats-panel { max-width: 720px; margin: 24px auto; padding: 0 12px; text-align: left; box-sizing: border-box; }
+.stats-panel h3 { text-align: center; overflow-wrap: anywhere; }
+.stats-destination { overflow-wrap: anywhere; }
+.stats-card { background: #fff; border: 1px solid #d2dce3; border-radius: 5px; padding: 16px; margin: 14px 0; box-sizing: border-box; }
+.stats-card h4 { margin: 0 0 10px; color: #233a4b; }
+.stats-total-label { color: #233a4b; font-weight: bold; margin: 0; }
+#stats-total { color: #233a4b; font-size: 2.5em; font-weight: bold; margin: .15em 0; }
+.stats-note, #stats-empty { color: #505c64; font-size: .9em; line-height: 1.5; }
+.stats-table { width: 100%; border-collapse: collapse; font-size: .95em; }
+.stats-table th, .stats-table td { text-align: left; padding: 8px; border-bottom: 1px solid #d2dce3; overflow-wrap: anywhere; }
+.stats-table thead th { background: #edf3f7; color: #233a4b; }
+.stats-table progress { width: 100%; min-width: 64px; height: 12px; accent-color: #5ba1d2; }
+.stats-card label { display: block; margin-bottom: .4em; font-weight: bold; }
+.stats-card input { max-width: 100%; box-sizing: border-box; }
+#stats-empty[hidden] { display: none; }
+
+#header, #footer, #shorten #show-options { opacity: 1; }
+a:focus-visible, button:focus-visible, input:focus-visible { outline: 2px solid #233a4b; outline-offset: 2px; }
+#shorten-result { max-width: 560px; margin: 20px auto; padding: 12px; background: #edf3f7; border: 1px solid #d2dce3; border-radius: 5px; overflow-wrap: anywhere; }
+#shorten-result[hidden] { display: none; }
+#panel { overflow-x: auto; }
+@media (max-width: 650px) {
+    #shorten { margin-top: 35px; margin-bottom: 35px; padding: 8px; }
+    #shorten #url-box { width: 100%; max-width: 500px; display: flex; align-items:stretch; }
+    #shorten #url-box #input { flex: 1 1 auto; min-width: 0; float: none; }
+    #shorten #url-box #input input { width: calc(100% - 10px); box-sizing: border-box; }
+    #shorten #url-box #button, #shorten #url-box #hbutton { float: none; flex: 0 0 100px; }
+    #shorten #url-box .clear { display: none; }
+    #header #logo, #header #slogan, #menu { float: none; }
+    #menu { display:flex; flex-wrap: wrap; gap: 2px; padding: 0; }
+    #header #slogan { display: block; margin-top: 4px; }
+    #menu ul { z-index: 5; }
+    #login, #register { float: none; width: 100%; margin-top: 24px; margin-bottom: 24px; }
+    #shorten img { max-width: 100%; height: auto; }
+}

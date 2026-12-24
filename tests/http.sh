@@ -61,6 +61,10 @@ equal "$(status -b "$cookie" --data-urlencode "csrf=$csrf" -d "url=https://examp
 equal "$(status -b "$cookie" --data-urlencode "csrf=$csrf" -d "url=javascript:alert(1)&response=json" "$base/api/create.php")" 400
 equal "$(status "$base/test-one")" 302
 curl -sS -I "$base/test-one" | grep -i 'Location: https://example.org'
+# The dynamic statistics response preserves structured data for the native UI.
+curl -fsS -D "$tmp/stats-headers" -o "$tmp/stats-json" "$base/includes/dynstats.php?alias=test-one"
+grep -qi '^Content-Type: application/json' "$tmp/stats-headers"
+node -e 'const x=JSON.parse(require("fs").readFileSync(process.argv[1]));if(!Number.isSafeInteger(x.clicks)||x.clicks<1||!x.regions.some(r=>r.country.includes("Unknown")&&r.clicks>=1))process.exit(1);' "$tmp/stats-json"
 equal "$(status -b "$cookie" -d "form=url_password&alias=test-one&password=strong-url-password" "$base/update_url.php")" 403
 equal "$(status -b "$cookie" --data-urlencode "csrf=$csrf" -d "form=url_password&alias=test-one&password=strong-url-password" "$base/update_url.php")" 303
 equal "$(status "$base/test-one-")" 404

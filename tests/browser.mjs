@@ -37,7 +37,7 @@ try {
   ws.addEventListener('message',event=>{const m=JSON.parse(event.data);if(m.id){const x=pending.get(m.id);if(x){pending.delete(m.id);m.error?x.reject(Error(m.error.message)):x.resolve(m.result);}}else if(m.method==='Runtime.exceptionThrown'){errors.push(m.params.exceptionDetails.text);}else if(m.method==='Page.javascriptDialogOpening'){errors.push(m.params.message);void call('Page.handleJavaScriptDialog',{accept:true});}});
   function call(method,params={}) {return new Promise((resolve,reject)=>{const i=++id;pending.set(i,{resolve,reject});ws.send(JSON.stringify({id:i,method,params}));setTimeout(()=>{if(pending.delete(i))reject(Error('CDP timeout '+method));},10000).unref();});}
   async function evaluate(expression){const r=await call('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true});if(r.exceptionDetails)throw Error(r.exceptionDetails.text);return r.result.value;}
-  async function waitFor(expr){for(let i=0;i<50;i++){try{if(await evaluate(expr))return;}catch{}await sleep(200);}throw Error('Browser condition failed: '+expr);}
+  async function waitFor(expr){for(let i=0;i<75;i++){try{if(await evaluate(expr))return;}catch{}await sleep(200);}throw Error('Browser condition failed: '+expr);}
   async function navigate(path,condition){await call('Page.navigate',{url:origin+path});await waitFor(condition);}
   await call('Page.enable');await call('Runtime.enable');
   // Block external network in the browser and allow local fixture URLs only.
@@ -53,10 +53,15 @@ try {
   assert.equal(await evaluate("getComputedStyle(document.getElementById('header')).opacity"),'1');
   await evaluate(`(()=>{document.querySelector('#custom-alias').value='browser-test';document.querySelector('#url').value='https://example.org/browser-fixture';document.querySelector('#button').click();})()`);
   await waitFor("document.querySelector('#url').value === 'https://localhost:18443/browser-test'");
+  assert.equal(await evaluate("!document.querySelector('#shorten-result').hidden && document.querySelector('#result-short').href==='https://localhost:18443/browser-test' && Number(document.querySelector('#result-short-length').textContent)>0"),true);
+  assert.equal(await evaluate("fetch('/includes/jquery.js').then(r=>r.status)"),404);
+  assert.equal(await evaluate("fetch('/includes/themes/default/jquery.js').then(r=>r.status)"),404);
   await evaluate("document.querySelector('#hbutton').click()");
   await waitFor("location.pathname==='/browser-test-' && document.body.textContent.includes('Statistics for')");
+  assert.equal(await evaluate("Number(document.querySelector('#stats-total').textContent)===0 && !document.querySelector('#stats-empty').hidden && document.querySelector('#stats-regions tbody')!==null"),true);
   const redirect=await evaluate("fetch('/browser-test',{redirect:'manual'}).then(r=>r.type)");
   assert.equal(redirect,'opaqueredirect');
+  await waitFor("Number(document.querySelector('#stats-total').textContent)>0 && document.querySelector('#stats-regions progress') !== null && document.querySelector('#stats-regions tbody').textContent.includes('Unknown')");
   await navigate('/admin/',"location.pathname==='/admin/' && document.querySelector('#search_alias') !== null");
   await evaluate("(()=>{const f=document.querySelector('#search_alias');f.value='browser-test';f.form.querySelector('button[type=submit]').click();})()");
   await waitFor("document.body.textContent.includes('1 URL(s) found.') && document.querySelector('#url_list tbody').textContent.includes('browser-test')");
@@ -66,5 +71,5 @@ try {
   await waitFor("document.body.textContent.includes('0 URL(s) found.') && document.querySelector('#url_list tbody') !== null");
   assert.equal(await evaluate("fetch('/browser-test').then(r=>r.status)"),404);
   assert.deepEqual(errors,[]);
-  console.log('Real HTTPS browser: original theme, login, bookmarklet prefill, shortening, stats, redirect, search and confirmation deletion passed.');
+  console.log('Real HTTPS browser: original theme, login, bookmarklet prefill, shortening/result, structured live stats, redirect, search and confirmation deletion passed.');
 } finally {ws?.close();chrome?.kill();proxy.close();rmSync(dir,{force:true,recursive:true});}
