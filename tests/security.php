@@ -9,6 +9,22 @@ function test($condition, $message) {
 test(valid_alias('Ab_12-custom'), 'valid alias');
 test(!valid_alias('admin') && !valid_alias('bad/path') && !valid_alias('a-'), 'reserved and invalid aliases');
 test(valid_destination('https://example.org/a?x=one%20two'), 'valid destination');
+test(\Phurl\Links\UrlPolicy::normalizeDestination('example.org/a?x=one%20two',false)==='https://example.org/a?x=one%20two','validated implicit HTTPS');
+test(\Phurl\Links\UrlPolicy::normalizeDestination('https://example.org/a',false)==='https://example.org/a','explicit HTTPS survives');
+test(\Phurl\Links\UrlPolicy::normalizeDestination('mailto:contact@example.invalid',true)==='mailto:contact@example.invalid','explicit compatible mailto');
+test(\Phurl\Links\UrlPolicy::normalizeDestination('mailto:contact@example.invalid',false)===null,'mailto disabled stays denied');
+foreach (['','javascript:alert(1)','https://name:pass@example.org',"example.org/\r\nX: test",'file:///etc/passwd'] as $bad) {
+    test(\Phurl\Links\UrlPolicy::normalizeDestination($bad,false)===null,'normalization rejects unsafe syntax');
+}
+$fixture='<script>alert(1)</script>&"';
+$encoded=phurl_encode_json(['message'=>$fixture]);
+test(!str_contains($encoded,'<') && !str_contains($encoded,'>') && !str_contains($encoded,'&') && json_decode($encoded,true)['message']===$fixture,'JSON encoding round-trip and HTML metacharacters');
+$oldErrors=$_ERROR;
+$_ERROR=[$fixture.'<br />'];
+ob_start(); print_errors(); $rendered=ob_get_clean();
+$_ERROR=$oldErrors;
+test(!str_contains($rendered,'<script>') && str_contains($rendered,'&lt;script&gt;') && str_contains($rendered,'<br>'),'diagnostic HTML escapes content and renders its own line break');
+
 foreach (['javascript:alert(1)','file:///etc/passwd','https://name:pass@example.org','https://example.org/a b',"https://example.org/\r\nX: test",'https://example.org\\@example.net/'] as $bad) {
     test(!valid_destination($bad), 'unsafe destination rejected');
 }

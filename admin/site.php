@@ -18,9 +18,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['form'] ?? '') === 'check_u
     if (($_POST['release_json'] ?? '')==='1') session_write_close();
     $releaseCache = phurl_refresh_release_cache($manual);
     if (($_POST['release_json'] ?? '')==='1') {
-        header('Content-Type: application/json; charset=utf-8');
-        echo json_encode(phurl_release_status($releaseCache), JSON_THROW_ON_ERROR);
-        exit;
+        phurl_send_json(phurl_release_status($releaseCache));
     }
 }
 $WORKING_DIR = '../';
@@ -68,7 +66,7 @@ if (isset($_POST['form']) && isset($_POST['data'])) {
 <h4>Phurl-ng version <?php echo htmlspecialchars(phurl_ng_version(), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?></h4>
 <p><a href="https://github.com/hcuk94/phurl-ng/releases">GitHub Releases</a></p>
 <?php $releaseStatus=phurl_release_status($releaseCache); ?>
-<p id="release-status" class="release-status release-<?php echo h($releaseStatus['state']); ?>" role="status" aria-live="polite"><?php echo h($releaseStatus['message']); ?></p>
+<p id="release-status" class="release-status release-<?php echo htmlspecialchars((string)$releaseStatus['state'],ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8'); ?>" role="status" aria-live="polite"><?php echo htmlspecialchars((string)$releaseStatus['message'],ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8'); ?></p>
 <form id="release-check-form" method="post" action="/admin/site.php">
 <input type="hidden" name="csrf" value="<?php echo h(csrf_token()); ?>">
 <button type="submit" name="form" value="check_updates">Check GitHub for updates</button>
