@@ -51,6 +51,12 @@ try {
   assert.equal(await evaluate("fetch('/browser-test').then(r=>r.status)"),404);
   assert.equal(await evaluate("document.querySelector('#shorten img').naturalWidth > 0"),true,'Original graphic loads');
   assert.equal(await evaluate("getComputedStyle(document.getElementById('header')).opacity"),'1');
+  const fingerprinted=await evaluate(`(async()=>{const urls=[document.querySelector('link[rel=stylesheet]').href, document.querySelector('script[src]').src];for(const u of urls){const r=await fetch(u);if(!r.ok||!r.headers.get('cache-control').includes('immutable'))return false;const h=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',await r.arrayBuffer())),b=>b.toString(16).padStart(2,'0')).join('');if(!new URL(u).pathname.includes('.'+h+'.'))return false;}return true;})()`);
+  assert.equal(fingerprinted,true,'Theme asset URLs match the exact response bytes');
+  await call('Emulation.setDeviceMetricsOverride',{width:375,height:812,deviceScaleFactor:1,mobile:true});
+  await waitFor("innerWidth===375");
+  assert.equal(await evaluate("document.documentElement.scrollWidth<=innerWidth && document.querySelector('#url-box').getBoundingClientRect().right<=innerWidth"),true,'No horizontal overflow on narrow home screen');
+  await call('Emulation.clearDeviceMetricsOverride');
   await evaluate(`(()=>{document.querySelector('#custom-alias').value='browser-test';document.querySelector('#url').value='https://example.org/browser-fixture';document.querySelector('#button').click();})()`);
   await waitFor("document.querySelector('#url').value === 'https://localhost:18443/browser-test'");
   assert.equal(await evaluate("!document.querySelector('#shorten-result').hidden && document.querySelector('#result-short').href==='https://localhost:18443/browser-test' && Number(document.querySelector('#result-short-length').textContent)>0"),true);

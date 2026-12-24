@@ -4,6 +4,7 @@
      exit();
  }
 
+require_once __DIR__.'/../../theme-assets.php';
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -18,9 +19,9 @@ if (isset( $WORKING_DIR )) {
 ?>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-	<link rel="stylesheet" type="text/css" href="<?php echo h(get_phurl_option('theme_path')); ?>style.css" />
+	<link rel="stylesheet" type="text/css" href="<?php echo h(phurl_theme_asset('style')['url']); ?>" />
 	<meta name="csrf-token" content="<?php echo h(csrf_token()); ?>" />
-    <script src="/includes/themes/default/phurl.js" defer></script>
+    <script src="<?php echo h(phurl_theme_asset('script')['url']); ?>" defer></script>
 </head>
 <body>
 <div id="container">

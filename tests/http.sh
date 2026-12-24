@@ -4,6 +4,22 @@ base=${BASE_URL:-http://localhost:8080}
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 cookie="$tmp/cookie"
+# The rendered asset URLs are content-addressed, and stale fingerprints never serve new bytes.
+curl -fsS "$base/" > "$tmp/asset-home"
+for pair in 'style css' 'phurl js'; do
+  read -r stem ext <<< "$pair"
+  path=$(grep -oE "/includes/themes/default/$stem\\.[a-f0-9]{64}\\.$ext" "$tmp/asset-home" | head -1)
+  test -n "$path"
+  curl -fsS -D "$tmp/asset-headers" "$base$path" > "$tmp/asset"
+  grep -qi '^Cache-Control: .*immutable' "$tmp/asset-headers"
+  grep -qi '^X-Content-Type-Options: nosniff' "$tmp/asset-headers"
+  hash=$(sha256sum "$tmp/asset" | cut -d' ' -f1)
+  [[ "$path" == *".$hash.$ext" ]]
+  stale="/includes/themes/default/$stem.$(printf '%064d' 0).$ext"
+  test "$(curl -sS -o /dev/null -w '%{http_code}' "$base$stale")" = 404
+  test "$(curl -sS -o /dev/null -w '%{http_code}' -X POST "$base$path")" = 405
+done
+test "$(curl -sS -o /dev/null -w '%{http_code}' "$base/includes/theme-assets.php")" = 404
 get_csrf() { sed -n 's/.*name="csrf-token" content="\([^"]*\)".*/\1/p' "$1" | head -1; }
 status() { curl --silent --show-error -o "$tmp/body" -w '%{http_code}' "$@"; }
 equal() { if [[ "$1" != "$2" ]]; then echo "Expected status $2, got $1"; exit 1; fi; }
