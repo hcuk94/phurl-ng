@@ -33,6 +33,17 @@ test($first !== $second && verifyPassword('testing-password-123',$first) && !ver
 db_connect();
 test(db_fetch_row(db_query('SELECT ?', ['a\' OR 1=1 --']))[0] === 'a\' OR 1=1 --','bound SQL data');
 test(db_fetch_row(db_query('SELECT COUNT(*) FROM '.DB_PREFIX.'users'))[0] == 2, 'clean provisioned accounts');
+test(!valid_link_password(str_repeat('a', 11)) && valid_link_password(str_repeat('a', 12))
+    && valid_link_password(str_repeat('a', 512)) && !valid_link_password(str_repeat('a', 513)), 'link password byte limits');
+global $pdo;
+$pdo->beginTransaction();
+$owner = db_query("SELECT apiKey FROM ".DB_PREFIX."users WHERE type='a' AND id<>1")->fetchColumn();
+$raw = 'ci-db-protected-link-password';
+$hash = hashPassword($raw);
+$fixtureId = insert_url('https://example.invalid/db-protection', 'db-protect-c', 'db-protect-a', $owner, '2099-06-01 12:30:45', $hash);
+$fixture = db_fetch_assoc(db_query("SELECT password,expire_date FROM ".DB_PREFIX."urls WHERE id=?", [$fixtureId]));
+test($fixture['password'] !== $raw && verifyPassword($raw, $fixture['password']) && $fixture['expire_date'] === '2099-06-01 12:30:45', 'atomic insert persists hash and expiry');
+$pdo->rollBack();
 global $pdo;
 $pdo->beginTransaction();
 for ($n=1;$n<=6;$n++){ db_query("INSERT INTO ".DB_PREFIX."stats (alias,country,clicks) VALUES (?,?,?)", ['summary-fixture','Region'.$n,$n]); }

@@ -66,9 +66,11 @@ intake, reversible quarantine or moderator case history.
 For a link that should simply expire, the owner can set an expiry (UTC) from
 its stats page. Owners can recover expired, undeleted links through Edit
 expiry in My URLs; expiry is not a moderation action and should not be used
-as a substitute for moderation. Editing expiry/password happens **after creation**, so a newly
-created link is initially public; [#35](https://github.com/hcuk94/phurl-ng/issues/35)
-tracks atomic creation controls. Avoid real secrets or sensitive destinations.
+as a substitute for moderation. Active accounts can set optional password and
+future UTC expiry at creation, before the first redirect. On dynamic creation
+errors the form retains protection for correction or retry instead of silently
+clearing it; check the intended settings explicitly if restarting the form.
+Avoid real secrets or sensitive destinations.
 
 For permanent removal, an administrator can choose **Site Administration →
 Site URLs**, find the exact short code/custom alias, select Delete and confirm
@@ -120,7 +122,6 @@ it, and how deletion/restore affect it before using real data.
 | [#30 URL reputation](https://github.com/hcuk94/phurl-ng/issues/30) | Privacy-conscious screening at creation and periodic rechecks, provider outage policy and safe handling of unknown verdicts; no direct untrusted destination fetching. |
 | [#32 Abuse/moderation](https://github.com/hcuk94/phurl-ng/issues/32) | Report intake, reversible quarantine and moderation audit trail. |
 | [#33 Abuse limits](https://github.com/hcuk94/phurl-ng/issues/33) | Risk-triggered challenge and broader abuse controls beyond the implemented fair quotas. |
-| [#35 Create with protection](https://github.com/hcuk94/phurl-ng/issues/35) | Validate password and expiry as part of the create transaction. |
 | [#36 Private stats/preview](https://github.com/hcuk94/phurl-ng/issues/36) | Separate access to statistics from redirect protection, safe destination preview. |
 | [#20 Modular auth](https://github.com/hcuk94/phurl-ng/issues/20) | Replace built-in account authentication with configurable providers. |
 

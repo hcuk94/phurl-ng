@@ -125,6 +125,8 @@ document.addEventListener('DOMContentLoaded', () => {
         catch (_) { field.select(); if (copyMessage) copyMessage.textContent = 'Select and copy the short URL above.'; }
     });
     const aliasField = document.getElementById('custom-alias');
+    const expiryField = document.getElementById('create-expiry');
+    const passwordField = document.getElementById('create-password');
     const selectedMode = () => document.querySelector('input[name="mode"]:checked')?.value || 'default';
     if (aliasField) aliasField.disabled = selectedMode() !== 'custom';
     for (const radio of document.querySelectorAll('input[name="mode"]')) {
@@ -166,16 +168,24 @@ document.addEventListener('DOMContentLoaded', () => {
         const token = document.querySelector('meta[name="csrf-token"]').content;
         const original = field.value;
         const data = new URLSearchParams({url: original, a: alias, response: 'json', csrf: token, mode});
+        if (expiryField?.value) data.set('expire_date', expiryField.value);
+        if (passwordField?.value) data.set('password', passwordField.value);
+        // Preserve protection if the request fails or its outcome is uncertain.
+        // Do not let edits race the submitted password while a request is pending.
+        if (passwordField) passwordField.disabled = true;
+        if (expiryField) expiryField.disabled = true;
         if (button) button.disabled = true;
         try {
             const reply = await fetch('/api/create.php', {method: 'POST', body: data, redirect: 'error', credentials: 'same-origin'});
             const result = reply.headers.get('Content-Type')?.includes('application/json') ? await reply.json() : {};
             if (!reply.ok) {
+                const settingsMessages = {'14':'Enter a valid future expiry in UTC.','15':'Link password must be 12–512 bytes.','16':'Sign in to set a link password or expiry.'};
                 const messages = {'01':'Enter a web address.','02':'Enter a supported destination URL.','04':'You cannot shorten an address from this site.','05':'Choose a valid shortening option and alias.','06':'This alias is already reserved.','08':'Sign in to shorten a URL; anonymous creation may be disabled.','11':'Shortening limit reached. Please try again later.'};
-                throw new Error(messages[result.error?.[0]] || (reply.status===403 ? 'Request expired. Reload the page and try again.' : 'Unable to shorten URL. Please try again.'));
+                throw new Error(settingsMessages[result.error?.[0]] || messages[result.error?.[0]] || (reply.status===403 ? 'Request expired. Reload the page and try again.' : 'Unable to shorten URL. Please try again.'));
             }
             const parsed = new URL(result.url);
             if (parsed.origin !== window.location.origin) throw new Error('Invalid short URL.');
+            if (passwordField) passwordField.value = '';
             short = parsed.href;
             field.value = short; field.select();
             if (resultPanel) {
@@ -187,6 +197,10 @@ document.addEventListener('DOMContentLoaded', () => {
             }
             if (button) button.style.display = 'none';
             if (stats) stats.style.display = 'inline';
-        } catch (error) { window.alert(error.message); } finally { if (button) button.disabled = false; }
+        } catch (error) { window.alert(error.message); } finally {
+            if (passwordField) passwordField.disabled = false;
+            if (expiryField) expiryField.disabled = false;
+            if (button) button.disabled = false;
+        }
     });
 });

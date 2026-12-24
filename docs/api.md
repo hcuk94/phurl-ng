@@ -48,9 +48,13 @@ password of 12–512 bytes, or explicitly confirm removing protection.
 Visitors to protected links must enter its password, and only the owning
 account can view that link's statistics. Site administrators still have
 access to the full site-wide URL listing; protection is not encryption from
-operators. The first-public-then-edit flow means **not** to use sensitive
-destinations; creation with password/expiry in one transaction is not yet
-supported (see [#35](https://github.com/hcuk94/phurl-ng/issues/35)).
+operators. Set optional protection **before** submitting a new link via
+Shortening options → Optional link protection. The final password hash and
+future UTC expiry are stored in the creation transaction, before its first
+redirect. On dynamic form failure the submitted settings stay in the fields
+for a safe retry; on success the password field is cleared. Native-form errors
+require you to explicitly re-enter and verify any intended protection. Do
+not put secrets into destinations merely because they are protected.
 A past expiry disables the redirect and stats. The owner of an expired,
 undeleted link can use **Edit expiry** in My URLs to clear the expiry or
 set a new future date. The identifiers, password, destination and counts
@@ -132,15 +136,17 @@ JSON request body is supported.
 | `url` | yes | HTTP or HTTPS destination (up to 4096 bytes after normalization); bare domain receives HTTPS. A destination whose parsed hostname matches the configured site hostname is rejected. Narrow plain-recipient `mailto:` is accepted only with `PHURL_ALLOW_MAILTO=1`. |
 | `mode` | no | `default` (site-configured generation), `short` (consecutive), `long` (random), `custom` (requires `a`). |
 | `a` | for custom | Desired alias; cannot be combined with `short` or `long`. Supplying an alias without a mode is accepted for older clients. |
+| `expire_date` | no | Future UTC expiry: YYYY-MM-DDTHH:MM[:SS] or YYYY-MM-DD HH:MM:SS. Empty means no expiry. Signed-in account or bearer only. |
+| `password` | no | Optional link password, 12–512 bytes, stored as an Argon2id hash before the first redirect. Empty means unprotected. Signed-in account or bearer only. |
 | `response` | no | `json` selects JSON; absent/`text` produces plain text. `html` is for the native browser form; machine clients should select JSON or text. |
 
 A default request without an alias can reuse a previous eligible,
-unprotected, unexpired link for the same destination and same authenticated
-owner. Explicit consecutive/random modes generate a new identifier;
+unprotected, unexpired link for the same destination, same authenticated
+owner and matching expiry. Protected creation never reuses a prior link. Explicit consecutive/random modes generate a new identifier;
 cross-owner or anonymous duplicate reuse is not allowed. Recreating with an
 already-reserved explicit alias returns a conflict, including after deletion.
-Creation-side password, expiry, custom privacy and reputation metadata are
-not supported by this endpoint at this revision.
+Creation-side password and expiry are supported atomically for active accounts;
+custom privacy and reputation metadata are not supported at this revision.
 
 ```bash
 curl --silent --show-error --fail-with-body \
@@ -238,6 +244,8 @@ for example:
 | 400 | `02` | Invalid destination URL (create). |
 | 400 | `04` | Destination is on configured shortener hostname (create). |
 | 400 | `05` | Invalid alias or mode combination (create). |
+| 400 | `14`, `15` | Invalid/past expiry or invalid password. |
+| 403 | `16` | Anonymous request attempts password/expiry protection. |
 | 401 | `08` | Authentication missing/invalid or account suspended; for create also if CSRF-authenticated browser has no permitted user/anonymous access. |
 | 403 | plain response | A browser POST failed CSRF validation. Bearer clients do not need a browser CSRF token. |
 | 404 | `09` | Stats unavailable: missing, deleted, expired or private protected link not owned by this account. |

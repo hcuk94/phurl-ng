@@ -81,8 +81,17 @@ if [[ "${PHURL_ALLOW_MAILTO:-0}" == 1 ]]; then
     curl -sS -I "$base/mail-scheme-test" | grep -qi '^Location: mailto:contact+tag@example.invalid'
     curl -fsS "$base/mail-scheme-test-" > "$tmp/mail-stats"
     grep -q 'href="mailto:contact+tag@example.invalid"' "$tmp/mail-stats"
+    # Optional mailto remains gated by the same atomic protection settings.
+    equal "$(status -H "Authorization: Bearer $key" --data-urlencode 'url=mailto:contact+tag@example.invalid' --data-urlencode 'expire_date=2099-06-01T12:30:45' --data-urlencode 'password=ci-mailto-password-only' -d 'response=json&mode=custom&a=mail-protection-test' "$base/api/create.php")" 200
+    ! grep -q 'ci-mailto-password-only' "$tmp/body"
+    curl -sS -I "$base/mail-protection-test" | grep -qi '^Location: /password.php?alias=mail-protection-test'
+    equal "$(status "$base/mail-protection-test-")" 404
+    equal "$(status -H "Authorization: Bearer $key" "$base/api/stats.php?alias=mail-protection-test")" 200
+    ! grep -q 'ci-mailto-password-only' "$tmp/body"
 else
     equal "$(status -H "Authorization: Bearer $key" --data-urlencode 'url=mailto:contact+tag@example.invalid' -d 'response=json&a=mail-scheme-test' "$base/api/create.php")" 400
+    equal "$(status -H "Authorization: Bearer $key" --data-urlencode 'url=mailto:contact+tag@example.invalid' --data-urlencode 'password=ci-mailto-password-only' -d 'response=json&a=mail-protection-test' "$base/api/create.php")" 400
+    equal "$(status "$base/mail-protection-test")" 404
 fi
 for bad in 'mailto:one@example.invalid?bcc=other@example.invalid' 'mailto:one%0d%0a@example.invalid' 'ftp://example.invalid' 'javascript:alert(1)'; do
     equal "$(status -H "Authorization: Bearer $key" --data-urlencode "url=$bad" -d 'response=json' "$base/api/create.php")" 400
@@ -154,6 +163,66 @@ curl -fsS -b "$cookie" "$base/test-one-" > "$tmp/expiry-page"
 grep -q 'value="2099-06-01T12:30:00"' "$tmp/expiry-page"
 equal "$(status -b "$cookie" --data-urlencode "csrf=$csrf" -d 'form=expire_date&alias=test-one&expire_date=' "$base/update_url.php")" 303
 curl -sS -I "$base/test-one" | grep -i 'Location: https://example.org'
+# Creation applies expiry/password before publishing the link. Test synthetic settings only.
+equal "$(status -H "Authorization: Bearer $second" -d 'url=https://example.invalid/atomic-fixture&response=json' "$base/api/create.php")" 200
+atomic_plain=$(get_short)
+equal "$(status -H "Authorization: Bearer $second" --data-urlencode 'expire_date=2099-06-01T12:30:45' -d 'url=https://example.invalid/atomic-fixture&response=json' "$base/api/create.php")" 200
+atomic_expiring=$(get_short)
+test "$atomic_expiring" != "$atomic_plain"
+equal "$(status -H "Authorization: Bearer $second" --data-urlencode 'expire_date=2099-06-01 12:30:45' -d 'url=https://example.invalid/atomic-fixture&response=json' "$base/api/create.php")" 200
+test "$atomic_expiring" = "$(get_short)"
+equal "$(status -H "Authorization: Bearer $second" --data-urlencode 'expire_date=2099-06-02T12:30:45' -d 'url=https://example.invalid/atomic-fixture&response=json' "$base/api/create.php")" 200
+test "$atomic_expiring" != "$(get_short)"
+equal "$(status -H "Authorization: Bearer $second" -d 'url=https://example.invalid/atomic-fixture&response=json' "$base/api/create.php")" 200
+test "$atomic_plain" = "$(get_short)"
+
+# A protected create starts gated immediately; it never reuses an unprotected link.
+equal "$(status -H "Authorization: Bearer $second" --data-urlencode 'expire_date=2099-06-01T12:30:45' --data-urlencode 'password=ci-atomic-password-only' -d 'url=https://example.invalid/atomic-fixture&response=json' "$base/api/create.php")" 200
+atomic_protected=$(get_short)
+atomic_code=$(basename "$atomic_protected")
+test "$atomic_protected" != "$atomic_plain"
+test "$atomic_protected" != "$atomic_expiring"
+! grep -q 'ci-atomic-password-only' "$tmp/body"
+node -e 'const r=JSON.parse(require("fs").readFileSync(process.argv[1])); if (Object.keys(r).sort().join(",")!=="code,url") process.exit(1);' "$tmp/body"
+curl -sS -I "$base/$atomic_code" | grep -qi "^Location: /password.php?alias=$atomic_code"
+equal "$(status "$base/$atomic_code-")" 404
+equal "$(status -H "Authorization: Bearer $second" "$base/api/stats.php?alias=$atomic_code")" 200
+! grep -q 'ci-atomic-password-only' "$tmp/body"
+curl -fsS -b "$cookie" "$base/$atomic_code-" > "$tmp/atomic-owner-stats"
+grep -q 'value="2099-06-01T12:30:45"' "$tmp/atomic-owner-stats"
+! grep -q 'ci-atomic-password-only' "$tmp/atomic-owner-stats"
+curl -fsS -c "$tmp/atomic-guest" "$base/password.php?alias=$atomic_code" > "$tmp/atomic-protected"
+atomic_csrf=$(get_csrf "$tmp/atomic-protected")
+equal "$(status -b "$tmp/atomic-guest" --data-urlencode "csrf=$atomic_csrf" --data-urlencode 'urlPass=ci-atomic-password-only' "$base/password.php?alias=$atomic_code")" 302
+equal "$(status -H "Authorization: Bearer $second" --data-urlencode 'expire_date=2099-06-01T12:30:45' --data-urlencode 'password=ci-atomic-password-only' -d 'url=https://example.invalid/atomic-fixture&response=json' "$base/api/create.php")" 200
+test "$atomic_protected" != "$(get_short)"
+# Errors leave the requested alias available and do not echo secrets.
+for expiry in '2099-02-30T12:00' '2099-06-01T12:00Z' '2000-01-01T00:00'; do
+    equal "$(status -H "Authorization: Bearer $second" --data-urlencode "expire_date=$expiry" -d 'url=https://example.invalid/atomic-fixture&a=atomic-rejected&response=json' "$base/api/create.php")" 400
+    grep -q '"error":\["14"\]' "$tmp/body"
+    equal "$(status "$base/atomic-rejected")" 404
+done
+equal "$(status -H "Authorization: Bearer $second" --data-urlencode 'password=too-short' -d 'url=https://example.invalid/atomic-fixture&a=atomic-rejected&response=json' "$base/api/create.php")" 400
+grep -q '"error":\["15"\]' "$tmp/body"
+! grep -q 'too-short' "$tmp/body"
+equal "$(status "$base/atomic-rejected")" 404
+equal "$(status -H "Authorization: Bearer $second" -d 'url=https://example.invalid/atomic-fixture&a=atomic-rejected&response=json' "$base/api/create.php")" 200
+# Native form POST uses the very same handler, never echoing a submitted password.
+equal "$(status -b "$cookie" --data-urlencode "csrf=$csrf" --data-urlencode 'expire_date=2099-06-01T12:30' --data-urlencode 'password=ci-native-protected-only' -d 'url=https://example.invalid/native-atomic&a=native-atomic&mode=custom&response=html' "$base/api/create.php")" 200
+grep -q 'id="server-short-link"' "$tmp/body"
+! grep -q 'ci-native-protected-only' "$tmp/body"
+curl -sS -I "$base/native-atomic" | grep -qi '^Location: /password.php?alias=native-atomic'
+# A guest cannot set management-only fields even if anonymous creation is enabled.
+equal "$(status -b "$cookie" --data-urlencode "csrf=$csrf" -d 'form=user_sett&data=01' "$base/admin/site.php")" 200
+curl -fsS -c "$tmp/atomic-anon" "$base/" > "$tmp/atomic-anon-form"
+! grep -q 'name="expire_date"' "$tmp/atomic-anon-form"
+anon_settings_csrf=$(get_csrf "$tmp/atomic-anon-form")
+equal "$(status -b "$tmp/atomic-anon" --data-urlencode "csrf=$anon_settings_csrf" --data-urlencode 'password=ci-not-anonymous-password' -d 'url=https://example.invalid/anonymous-atomic&a=anonymous-atomic&response=json' "$base/api/create.php")" 403
+grep -q '"error":\["16"\]' "$tmp/body"
+! grep -q 'ci-not-anonymous-password' "$tmp/body"
+equal "$(status "$base/anonymous-atomic")" 404
+equal "$(status -b "$tmp/atomic-anon" --data-urlencode "csrf=$anon_settings_csrf" -d 'url=https://example.invalid/anonymous-atomic&a=anonymous-atomic&response=json' "$base/api/create.php")" 200
+equal "$(status -b "$cookie" --data-urlencode "csrf=$csrf" -d 'form=user_sett&data=00' "$base/admin/site.php")" 200
 # The dynamic statistics response preserves structured data for the native UI.
 curl -fsS -D "$tmp/stats-headers" -o "$tmp/stats-json" "$base/includes/dynstats.php?alias=test-one"
 grep -qi '^Content-Type: application/json' "$tmp/stats-headers"

@@ -403,3 +403,7 @@ a:focus-visible, button:focus-visible, input:focus-visible { outline: 2px solid 
 .stats-pie-legend li { margin: 5px 0; overflow-wrap: anywhere; }
 .stats-pie-key { display: inline-block; width: 12px; height: 12px; }
 #stats-map-empty[hidden], #stats-pie-empty[hidden] { display: none; }
+
+.shorten-protection { margin-top: 12px; min-width: 0; }
+.shorten-protection input { box-sizing: border-box; max-width: 100%; min-width: 0; padding: 7px; }
+.shorten-protection small { color: #505c64; }
