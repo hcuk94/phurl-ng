@@ -7,7 +7,7 @@ RUN apt-get update && apt-get upgrade -y --no-install-recommends && \
 COPY --chmod=0644 docker/phurl.conf /etc/apache2/sites-available/000-default.conf
 COPY --chmod=0644 docker/php.ini /usr/local/etc/php/conf.d/phurl.ini
 WORKDIR /var/www/html
-COPY index.php go.php password.php password_reset.php update_url.php ./
+COPY index.php go.php password.php password_reset.php update_url.php report.php ./
 COPY --chmod=0444 VERSION ./VERSION
 COPY admin/ admin/
 COPY api/ api/

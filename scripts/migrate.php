@@ -4,8 +4,8 @@ if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
 
 // The first version records the known modern Phurl-ng schema; it never
 // imports or rewrites legacy application records.
-const SCHEMA_VERSION = 2;
-const MIGRATIONS = [1 => 'baseline-phurl-ng', 2 => 'link-moderation-events'];
+const SCHEMA_VERSION = 3;
+const MIGRATIONS = [1 => 'baseline-phurl-ng', 2 => 'link-moderation-events', 3 => 'abuse-report-queue'];
 $args = array_slice($argv, 1);
 $check = $args === ['--check'];
 $apply = $args === ['--apply'] || $args === ['--apply', '--adopt-unversioned'];
@@ -150,6 +150,27 @@ function manifest(): array
                 'link_events' => ['unique' => false, 'columns' => ['link_id','event_id']],
             ],
         ],
+        'abuse_reports' => [
+            'columns' => [
+                'report_id' => ['type' => 'bigint unsigned', 'nullable' => false, 'auto' => true],
+                'link_id' => ['type' => 'int unsigned', 'nullable' => false],
+                'category' => ['type' => "enum('phishing','malware','spam','illegal','other')", 'nullable' => false],
+                'details' => ['type' => 'varchar(500)', 'nullable' => false],
+                'created_at' => ['type' => 'datetime', 'nullable' => false],
+                'status' => ['type' => "enum('pending','reviewed','resolved')", 'nullable' => false],
+                'reviewed_by' => ['type' => 'int', 'nullable' => true],
+                'reviewed_at' => ['type' => 'datetime', 'nullable' => true],
+                'review_reason' => ['type' => 'varchar(500)', 'nullable' => true],
+                'resolved_by' => ['type' => 'int', 'nullable' => true],
+                'resolved_at' => ['type' => 'datetime', 'nullable' => true],
+                'resolve_reason' => ['type' => 'varchar(500)', 'nullable' => true],
+            ],
+            'indexes' => [
+                'PRIMARY' => ['unique' => true, 'columns' => ['report_id']],
+                'report_queue' => ['unique' => false, 'columns' => ['status','report_id']],
+                'report_link' => ['unique' => false, 'columns' => ['link_id','report_id']],
+            ],
+        ],
         'schema_migrations' => [
             'columns' => [
                 'version' => ['type' => 'smallint unsigned', 'nullable' => false],
@@ -269,7 +290,7 @@ function migrate(PDO $pdo, bool $apply, bool $adopt): int
     }
     // Verify baseline before making any change.
     foreach ($schema as $suffix => $definition) {
-        if (in_array($suffix, ['schema_migrations','link_moderation'], true)) continue;
+        if (in_array($suffix, ['schema_migrations','link_moderation','abuse_reports'], true)) continue;
         if (!isset($tables[$suffix])) throw new RuntimeException('Missing expected table '.$suffix.'.');
         verifyTable($pdo, $suffix, $definition);
     }
@@ -284,6 +305,16 @@ function migrate(PDO $pdo, bool $apply, bool $adopt): int
         }
     } elseif ($current >= 2) {
         throw new RuntimeException('Missing moderation history table.');
+    }
+    $reportsExist = isset($tables['abuse_reports']);
+    $reports = '`'.DB_PREFIX.'abuse_reports`';
+    if ($reportsExist) {
+        verifyTable($pdo, 'abuse_reports', $schema['abuse_reports']);
+        if ($current < 2 || ($current < 3 && (int)$pdo->query('SELECT COUNT(*) FROM '.$reports)->fetchColumn() !== 0)) {
+            throw new RuntimeException('Unexpected abuse report table or history.');
+        }
+    } elseif ($current >= 3) {
+        throw new RuntimeException('Missing abuse report table.');
     }
     if ($current === SCHEMA_VERSION) {
         fwrite(STDOUT, "Schema version ".SCHEMA_VERSION." is current; no changes.\n");
@@ -320,6 +351,29 @@ function migrate(PDO $pdo, bool $apply, bool $adopt): int
         }
         verifyTable($pdo, 'link_moderation', $schema['link_moderation']);
         query($pdo, 'INSERT INTO '.$metadata.' (version,name) VALUES (?,?)', [2, MIGRATIONS[2]]);
+        $current=2;
+    }
+    if ($current === 2) {
+        if (!$reportsExist) {
+            $pdo->exec('CREATE TABLE '.$reports." (
+                report_id bigint unsigned NOT NULL AUTO_INCREMENT PRIMARY KEY,
+                link_id int unsigned NOT NULL,
+                category enum('phishing','malware','spam','illegal','other') NOT NULL,
+                details varchar(500) NOT NULL,
+                created_at datetime NOT NULL,
+                status enum('pending','reviewed','resolved') NOT NULL DEFAULT 'pending',
+                reviewed_by int NULL,
+                reviewed_at datetime NULL,
+                review_reason varchar(500) NULL,
+                resolved_by int NULL,
+                resolved_at datetime NULL,
+                resolve_reason varchar(500) NULL,
+                KEY report_queue (status,report_id),
+                KEY report_link (link_id,report_id)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+        }
+        verifyTable($pdo, 'abuse_reports', $schema['abuse_reports']);
+        query($pdo, 'INSERT INTO '.$metadata.' (version,name) VALUES (?,?)', [3, MIGRATIONS[3]]);
     }
     fwrite(STDOUT, "Upgraded to schema version ".SCHEMA_VERSION."; application records unchanged.\n");
     return 0;
