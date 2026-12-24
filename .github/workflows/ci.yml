@@ -1,0 +1,95 @@
+name: PHP compatibility and security
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  php:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        php: ['8.4', '8.5']
+    services:
+      mariadb:
+        image: mariadb:11.4
+        env:
+          MARIADB_ROOT_PASSWORD: ci-root-only
+          MARIADB_DATABASE: phurl3
+          MARIADB_USER: phurl
+          MARIADB_PASSWORD: ci-test-only
+        ports: ['3306:3306']
+        options: --health-cmd="healthcheck.sh --connect --innodb_initialized" --health-interval=5s --health-timeout=5s --health-retries=20
+    env:
+      PHURL_DB_HOST: 127.0.0.1
+      PHURL_DB_USER: phurl
+      PHURL_DB_PASSWORD: ci-test-only
+      PHURL_DB_NAME: phurl3
+      PHURL_ADMIN_USER: testadmin
+      PHURL_ADMIN_EMAIL: admin@example.invalid
+      PHURL_SITE_URL: https://short.example
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: shivammathur/setup-php@db91e1a0e48e84637d325a7ee4d2677e146ceec4 # 2.36.0
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: pdo_mysql, mbstring
+          coverage: none
+      - name: PHP syntax and JS syntax
+        run: |
+          find . -type f \( -name '*.php' -o -name '*.inc' \) -print0 | xargs -0 -n1 php -l
+          node --check includes/themes/default/phurl.js
+      - name: Initialize database and run security smoke
+        run: |
+          mysql -h 127.0.0.1 -u phurl -pci-test-only phurl3 < phurl3db.sql
+          printf '%s\n' 'ci-strong-test-password-only' | php scripts/create-admin.php
+          php tests/security.php
+          mysql -h 127.0.0.1 -u phurl -pci-test-only phurl3 -e "UPDATE phurl_options SET value='sender@example.invalid' WHERE \`option\`='pr_email'"
+      - name: HTTP smoke (development server)
+        run: |
+          export PHURL_TEST_MAIL_CAPTURE=/tmp/phurl-ci-mail
+          php -d "sendmail_path=bash $PWD/tests/sendmail.sh" -S 127.0.0.1:8080 scripts/router.php > /tmp/phurl-server.log 2>&1 &
+          for i in {1..10}; do curl -fsS http://127.0.0.1:8080/ > /tmp/phurl-home && break || sleep 1; done
+          grep -q 'Shorten' /tmp/phurl-home
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/phurl3db.sql)" = 404
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/api/create.php)" = 405
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:8080/api/create.php)" = 403
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/missing)" = 404
+          bash tests/http.sh
+          bash tests/reset.sh
+      - name: Server error log
+        if: failure()
+        run: tail -100 /tmp/phurl-server.log || true
+  container:
+    runs-on: ubuntu-latest
+    env:
+      PHURL_ADMIN_USER: testadmin
+      PHURL_ADMIN_EMAIL: admin@example.invalid
+      PHURL_SITE_URL: https://short.example
+      PHURL_BIND_PORT: 18080
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Build and start isolated containers
+        run: |
+          # Reproduce deployment from an owner-only checkout, without altering actual user secrets.
+          chmod -R go-rwx .
+          mkdir -m 700 secrets
+          openssl rand -hex 32 > secrets/database_password
+          openssl rand -hex 32 > secrets/database_root_password
+          chmod 444 secrets/database_password secrets/database_root_password
+          docker compose up -d --build --wait
+          printf '%s\n' ci-strong-test-password-only | docker compose exec -T app php /opt/phurl/create-admin.php
+      - name: Verify HTTP lifecycle and private files
+        run: |
+          BASE_URL=http://localhost:18080 bash tests/http.sh
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:18080/phurl3db.sql)" = 404
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:18080/includes/config.php)" = 404
+          test "$(docker compose exec -T app id -u)" != 0
+          test "$(docker inspect -f '{{.HostConfig.ReadonlyRootfs}}' "$(docker compose ps -q app)")" = true
+      - name: Real browser over isolated HTTPS
+        run: |
+          docker compose exec -T app php -r 'require "/var/www/html/includes/config.php"; require "/var/www/html/includes/functions.php"; db_connect(); db_query("UPDATE ".DB_PREFIX."options SET value=? WHERE `option`=?", ["https://localhost:18443","site_url"]);'
+          node tests/browser.mjs
+      - name: Remove test containers
+        if: always()
+        run: docker compose down -v

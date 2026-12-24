@@ -1,103 +1,36 @@
 <?php
-ini_set('display_errors', '1');
-error_reporting(E_ALL);
-
-// Define PHURL to allow includes
 define('PHURL', true);
-
-require_once("../includes/config.php");
-require_once("../includes/functions.php");
+require_once __DIR__.'/../includes/config.php';
+require_once __DIR__.'/../includes/functions.php';
 db_connect();
-
 require_login();
+$token = null;
+if (($_POST['form'] ?? '') === 'rotate_token') {
+    require_csrf();
+    $token = bin2hex(random_bytes(32));
+    db_query("UPDATE ".DB_PREFIX."users SET api_token_hash=? WHERE id=?", [hash('sha256',$token),$_USER['id']]);
+}
 $WORKING_DIR = '../';
-if (file_exists("../".get_phurl_option('theme_path') . "header.php")) {
-        include ("../".get_phurl_option('theme_path') . "header.php");
-} else {
-        die ("<h2>Could not load theme</h2>");
-}
-print_errors();
+include __DIR__.'/../includes/themes/default/header.php';
 ?>
-<div id="panel">
-<h2>Developer options</h2>
-Your api key: <?php echo $_USER['apiKey']; ?><br />
-<h3>GET <?php echo get_phurl_option('site_url')."/api/create.php"; ?></h3>
-<blockquote>
-url - The url to be shortend (Required) <br />
-apiKey - The API key to be used (Required) <br />
-a - Alias if desired (Optional) <br />
-response - Text/Json (Optional) Default is 'Text'<br />
-</blockquote>
-<h3>Examples:</h3>
-<strong>GET <?php echo get_phurl_option('site_url'); ?>/api/create.php?response=json&apiKey=<?php echo $_USER['apiKey']; ?>&url=phurlproject.org</strong><br />
-<blockquote>
-Result:<br />
-{"code":"200",<br/>
-"request":{"response":"json",<br />
-"apiKey":"",<br />
-"url":"www.phurlproject.org"},<br />
-"url":"<?php echo get_phurl_option('site_url'); ?>/PSgCD"}
-</blockquote>
-<strong>GET <?php echo get_phurl_option('site_url'); ?>/api/create.php?response=text&apiKey=<?php echo $_USER['apiKey']; ?>&url=phurlproject.org</strong><br />
-<blockquote>
-Result:<br />
-http://phurl3.lo/PSgCD
-</blockquote>
-<h3>Error codes:</h3>
-01 - Long url not set<br />
-02 - Long url not valid<br />
-03 - Listed in url blacklist<br />
-04 - Link to current phurl install (Could cause redirect loops)<br />
-05 - Invalid alias <br />
-06 - Alias already used<br />
-07 - No API Key given<br />
-08 - Invalid API Key<br />
-11 - API Limit exceeded<br /><br />
-<strong>JSON Status Codes</strong><br />
-200 - Success, Short url to follow to follow<br />
-400 - General error code, specific error to follow.<br />
-403 - Forbidden, API Limit hit.<br />
-<hr />
-<h3>GET <?php echo get_phurl_option('site_url')."/api/stats.php"; ?></h3>
-<blockquote>
-alias - The url to be shortend (Required) <br />
-apiKey - The API key to be used (Required) <br />
-locationLimit - Number of country codes to return (Optional) Default is '5'<br />
-</blockquote>
-<h3>Examples:</h3>
-<strong>GET <?php echo get_phurl_option('site_url'); ?>/api/stats.php?&apiKey=<?php echo $_USER['apiKey']; ?>&alias=phurl</strong><br />
-<blockquote>
-Result:<br />
-{"code":"200",<br />
-"request":{"apiKey":"",<br />
-"alias":"phurl"},<br />
-"url":"<?php echo get_phurl_option('site_url'); ?>/a",<br />
-"clicks":"3",<br />
-"location":{<br />
-"0":{"country":"Unknown","clicks":"2"},<br />
-"1":{"country":"GB","clicks":"1"}},<br />
-"data":{"url":"http:\/\/www.phurlproject.org\/",<br />
-"code":"a",<br />
-"alias":"phurl",<br />
-"date_added":"2012-05-29 12:25:00"}}
-</blockquote>
-<h3>Error codes:</h3>
-05 - Invalid alias <br />
-07 - No API Key given<br />
-08 - Invalid API Key<br />
-09 - Alias not found<br />
-10 - No stats avalible yet<br />
-11 - API Limit exceeded<br /><br />
-<strong>JSON Status Codes</strong><br />
-200 - Success, Short url to follow to follow<br />
-400 - General error code, specific error to follow.<br />
-403 - Forbidden, API Limit hit.<br />
-<hr />
+<div id="panel"><h2>Developer options</h2>
+<?php if ($token !== null) { ?>
+<p>Save this new API key now. It will not be displayed again. Any previous key is revoked.</p>
+<code id="new-api-key"><?php echo h($token); ?></code>
+<?php } else { ?>
+<p>Generate an API key when needed. Existing keys are never displayed again.</p>
+<?php } ?>
+<form method="post" action="/admin/api.php">
+<input type="hidden" name="form" value="rotate_token">
+<input type="hidden" name="csrf" value="<?php echo h(csrf_token()); ?>">
+<button type="submit">Generate / replace API key</button>
+</form>
+<p>Keep this key private. Send it in the Authorization header, never in a URL. Password changes and resets invalidate the API key.</p>
+<h3>POST /api/create.php</h3>
+<blockquote>Form fields: url (required), a (optional alias), response (json or text).</blockquote>
+<pre>curl -X POST -H "Authorization: Bearer YOUR_KEY" -d "url=https://example.org&amp;response=json" <?php echo h(get_phurl_option('site_url')); ?>/api/create.php</pre>
+<h3>GET /api/stats.php</h3>
+<blockquote>Query parameters: alias (required), locationLimit (optional).</blockquote>
+<pre>curl -H "Authorization: Bearer YOUR_KEY" "<?php echo h(get_phurl_option('site_url')); ?>/api/stats.php?alias=example"</pre>
 </div>
-<?php
-if (file_exists("../".get_phurl_option('theme_path') . "footer.php")) {
-        include ("../".get_phurl_option('theme_path') . "footer.php");
-} else {
-        die ("<h2>Could not load theme</h2>");
-}
-?>
+<?php include __DIR__.'/../includes/themes/default/footer.php'; ?>

@@ -1,25 +1,34 @@
 <?php
-ini_set("display_errors", '1');
+ini_set('display_errors', '0');
 error_reporting(E_ALL);
 /* 	
 	You should *only* need to edit this file if your database settings need changing.
 	All options are stored in the database and should be set in the Phurl admin panel.
 */
 
-// MySQL Setup
-define('DB_HOSTNAME', 'localhost');
-define('DB_USERNAME', 'phurl');
-define('DB_PASSWORD', 'password');
-define('DB_NAME',  'phurl3');
-define('DB_PREFIX', 'phurl_');
-
+// Database settings are provided by the operator, never committed.
+define('DB_HOSTNAME', getenv('PHURL_DB_HOST') ?: 'localhost');
+define('DB_USERNAME', getenv('PHURL_DB_USER') ?: '');
+$dbPasswordFile = getenv('PHURL_DB_PASSWORD_FILE');
+$dbPassword = getenv('PHURL_DB_PASSWORD');
+if ($dbPasswordFile !== false && $dbPasswordFile !== '') {
+    if ($dbPassword !== false && $dbPassword !== '') {
+        http_response_code(503); exit('Use only one database password source.');
+    }
+    $dbPassword = is_readable($dbPasswordFile) ? rtrim(file_get_contents($dbPasswordFile), "\r\n") : '';
+}
+define('DB_PASSWORD', $dbPassword ?: '');
+unset($dbPassword, $dbPasswordFile);
+define('DB_NAME', getenv('PHURL_DB_NAME') ?: 'phurl3');
+define('DB_PREFIX', getenv('PHURL_DB_PREFIX') ?: 'phurl_');
+if (!preg_match('/^[A-Za-z0-9_]+$/D', DB_PREFIX) || !preg_match('/^[A-Za-z0-9_]+$/D', DB_NAME) ||
+    !preg_match('/^[A-Za-z0-9.:-]+$/D', DB_HOSTNAME)) {
+    http_response_code(503);
+    exit('Invalid database configuration.');
+}
 
 // Do *NOT* mess with anything below
-define('URL_PROTOCOLS', 'http|https|ftp|ftps|mailto|news|mms|rtmp|rtmpt|e2dk');
-define('SALT1', '{7A(|/End@2#o%C#[,96IfM^U*35;!AH57/=37^*>+(K40Gfh2D2:Z1,u|9~z9L9');
-define('SALT2', 'IF9E%/<~2,F(h&K{2@=Y)V01u.U$/D.?;SF>dl=-9>%|$He22d(3aLP24^1*d)bI');
-define('SALT3', '2lMw?r1Vfk9.w(mH%mJdYN}FpH^e@+O2}+*eU$9!&DY09~&CP)=7Uy1##a+*t8<T');
-define('SALT4', 'i$m?r{U6OENyY.7@}.CXJ[Q?).*{.qOnVv~1{H~g[(F&?$|E<}S-[0@3X-<2Ir@');
+define('URL_PROTOCOLS', 'http|https');
 $_ERROR = array();
 $_ENABLE_GEO = false;
 ?>

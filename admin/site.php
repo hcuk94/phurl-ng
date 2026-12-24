@@ -1,5 +1,5 @@
 <?php
-ini_set('display_errors', '1');
+ini_set('display_errors', '0');
 error_reporting(E_ALL);
 
 // Define PHURL to allow includes
@@ -18,13 +18,14 @@ if (file_exists("../".get_phurl_option('theme_path') . "header.php")) {
         die ("<h2>Could not load theme</h2>");
 }
 $shortCodeType = array('r'=>'random', 'c'=>'consecutive');
-$db_result = mysql_query("SELECT * FROM ".DB_PREFIX."options");
-while ($db_row = mysql_fetch_assoc($db_result)) {
+$db_result = db_query("SELECT * FROM ".DB_PREFIX."options");
+while ($db_row = db_fetch_assoc($db_result)) {
 	$options[$db_row['option']] = $db_row['value'];
 }
 if (isset($_POST['form']) && isset($_POST['data'])) {
-	$form = mysql_real_escape_string(trim(strtolower($_POST['form'])));
-	$data = mysql_real_escape_string(trim($_POST['data']));
+	require_csrf();
+	$form = strtolower(trim(request_string($_POST['form'] ?? "")));
+	$data = trim(request_string($_POST['data'] ?? ""));
 	if (in_array($form, array('theme_path','phurl_version', 'phurl_numericalversion'))) {
 		$_ERROR[] = "The options you tried to edit is restricted on this panel. If you need to edit one of these, please do it manually.<br />";
 	} elseif (!in_array($form, array('shortcode_type', 'site_url', 'site_title', 'site_slogan', 'api_limit', 'pr_email', 'user_sett'))) {
@@ -33,13 +34,17 @@ if (isset($_POST['form']) && isset($_POST['data'])) {
 		$_ERROR[] = "No changes were made<br />";
 	} elseif ($form == "shortcode_type" && $data != "r" && $data != "c") {
 		$_ERROR[] = "Not a valid shortcode type<br />";
-	} elseif ($form == "pr_email" && !filter_var($data, FILTER_VALIDATE_EMAIL)) {
+	} elseif ($form == "site_url" && !valid_site_origin($data)) {
+        $_ERROR[] = "Enter a valid HTTPS origin.";
+    } elseif ($form == "api_limit" && (!ctype_digit($data) || (int)$data < 1 || (int)$data > 10000)) {
+        $_ERROR[] = "Invalid API limit.";
+    } elseif ($form == "pr_email" && !filter_var($data, FILTER_VALIDATE_EMAIL)) {
 		$_ERROR[] = "Not a valid email!<br />";
 	} elseif ($form == "user_sett" && !in_array($data, array('00', '01', '10', '11'))) {
 		$_ERROR[] = "Unknown user setting.<br />";
 	}
 	if (count($_ERROR) == 0) {
-		$db_result = mysql_query("UPDATE ".DB_PREFIX."options SET value='".$data."' WHERE ".DB_PREFIX."options.option='".$form."'") or die(mysql_error());
+		$db_result = db_query("UPDATE ".DB_PREFIX."options SET value=? WHERE ".DB_PREFIX."options.option=?", [$data, $form]) or die(db_error());
 		$_ERROR[] = $form." has been updated. You may need to refresh to see changes.<br />";
 		$options[$form] = $data;
 	}
@@ -59,36 +64,34 @@ echo "<center><p style=\"color:green;\">A new version of Phurl is available! Dow
 elseif ($version < $current && $version !== $current) {
 echo "<center><p style=\"color:blue;\">It seems you are running a prerelease version of Phurl. Expect Bugs!</p></center><hr/>";
 }*/
-if (!is_readable("../includes/geoip/geo-ipv6.dat") || !file_exists("../includes/geoip/geo-ipv6.dat")) {
-	echo "<center><p style=\"color:red;\">You have not downloaded the Maxmind GeoIP Database yet. You can do so <a href=\"includes/geoip/download.php\">here.</a></p></center><hr/>";
-}
+echo "<p>Regional lookup is currently disabled; aggregate click counts remain available.</p>";
 print_errors();
 ?>
-<form method="post" action="admin/site.php">
-Site title: <input type="text" name="data" value="<?php echo $options['site_title']; ?>" size="32"><br />
+<form method="post" action="admin/site.php"><input type="hidden" name="csrf" value="<?php echo h(csrf_token()); ?>">
+Site title: <input type="text" name="data" value="<?php echo htmlspecialchars((string)$options['site_title'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>" size="32"><br />
 <input type="submit" name="submit" value="Update">
 <input type="hidden" name="form" value="site_title">
 </form>
 <br />
-<form method="post" action="admin/site.php">
-Site slogan: <input type="text" name="data" value="<?php echo $options['site_slogan']; ?>" size="32"><br />
+<form method="post" action="admin/site.php"><input type="hidden" name="csrf" value="<?php echo h(csrf_token()); ?>">
+Site slogan: <input type="text" name="data" value="<?php echo htmlspecialchars((string)$options['site_slogan'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>" size="32"><br />
 <input type="submit" name="submit" value="Update">
 <input type="hidden" name="form" value="site_slogan">
 </form>
 <br />
-<form method="post" action="admin/site.php">
-Site url: <input type="text" name="data" value="<?php echo $options['site_url']; ?>" size="32"><br />
+<form method="post" action="admin/site.php"><input type="hidden" name="csrf" value="<?php echo h(csrf_token()); ?>">
+Site url: <input type="text" name="data" value="<?php echo htmlspecialchars((string)$options['site_url'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>" size="32"><br />
 <input type="submit" name="submit" value="Update">
 <input type="hidden" name="form" value="site_url">
 </form>
 <br />
-<form method="post" action="admin/site.php">
-Theme path: <input type="text" name="data" value="<?php echo $options['theme_path']; ?>" size="32" disabled="disabled"><br />
+<form method="post" action="admin/site.php"><input type="hidden" name="csrf" value="<?php echo h(csrf_token()); ?>">
+Theme path: <input type="text" name="data" value="<?php echo htmlspecialchars((string)$options['theme_path'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>" size="32" disabled="disabled"><br />
 <input type="submit" name="submit" value="Update" disabled="disabled">
 <input type="hidden" name="form" value="theme_path">
 </form>
 <br />
-<form method="post" action="admin/site.php">
+<form method="post" action="admin/site.php"><input type="hidden" name="csrf" value="<?php echo h(csrf_token()); ?>">
 Short url type: 
 <select name="data">
 <?php
@@ -105,16 +108,16 @@ foreach ($shortCodeType as $value => $name) {
 <input type="hidden" name="form" value="shortcode_type">
 </form>
 <br />
-<form method="post" action="admin/site.php">
-API Hourly limit: <input type="text" name="data" value="<?php echo $options['api_limit']; ?>" size="32"><br />
+<form method="post" action="admin/site.php"><input type="hidden" name="csrf" value="<?php echo h(csrf_token()); ?>">
+API Hourly limit: <input type="text" name="data" value="<?php echo htmlspecialchars((string)$options['api_limit'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>" size="32"><br />
 <input type="submit" name="submit" value="Update">
 <input type="hidden" name="form" value="api_limit">
-<small>Setting to 0 will disable api limiting. This is not recommened.</small>
+<small>Set an hourly limit between 1 and 10000.</small>
 </form>
 <br />
 
-<form method="post" action="admin/site.php">
-Password reset From email: <input type="text" name="data" value="<?php echo $options['pr_email']; ?>" size="32"><br />
+<form method="post" action="admin/site.php"><input type="hidden" name="csrf" value="<?php echo h(csrf_token()); ?>">
+Password reset From email: <input type="text" name="data" value="<?php echo htmlspecialchars((string)$options['pr_email'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>" size="32"><br />
 <input type="submit" name="submit" value="Update">
 <input type="hidden" name="form" value="pr_email">
 <?php
@@ -122,11 +125,11 @@ $site_host = $options['site_url'];
 $site_host = str_replace("http://", "", $site_host);
 $site_host = str_replace("https://", "", $site_host);
 ?>
-<small>Must be a valid email, default is no-reply@<?php echo $site_host; ?></small>
+<small>Password reset requires an explicitly configured sender, e.g. no-reply@<?php echo htmlspecialchars((string)$site_host, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?></small>
 </form>
 <br />
 
-<form method="post" action="admin/site.php">
+<form method="post" action="admin/site.php"><input type="hidden" name="csrf" value="<?php echo h(csrf_token()); ?>">
 User settings: 
 <select name="data">
 <?php
@@ -149,7 +152,7 @@ foreach ($userSett as $value => $name) {
 </form>
 <br />
 <h4>Advanced</h4>
-<a href="includes/geoip/download.php">Update Maxmind GeoIP Database.</a>
+<p>Regional database updates are disabled pending a safe replacement.</p>
 
 </div>
 <?php

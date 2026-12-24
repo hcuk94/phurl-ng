@@ -1,0 +1,60 @@
+#!/usr/bin/env bash
+set -euo pipefail
+base=${BASE_URL:-http://localhost:8080}
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+cookie="$tmp/cookie"
+get_csrf() { sed -n 's/.*name="csrf-token" content="\([^"]*\)".*/\1/p' "$1" | head -1; }
+status() { curl --silent --show-error -o "$tmp/body" -w '%{http_code}' "$@"; }
+equal() { if [[ "$1" != "$2" ]]; then echo "Expected status $2, got $1"; exit 1; fi; }
+curl -fsS -c "$cookie" "$base/admin/login.php" > "$tmp/login"
+grep -q 'User Login' "$tmp/login"
+csrf=$(get_csrf "$tmp/login")
+test -n "$csrf"
+equal "$(status -b "$cookie" -c "$cookie" -d "form=login&uname=testadmin&password=ci-strong-test-password-only" "$base/admin/login.php")" 403
+equal "$(status -b "$cookie" -c "$cookie" --data-urlencode "csrf=$csrf" -d "form=login&uname=testadmin&password=ci-strong-test-password-only" "$base/admin/login.php")" 302
+curl -fsS -b "$cookie" "$base/admin/" > "$tmp/admin"
+grep -q 'Listing urls created by testadmin' "$tmp/admin"
+csrf=$(get_csrf "$tmp/admin")
+# API credentials are displayed once, hashed at rest, and revocable independently of link ownership.
+equal "$(status -b "$cookie" --data-urlencode "csrf=$csrf" -d "form=rotate_token" "$base/admin/api.php")" 200
+key=$(sed -n 's/.*id="new-api-key">\([a-f0-9]\{64\}\)<.*/\1/p' "$tmp/body")
+test "${#key}" = 64
+equal "$(status -H "Authorization: Bearer $key" -d "url=https://example.net&response=json&a=api-test" "$base/api/create.php")" 200
+equal "$(status -H "Authorization: Bearer $key" "$base/api/stats.php?alias=api-test")" 200
+curl -fsS -D "$tmp/api-headers" -o "$tmp/api-json" -H "Authorization: Bearer $key" "$base/api/stats.php?alias=api-test"
+grep -qi "^Content-Type: application/json" "$tmp/api-headers"
+grep -qi "^X-Content-Type-Options: nosniff" "$tmp/api-headers"
+node -e 'const r=JSON.parse(require("fs").readFileSync(process.argv[1])); if (r.code!=="200" || "api" in r.data || "password" in r.data || "ip" in r.data) process.exit(1);' "$tmp/api-json"
+equal "$(status -H "Authorization: Bearer $key" -d "url=example.org&response=json&a=scheme-test" "$base/api/create.php")" 200
+curl -sS -I "$base/scheme-test" | grep -i "Location: https://example.org"
+equal "$(status -b "$cookie" "$base/admin/api.php")" 200
+! grep -q "$key" "$tmp/body"
+equal "$(status -b "$cookie" --data-urlencode "csrf=$csrf" -d "form=rotate_token" "$base/admin/api.php")" 200
+second=$(sed -n 's/.*id="new-api-key">\([a-f0-9]\{64\}\)<.*/\1/p' "$tmp/body")
+test "${#second}" = 64
+test "$key" != "$second"
+equal "$(status -H "Authorization: Bearer $key" "$base/api/stats.php?alias=api-test")" 401
+equal "$(status -H "Authorization: Bearer $second" "$base/api/stats.php?alias=api-test")" 200
+equal "$(status -b "$cookie" -d "url=https://example.org&response=json&a=test-one" "$base/api/create.php")" 403
+equal "$(status -b "$cookie" --data-urlencode "csrf=$csrf" -d "url=https://example.org&response=json&a=test-one" "$base/api/create.php")" 200
+grep -q 'test-one' "$tmp/body"
+equal "$(status -b "$cookie" --data-urlencode "csrf=$csrf" -d "url=https://example.org&response=json&a=test-one" "$base/api/create.php")" 409
+equal "$(status -b "$cookie" --data-urlencode "csrf=$csrf" -d "url=javascript:alert(1)&response=json" "$base/api/create.php")" 400
+equal "$(status "$base/test-one")" 302
+curl -sS -I "$base/test-one" | grep -i 'Location: https://example.org'
+equal "$(status -b "$cookie" -d "form=url_password&alias=test-one&password=strong-url-password" "$base/update_url.php")" 403
+equal "$(status -b "$cookie" --data-urlencode "csrf=$csrf" -d "form=url_password&alias=test-one&password=strong-url-password" "$base/update_url.php")" 303
+equal "$(status "$base/test-one-")" 404
+equal "$(status "$base/includes/dynstats.php?alias=test-one")" 404
+equal "$(status "$base/test-one")" 302
+curl -sS -I "$base/test-one" | grep -i 'Location: /password.php?alias=test-one'
+curl -fsS -c "$tmp/guest" "$base/password.php?alias=test-one" > "$tmp/protected"
+guest_csrf=$(get_csrf "$tmp/protected")
+equal "$(status -b "$tmp/guest" --data-urlencode "csrf=$guest_csrf" -d "urlPass=wrong" "$base/password.php?alias=test-one")" 200
+grep -q 'incorrect password' "$tmp/body"
+equal "$(status -b "$tmp/guest" --data-urlencode "csrf=$guest_csrf" -d "urlPass=strong-url-password" "$base/password.php?alias=test-one")" 302
+equal "$(status -b "$cookie" "$base/admin/logout.php")" 403
+equal "$(status -b "$cookie" --data-urlencode "csrf=$csrf" "$base/admin/logout.php")" 303
+equal "$(status -b "$cookie" "$base/admin/")" 302
+echo "Original login, shorten, redirect, protected link, and logout workflows passed."

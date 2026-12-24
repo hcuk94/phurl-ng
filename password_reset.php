@@ -1,161 +1,84 @@
 <?php
 define('PHURL', true);
-ini_set('display_errors', 0);
-include "includes/config.php";
-include "includes/functions.php";
-
+require_once __DIR__.'/includes/config.php';
+require_once __DIR__.'/includes/functions.php';
 db_connect();
-
-if (file_exists(get_phurl_option('theme_path') . "header.php")) {
-	include (get_phurl_option('theme_path') . "header.php");
-} else {
-	die ("<h2>Could not load theme</h2>");
+$message = '';
+$token = request_string($_GET['rs'] ?? '');
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    require_csrf();
+    $form = request_string($_POST['form'] ?? '');
+    if ($form === 'passreset1') {
+        $email = strtolower(trim(request_string($_POST['email'] ?? '')));
+        $message = 'If the account is eligible, a reset link will be sent.';
+        // Do not expose account existence, store raw reset tokens, or send passwords.
+        if (filter_var($email,FILTER_VALIDATE_EMAIL) && strlen($email) <= 254 &&
+            consume_auth_attempt('reset-source:'.($_SERVER['REMOTE_ADDR'] ?? ''), 30) &&
+            consume_auth_attempt('reset-email:'.$email, 3)) {
+            $from = get_phurl_option('pr_email');
+            $user = db_fetch_assoc(db_query("SELECT id,email FROM ".DB_PREFIX."users WHERE email=? AND id<>1 AND suspended='0'", [$email]));
+            if ($user && filter_var($from, FILTER_VALIDATE_EMAIL) && filter_var($user['email'], FILTER_VALIDATE_EMAIL)) {
+                $secret = bin2hex(random_bytes(32));
+                $hash = hash('sha256', $secret);
+                db_query("INSERT INTO ".DB_PREFIX."passReset (uId,temp_pass,create_time,ip,hash) VALUES (?, '', NOW(), '', ?) ON DUPLICATE KEY UPDATE create_time=NOW(), hash=VALUES(hash)", [$user['id'],$hash]);
+                $link = rtrim(get_phurl_option('site_url'),'/').'/password_reset.php?rs='.$secret;
+                $body = "A password reset was requested. If you requested it, use this one-time link within an hour:\n".$link."\nIf you did not request it, ignore this email.";
+                if (!mail($user['email'], 'Phurl password reset', $body, ['From'=>$from])) {
+                    db_query("DELETE FROM ".DB_PREFIX."passReset WHERE uId=? AND hash=?", [$user['id'],$hash]);
+                }
+            }
+        }
+    } elseif ($form === 'passreset2') {
+        $token = request_string($_POST['rs'] ?? '');
+        $first = request_string($_POST['newPassword1'] ?? '');
+        $second = request_string($_POST['newPassword2'] ?? '');
+        if (!preg_match('/^[a-f0-9]{64}$/D', $token) || $first !== $second || strlen($first)<12 || strlen($first)>512 ||
+            !consume_auth_attempt('reset-confirm:'.($_SERVER['REMOTE_ADDR'] ?? ''), 30)) {
+            $message = 'Invalid or expired reset request.';
+        } else {
+            global $pdo;
+            $pdo->beginTransaction();
+            $row = db_fetch_assoc(db_query("SELECT uId FROM ".DB_PREFIX."passReset WHERE hash=? AND create_time > NOW() - INTERVAL 1 HOUR", [hash('sha256',$token)]));
+            if ($row) {
+                $user = db_fetch_assoc(db_query("SELECT id FROM ".DB_PREFIX."users WHERE id=? AND suspended='0' AND id<>1 FOR UPDATE", [$row['uId']]));
+                // Lock in the same user-first order as authenticated password changes.
+                $stillValid = $user && db_fetch_assoc(db_query("SELECT uId FROM ".DB_PREFIX."passReset WHERE uId=? AND hash=? AND create_time > NOW() - INTERVAL 1 HOUR FOR UPDATE", [$user['id'],hash('sha256',$token)]));
+                if ($stillValid) {
+                    db_query("UPDATE ".DB_PREFIX."users SET password=?, salt='', api_token_hash=NULL WHERE id=?", [hashPassword($first),$user['id']]);
+                    db_query("DELETE FROM ".DB_PREFIX."session WHERE uId=?", [$user['id']]);
+                    db_query("DELETE FROM ".DB_PREFIX."passReset WHERE uId=?", [$user['id']]);
+                    $pdo->commit();
+                    $message = 'Password reset. You can log in with your new password.';
+                    $token = '';
+                } else {
+                    $pdo->rollBack(); $message = 'Invalid or expired reset request.';
+                }
+            } else {
+                $pdo->rollBack(); $message = 'Invalid or expired reset request.';
+            }
+        }
+    }
 }
+include __DIR__.'/includes/themes/default/header.php';
 ?>
 <h3>Password reset</h3>
-<h4>If you have forgotten your password the reset proceedures are listed below.</h4>
-<ol>
-<li>You enter you email telling us you have forgotten your email.</li>
-<li>We email you a link and a tempory password, to ensure its really you.</li>
-<li>Once the link has been clicked, the tempory password will become valid</li>
-<li>You can then login, and are recommended to change it back to something memorable.</li>
-</ol>
-<?php
-if (isset($_POST['form']) && $_POST['form'] == "passreset1") {
-	$email = trim(mysql_real_escape_string($_POST['email']));
-	$db_result = mysql_query("SELECT * FROM ".DB_PREFIX."users WHERE email='".$email."' AND id!='1'");
-	if (mysql_num_rows($db_result) != 1) {
-		?>
-<h4>The email you entered was not found in our database</h4>
-		<?php
-	} else {
-		$db_row = mysql_fetch_assoc($db_result);
-		$customSalt = $db_row['salt'];
-		$password = apiKeyGen(8);
-		$passwordNew = hashPassword($password, $customSalt);
-		$hash = hash('sha1', hash('sha256', time().hash('sha1', $db_row['email']).SALT3));
-		//echo $password."-".$customSalt."-".$passwordNew;
-		$site_url = get_phurl_option('site_url');
-		$site_host = str_replace("http://", "", $site_url);
-		$site_host = str_replace("https://", "", $site_host);
-		$ipAddr = $_SERVER['REMOTE_ADDR'];
-		$emailBody = "Hello ".$db_row['fname']." ".$db_row['lname'].", 
-We've emailed you because a password reset has been requested 
-for your email on the Phurl install at ".$site_host.".
-If you did not request it, please ignore this email.
-
-If you did please open the link below to step 3 of the password reset proceedures.
-".$site_url."/password_reset.php?rs=".$hash."&e=".hash('sha1', $db_row['email'])."
-After you have clicked this link, the password below will be set as your account password, 
-you are then advised to change it in the account settings menu (My Account->Account Settings).
---------------------------------------
-Tempory password: ".$password."
---------------------------------------
-The password above will ONLY become valid after clicking the link above.
-This password reset is only valid from ".$ipAddr.".
-
-
-";
-
-		$fromEmail = get_phurl_option('fromEmail');
-		if ($fromEmail == "") {
-			$fromEmail = "no-reply@".$site_host;
-		}
-		mail($db_row['email'], "Phurl Password Reset (".$site_url.")", $emailBody, "From: ".$fromEmail) or die('Fatal Error! Failed to send email! Password will not be reset!');
-		mysql_query("DELETE FROM ".DB_PREFIX."passReset WHERE uId='".$db_row['id']."'");
-		mysql_query("INSERT INTO ".DB_PREFIX."passReset (uId, temp_pass, create_time, ip, hash) 
-VALUES ('".$db_row['id']."', '".$passwordNew."', NOW(), '".$ipAddr."', '".$hash."')");
-
-
-?>
-<h4>Step 2:</h4>
-Now you need to check your email and wait for one from us with the subject "Phurl Password Reset (<?php echo $site_url; ?>)"<br />
-You may need to check you spam/junk folder.
-<?php
-if (file_exists(get_phurl_option('theme_path') . "footer.php")) {
-	include (get_phurl_option('theme_path') . "footer.php");
-} else {
-	die ("<h2>Could not load theme</h2>");
-}
-exit();
-}
-?>
-<?php
-
-} elseif (isset($_GET['rs']) && isset($_GET['e'])) {
-	$rs = trim(mysql_real_escape_string($_GET['rs']));
-	$emailHash = trim(mysql_real_escape_string($_GET['e']));
-	$db_result = mysql_query("SELECT * FROM ".DB_PREFIX."passReset WHERE hash='".$rs."' LIMIT 1");
-	$db_row = mysql_fetch_assoc($db_result);
-	if (mysql_num_rows($db_result) == 1) {
-		$db_result1 = mysql_query("SELECT * FROM ".DB_PREFIX."users WHERE id='".$db_row['uId']."' LIMIT 1");
-		$db_row1 = mysql_fetch_assoc($db_result1);
-		$email = $db_row1['email'];
-	}
-
-	if (hash('sha1', $email) != $emailHash || mysql_num_rows($db_result) != 1 || 
-$db_row['ip'] != $_SERVER['REMOTE_ADDR'] || strtotime($db_row['create_time']) < strtotime("-1 day")) {
-?>
-<h4>Step 3:</h4>
-This step has failed!<br />
-Possible reasons for this:
-<ul>
-<li>The password reset session expired.</li>
-<li>The password reset hash was malformed.</li>
-<li>You did not connect from the same IP address as the reset was requested from.</li>
-<ul>
-Please return to <a href="password_reset.php">Step 1</a> and try again.
-<?php
-if (file_exists(get_phurl_option('theme_path') . "footer.php")) {
-	include (get_phurl_option('theme_path') . "footer.php");
-} else {
-	die ("<h2>Could not load theme</h2>");
-}
-exit();
-?>
-<?php
-	}
-	mysql_query("UPDATE ".DB_PREFIX."users SET password='".$db_row['temp_pass']."' WHERE id='".$db_row['uId']."'");
-	mysql_query("DELETE FROM ".DB_PREFIX."passReset WHERE uId='".$db_row['uId']."'");
-	$site_url = get_phurl_option('site_url');
-	$site_host = str_replace("http://", "", $site_url);
-	$site_host = str_replace("https://", "", $site_host);
-	$ipAddr = $_SERVER['REMOTE_ADDR'];
-	$db_row = $db_row1;
-	$emailBody = "Hello ".$db_row['fname']." ".$db_row['lname'].", 
-Your password has now been reset on the Phurl install at ".$site_host.".
-This action was performed by ".$ipAddr."
-";
-	$fromEmail = get_phurl_option('fromEmail');
-	if ($fromEmail == "") {
-		$fromEmail = "no-reply@".$site_host;
-	}
-	mail($db_row['email'], "Phurl Password Reset (".$site_url.")", $emailBody, "From: ".$fromEmail) or die('Fatal Error! Failed to send email! Password will not be reset!');
-?>
-<h4>Step 4:</h4>
-Your password has been reset.<br />
-You can now login with the password sent to you in the first email.<br />
-We recommend that you change your password  after you have logged in.
-<?php
-if (file_exists(get_phurl_option('theme_path') . "footer.php")) {
-	include (get_phurl_option('theme_path') . "footer.php");
-} else {
-	die ("<h2>Could not load theme</h2>");
-}
-exit();
-}
-?>
-<h4>Step 1:</h4>
-<form action="password_reset.php" method="post">
-Enter your email: <br /><input type="text" name="email"><br /><br />
+<?php if ($message !== '') { ?><p><?php echo htmlspecialchars((string)$message, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?></p><?php } ?>
+<?php if (preg_match('/^[a-f0-9]{64}$/D', $token)) { ?>
+<form action="/password_reset.php" method="post">
+<label>New password <input type="password" name="newPassword1" required></label><br>
+<label>Confirm password <input type="password" name="newPassword2" required></label><br>
+<input type="hidden" name="rs" value="<?php echo htmlspecialchars((string)$token, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>">
+<input type="hidden" name="form" value="passreset2">
+<input type="hidden" name="csrf" value="<?php echo h(csrf_token()); ?>">
 <input type="submit" value="Reset password">
-<input type="hidden" name="form" value="passreset1">
 </form>
-<br />
-<?php
-if (file_exists(get_phurl_option('theme_path') . "footer.php")) {
-	include (get_phurl_option('theme_path') . "footer.php");
-} else {
-	die ("<h2>Could not load theme</h2>");
-}
-?>
+<?php } else { ?>
+<p>Enter your email address to receive a one-time reset link.</p>
+<form action="/password_reset.php" method="post">
+<label>Email <input type="email" name="email" required></label><br>
+<input type="hidden" name="form" value="passreset1">
+<input type="hidden" name="csrf" value="<?php echo h(csrf_token()); ?>">
+<input type="submit" value="Reset password">
+</form>
+<?php } ?>
+<?php include __DIR__.'/includes/themes/default/footer.php'; ?>

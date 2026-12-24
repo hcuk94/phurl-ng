@@ -1,5 +1,61 @@
-## Phurl
-Phurl is a free, clever, and easy to use PHP URL shortening system. In just 5 minutes, you can get your very own URL shortener set up and working. The script comes packed with a ton of features which you won't find in other scripts, and has a very easy installation wizard to help you get started.
+## Phurl-ng
+Maintenance continuation of the original Phurl PHP URL shortening system.
+The original source, theme and Git history are retained.
 
-## Don't expect this to work! Various things in this folder may be outdated/not working.
+**Development preview. Do not deploy publicly until the first supported release.**
+The core login, shortening, redirects, password-protected links, API keys,
+statistics and logout are being exercised on PHP 8.4/8.5 and MariaDB. The
+legacy Flash bookmarklet, discontinued regional GeoIP downloader and external
+page previews are disabled until safely repaired. Existing historical database
+migration is not yet supported; only initialize a fresh test database.
 
+### Isolated container test
+
+Use a supported Docker Engine and Compose. On a trusted Linux test host,
+create independent database secrets in a private directory:
+
+    umask 077
+    mkdir -m 700 secrets
+    openssl rand -hex 32 > secrets/database_password
+    openssl rand -hex 32 > secrets/database_root_password
+    chmod 444 secrets/database_password secrets/database_root_password
+
+The directory remains owner-only; file readability is needed by the
+non-root container account. Keep these files out of version control.
+Create a private .env containing your administrator username/email and
+canonical HTTPS origin (example values only):
+
+    PHURL_ADMIN_USER=admin
+    PHURL_ADMIN_EMAIL=admin@example.invalid
+    PHURL_SITE_URL=https://short.example
+
+The app binds to loopback by default, uses a non-root read-only application
+container, and a MariaDB service with no exposed database port. The database image uses the official MariaDB 11.4 base with OS updates, an upstream gosu build using a patched Go toolchain, and the non-secret initialization schema embedded at build time. Both image scans review the resulting runtime packages. Run
+`docker compose up -d --build --wait`, then create the first administrator
+using a password entered locally (minimum 12 characters; never share it):
+
+    read -r -s -p "Administrator password: " admin_password; echo
+    printf '%s\n' "$admin_password" | docker compose exec -T app php /opt/phurl/create-admin.php
+    unset admin_password
+
+Use a trusted, rate-limiting HTTPS reverse proxy to the isolated backend.
+The default installation has anonymous link creation and registration
+disabled. API credentials are displayed only when generated; protect
+them like passwords and send as Authorization: Bearer, not URL parameters.
+A password reset or change invalidates old sessions and API credentials.
+Password recovery uses a configured sender/mail transport; the default
+container does not ship an SMTP relay. Native CI tests mail delivery using
+an isolated local capture only.
+
+Do not reuse a previous database volume or import a historical SQL dump
+without a tested migration. Back up MariaDB using standard native
+database tooling and verify restore independently before live use.
+
+### Maintenance and security
+
+CI tests PHP syntax, bound SQL, authentication, link lifecycle, recovery
+and an isolated container. GitHub CodeQL covers supported languages,
+Semgrep covers PHP and JavaScript, Trivy scans the container image, and
+Dependabot monitors Actions and container dependencies. The results are
+reviewed before releases. The PHP development server router is for
+isolated tests only. Never expose it to the public Internet.

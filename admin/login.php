@@ -1,5 +1,5 @@
 <?php
-ini_set('display_errors', '1');
+ini_set('display_errors', '0');
 error_reporting(E_ALL);
 
 // Define PHURL to allow includes
@@ -10,23 +10,15 @@ require_once("../includes/functions.php");
 db_connect();
 if (is_login()) {
 	header('Location: '.get_phurl_option('site_url').'/admin/');
+	exit;
 }
 
-//require_once("header.php");
-$WORKING_DIR = '../';
-if (file_exists("../".get_phurl_option('theme_path') . "header.php")) {
-        include ("../".get_phurl_option('theme_path') . "header.php");
-
-} else {
-        die ("<h2>Could not load theme</h2>");
-}
-print_errors();
-?>
-<?php
 if (isset($_POST['form']) && $_POST['form'] == "login") {
+	require_csrf();
 	// Remove some unwanted characters
-	$uname = mysql_real_escape_string(trim($_POST['uname']));
-	$password = mysql_real_escape_string(trim($_POST['password']));
+	$uname = trim(request_string($_POST['uname'] ?? ""));
+	$password = request_string($_POST['password'] ?? "");
+    if (strlen($uname)>45 || strlen($password)>512 || !throttle_login($uname)) { http_response_code(429); exit('Try again later.'); }
 
 	if (
 	(!isset($uname) || $uname == "") || 
@@ -38,54 +30,55 @@ if (isset($_POST['form']) && $_POST['form'] == "login") {
 			$_ERROR[] = "Please enter your password.<br />";
 		}
 	} else {
-		$db_result = mysql_query("SELECT salt FROM ".DB_PREFIX."users WHERE `uname`='".$uname."';");
-		if ($db_result != false && mysql_num_rows($db_result) == 1) {
-			$db_row = mysql_fetch_assoc($db_result);
-			$customSalt = (string)$db_row['salt'];
-			$password = hashPassword($password, $customSalt);
-			echo $customSalt."-".$password;
-		} else {
-			die("Salt not found!");
-			$password = "";
-		}
-		$db_result = mysql_query("SELECT id,uname,email,suspended FROM ".DB_PREFIX."users WHERE `uname`='".$uname."' AND `password`='".$password."';");
-		if ($db_result != false && mysql_num_rows($db_result) == 1) {
-			$db_row = mysql_fetch_assoc($db_result);
-			if ($db_row['suspended'] != 1) {
+		global $pdo;
+        $pdo->beginTransaction();
+        $db_result = db_query("SELECT id,uname,email,suspended,password FROM ".DB_PREFIX."users WHERE uname=? AND id<>1 FOR UPDATE", [$uname]);
+        $db_row = db_fetch_assoc($db_result);
+        if (!$db_row) { hashPassword($password); }
+        if ($db_row && verifyPassword($password, $db_row['password'])) {
+            if ((string)$db_row['suspended'] === '0') {
 				$dbId = $db_row['id'];
 				$dbUname = $db_row['uname'];
 				$dbEmail = $db_row['email'];
 				$_ERROR[] = "Login complete";
-				$session = hash('sha256', hash('sha256', time().SALT3.$dbId.hash('sha1',uniqid().hash('sha1', $password))).$dbUname.SALT4.$dbEmail.time());
+				$session = bin2hex(random_bytes(32));
+				session_regenerate_id(true);
+                unset($_SESSION['csrf']);
 				$_SESSION[base64_encode('user')] = $session;
 				$ipAddr = $_SERVER['REMOTE_ADDR'];
 				clean_old_sessions();
-				mysql_query("INSERT INTO ".DB_PREFIX."session (session, uId, ip, time) VALUES ('".$session."', '".$dbId."', '".$ipAddr."', '".time()."')") or die(mysql_error());
+				db_query("INSERT INTO ".DB_PREFIX."session (session, uId, ip, time) VALUES (?, ?, ?, ?)", [hash('sha256', $session), $dbId, '', time()]) or die(db_error());
+                $pdo->commit();
 				header('Location: '.get_phurl_option('site_url').'/admin/');
+				exit;
 			} else {
 				$_ERROR[] = "Account unavalible!<br />";
 			}
 		} else {
 			$_ERROR[] = "There was an error with your username/password.<br />";
 		}
+        $pdo->rollBack();
 	}
 
-} elseif (isset($_POST['form']) && $_POST['form'] == "register") {
+} elseif (isset($_POST['form']) && $_POST['form'] === "register") {
+	require_csrf();
+    if (!consume_auth_attempt('register-source:'.($_SERVER['REMOTE_ADDR'] ?? ''), 10)) { http_response_code(429); exit('Try again later.'); }
 
 	// Remove some unwanted characters
-	$uname = mysql_real_escape_string(trim($_POST['uname']));
-	$email = mysql_real_escape_string(trim($_POST['email']));
-	$fname = mysql_real_escape_string(trim($_POST['fname']));
-	$lname = mysql_real_escape_string(trim($_POST['lname']));
-	$password = mysql_real_escape_string(trim($_POST['password']));
+	$uname = trim(request_string($_POST['uname'] ?? ""));
+	$email = trim(request_string($_POST['email'] ?? ""));
+	$fname = trim(request_string($_POST['fname'] ?? ""));
+	$lname = trim(request_string($_POST['lname'] ?? ""));
+	$password = request_string($_POST['password'] ?? "");
 
 	// Make sure everything has been set
 	if (
-	(!isset($uname) || $uname == "") || 
+	(!preg_match('/^[A-Za-z0-9_.-]{1,45}$/D', $uname)) ||
+    (strlen($email)>45 || strlen($fname)>45 || strlen($lname)>45) ||
 	(!isset($email) || $email == "") || 
 	(!isset($fname) || $fname == "") || 
 	(!isset($lname) || $lname == "") || 
-	(!isset($password) || $password == "") ||
+	(strlen($password) < 12 || strlen($password) > 512) ||
 	(!filter_var($email, FILTER_VALIDATE_EMAIL)) || 
 	(user_sett('signup') == false)) {
 		if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
@@ -98,12 +91,12 @@ if (isset($_POST['form']) && $_POST['form'] == "login") {
 	} else {
 		//$_ERROR[]
 		// Check if the username or email is already know to us
-		$db_result = mysql_query("SELECT id,uname,email FROM ".DB_PREFIX."users WHERE `uname`='".$uname."' OR `email`='".$email."';");
-		if ($db_result != false && mysql_num_rows($db_result) != 0) {
-			while ($db_row = mysql_fetch_assoc($db_result)) {
+		$db_result = db_query("SELECT id,uname,email FROM ".DB_PREFIX."users WHERE `uname`=? OR `email`=?;", [$uname, $email]);
+		if ($db_result != false && db_num_rows($db_result) != 0) {
+			while ($db_row = db_fetch_assoc($db_result)) {
 				$takenUname = $db_row['uname'];
 				$takenEmail = $db_row['email'];
-				if ($takenUsername = $uname) {
+				if ($takenUname === $uname) {
 					$_ERROR[] = "The selected username is already taken, plase choose another one.<br />";
 				}
 				if ($takenEmail == $email) {
@@ -111,11 +104,11 @@ if (isset($_POST['form']) && $_POST['form'] == "login") {
 				}
 			}
 		} else {
-			$customSalt = generate_salt(16);
+			$customSalt = '';
 			$passwordNew = hashPassword($password, $customSalt);
 //			echo $password."-".$passwordNew."\n";
-			$apiKey = apiKeyGen(16);
-			$db_result = mysql_query("INSERT INTO ".DB_PREFIX."users (uname, fname, lname, email, password, apikey, salt) VALUES ('".$uname."', '".$fname."', '".$lname."', '".$email."', '".$passwordNew."', '".$apiKey."', '".$customSalt."')") or db_die(__FILE__, __LINE__, mysql_error());
+			$apiKey = apiKeyGen(32);
+			$db_result = db_query("INSERT INTO ".DB_PREFIX."users (uname, fname, lname, email, password, apikey, salt) VALUES (?, ?, ?, ?, ?, ?, ?)", [$uname, $fname, $lname, $email, $passwordNew, $apiKey, $customSalt]) or db_die(__FILE__, __LINE__, db_error());
 			$_ERROR[] = "Your account has been created, you can now login.";
 ?>
 <?php
@@ -123,8 +116,20 @@ if (isset($_POST['form']) && $_POST['form'] == "login") {
 	}
 } 
 ?>
+<?php
+//require_once("header.php");
+$WORKING_DIR = '../';
+if (file_exists("../".get_phurl_option('theme_path') . "header.php")) {
+        include ("../".get_phurl_option('theme_path') . "header.php");
+
+} else {
+        die ("<h2>Could not load theme</h2>");
+}
+print_errors();
+?>
 <div id="login">
 <h2>User Login</h2>
+<p><a href="/password_reset.php">Forgot your password?</a></p>
 <form method="post" action="admin/login.php">
 <?php
 if (isset($_POST['form']) && $_POST['form'] == "login") {
@@ -132,6 +137,7 @@ if (isset($_POST['form']) && $_POST['form'] == "login") {
 }
 ?>
 <input type="hidden" name="form" value="login">
+<input type="hidden" name="csrf" value="<?php echo h(csrf_token()); ?>">
 <table id="user_login">
 <tr>
 <td><strong>Username:</strong></td>
@@ -163,6 +169,7 @@ if (isset($_POST['form']) && $_POST['form'] == "register") {
 }
 ?>
 <input type="hidden" name="form" value="register">
+<input type="hidden" name="csrf" value="<?php echo h(csrf_token()); ?>">
 <table id="user_reg">
 <tr>
 <td><strong>Username:</strong></td>

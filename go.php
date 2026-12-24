@@ -1,54 +1,27 @@
 <?php
-header("HTTP/1.0 200 OK");
-require_once("includes/config.php");
-require_once("includes/geoip/geoip.inc");
-$_ENABLE_GEO = true;
-require_once("includes/functions.php");
-require_once ("includes/isoregion.php");
+require_once __DIR__.'/includes/config.php';
+require_once __DIR__.'/includes/functions.php';
 db_connect();
+if (!in_array($_SERVER['REQUEST_METHOD'], ['GET','HEAD'], true)) { http_response_code(405); exit; }
 
-$getalias = trim(mysql_real_escape_string($_SERVER['REQUEST_URI']));
-$alias = substr($getalias, 1, strlen($getalias));
-
-if (preg_match("/^[a-zA-Z0-9_-]+\-$/", $alias)) {
-	define('PHURL', true);
-	include "includes/themes/default/header.php";
-	include "includes/stats.php";
-	include "includes/themes/default/footer.php";
-	die();
-} elseif (!preg_match("/^[a-zA-Z0-9_]+$/", $alias)) {
-	header("Location: ".get_phurl_option('site_url'), true, 301);
-	exit();
-} else {
-
-	if (($url = get_url($alias))) {
-		$blcheck = file_get_contents("http://gsb.phurlproject.org/lookup.php?url=$url");
-		if (trim($blcheck) == "1") {
-			define('PHURL', true);
-			include "includes/themes/default/header.php";
-			echo "<div align=\"center\"><div class=\"noooo\"><h2>Blacklisted URL Blocked</h2><p>The page you requested has been identified as malicious. As a result of this, we regret that we can't forward you there.</p><p>Sorry about that.</p></div></div><br/>";
-			include "includes/themes/default/footer.php";
-			die();
-		} else {
-			$db_result = mysql_query("SELECT password FROM ".DB_PREFIX."urls WHERE alias='$alias' OR code='$alias'");
-			$urlPass = mysql_fetch_assoc($db_result);
-			$urlPass = $urlPass['password'];
-			if ($urlPass != "") {
-				header("Location: password.php?alias=".$alias);
-				exit();
-			}
-			$country = maxmind_geoip($_SERVER['REMOTE_ADDR']);
-			$result=mysql_query("SELECT count(*) as numrecords FROM ".DB_PREFIX."stats WHERE BINARY alias='$alias' and country='$country'") or die ('An error was encountered. Please refer to phurl support for more info. :('); 
-			$row=mysql_fetch_assoc($result);
-			if ($row['numrecords'] >= 1){
-				mysql_query("UPDATE `".DB_PREFIX."stats` SET `clicks` = clicks+1 WHERE `alias` = '$alias' and `country` = '$country';");    
-			} else {
-				mysql_query("INSERT INTO ".DB_PREFIX."stats (alias, country, clicks) VALUES ('$alias', '$country', '1');");
-			} 
-			header("Location: $url", true, 301);
-			exit();
-		}
-	}
+$path = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH);
+$alias = is_string($path) ? substr($path, 1) : '';
+if (str_ends_with($alias, '-')) {
+    $alias = substr($alias, 0, -1);
+    if (!valid_alias($alias)) { http_response_code(404); exit('Link not found.'); }
+    $link = get_link($alias);
+    if (!$link || ($link['password'] !== '' && (!is_login() || !hash_equals((string)$link['api'], (string)$_USER['apiKey'])))) { http_response_code(404); exit('Link not found.'); }
+    define('PHURL', true);
+    include __DIR__.'/includes/themes/default/header.php';
+    include __DIR__.'/includes/stats.php';
+    include __DIR__.'/includes/themes/default/footer.php';
+    exit;
 }
-header("Location: ".get_phurl_option('site_url'), true, 301);
-?>
+$link = get_link($alias);
+if (!$link) { http_response_code(404); exit('Link not found.'); }
+if ($link['password'] !== '') {
+    header('Cache-Control: no-store');
+    header('Location: /password.php?alias='.rawurlencode($alias), true, 302);
+    exit;
+}
+resolve_link($link);
