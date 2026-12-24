@@ -235,12 +235,19 @@ function valid_site_origin($url) {
         !isset($parts['query']) && !isset($parts['fragment']) &&
         (!isset($parts['path']) || $parts['path'] === '/');
 }
+// A link's latest moderation event controls all public access. The table is
+// intentionally separate from link settings, so owner edits cannot clear it.
+function link_is_quarantined($id): bool {
+    $event = db_query("SELECT action FROM ".DB_PREFIX."link_moderation WHERE link_id=? ORDER BY event_id DESC LIMIT 1", [(int)$id])->fetchColumn();
+    return $event === 'quarantine';
+}
 function get_link($alias) {
     if (!valid_alias($alias)) { return false; }
     $result = db_query("SELECT * FROM ".DB_PREFIX."urls WHERE BINARY code=? OR BINARY alias=?", [$alias,$alias]);
     if (db_num_rows($result) !== 1) { return false; }
     $link = db_fetch_assoc($result);
     if (!$link || $link['url'] === '' || ($link['expire_date'] !== null && $link['expire_date'] !== '0000-00-00 00:00:00' && strtotime($link['expire_date']) <= time())) { return false; }
+    if (link_is_quarantined($link['id'])) { return false; }
     return $link;
 }
 function record_click($code) {
@@ -258,6 +265,11 @@ function phurl_click_summary(string $code): array {
     return ['clicks'=>$total,'regions'=>$regions];
 }
 function resolve_link($link) {
+    // Recheck the state after password verification before redirecting.
+    if ($link && link_is_quarantined($link['id'])) {
+        http_response_code(404);
+        exit('Link not found.');
+    }
     if (!$link || !valid_destination($link['url'])) {
         http_response_code(404);
         exit('Link not found.');

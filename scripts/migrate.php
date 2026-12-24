@@ -4,8 +4,8 @@ if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
 
 // The first version records the known modern Phurl-ng schema; it never
 // imports or rewrites legacy application records.
-const SCHEMA_VERSION = 1;
-const BASELINE_NAME = 'baseline-phurl-ng';
+const SCHEMA_VERSION = 2;
+const MIGRATIONS = [1 => 'baseline-phurl-ng', 2 => 'link-moderation-events'];
 $args = array_slice($argv, 1);
 $check = $args === ['--check'];
 $apply = $args === ['--apply'] || $args === ['--apply', '--adopt-unversioned'];
@@ -18,8 +18,7 @@ require_once __DIR__.'/../includes/config.php';
 
 function manifest(): array
 {
-    // Frozen contract for the schema immediately preceding version 1.
-    // Keep older contracts immutable as future ordered migrations are added.
+    // Baseline tables plus versioned additions. Keep older contracts immutable.
     return [
         'api' => [
             'columns' => [
@@ -137,6 +136,20 @@ function manifest(): array
                 'expires' => ['unique' => false, 'columns' => ['expires']],
             ],
         ],
+        'link_moderation' => [
+            'columns' => [
+                'event_id' => ['type' => 'bigint unsigned', 'nullable' => false, 'auto' => true],
+                'link_id' => ['type' => 'int unsigned', 'nullable' => false],
+                'actor_id' => ['type' => 'int', 'nullable' => false],
+                'action' => ['type' => "enum('quarantine','reactivate')", 'nullable' => false],
+                'reason' => ['type' => 'varchar(500)', 'nullable' => false],
+                'occurred_at' => ['type' => 'datetime', 'nullable' => false],
+            ],
+            'indexes' => [
+                'PRIMARY' => ['unique' => true, 'columns' => ['event_id']],
+                'link_events' => ['unique' => false, 'columns' => ['link_id','event_id']],
+            ],
+        ],
         'schema_migrations' => [
             'columns' => [
                 'version' => ['type' => 'smallint unsigned', 'nullable' => false],
@@ -246,46 +259,71 @@ function migrate(PDO $pdo, bool $apply, bool $adopt): int
     if ($metadataExists) {
         verifyTable($pdo, 'schema_migrations', $schema['schema_migrations']);
         $history = $pdo->query('SELECT version, name FROM '.$metadata.' ORDER BY version')->fetchAll();
-        if ($history !== []) {
-            if (count($history) !== 1 || (int)$history[0]['version'] !== SCHEMA_VERSION || $history[0]['name'] !== BASELINE_NAME) {
-                throw new RuntimeException('Unsupported or inconsistent migration history. Use the matching application release or restore a verified backup.');
+        foreach ($history as $row) {
+            $next = $current+1;
+            if (!isset(MIGRATIONS[$next]) || (int)$row['version'] !== $next || $row['name'] !== MIGRATIONS[$next]) {
+                throw new RuntimeException('Unsupported or inconsistent migration history. Restore a verified backup or use the matching release.');
             }
-            $current = SCHEMA_VERSION;
+            $current = $next;
         }
     }
-    // Verify all of the application's tables even when the version marker is
-    // already present. Never trust a version stamp over a mismatched schema.
+    // Verify baseline before making any change.
     foreach ($schema as $suffix => $definition) {
-        if ($suffix === 'schema_migrations') continue;
-        if (!isset($tables[$suffix])) {
-            throw new RuntimeException('Missing expected table '.$suffix.'. Initialize a fresh database or restore a verified Phurl-ng backup.');
-        }
+        if (in_array($suffix, ['schema_migrations','link_moderation'], true)) continue;
+        if (!isset($tables[$suffix])) throw new RuntimeException('Missing expected table '.$suffix.'.');
         verifyTable($pdo, $suffix, $definition);
+    }
+    $eventsExist = isset($tables['link_moderation']);
+    $events = '`'.DB_PREFIX.'link_moderation`';
+    if ($eventsExist) {
+        verifyTable($pdo, 'link_moderation', $schema['link_moderation']);
+        // Only an empty events table with a version-1 stamp can be an
+        // interrupted v2 DDL. Never silently adopt an unknown moderation history.
+        if ($current < 1 || ($current < 2 && (int)$pdo->query('SELECT COUNT(*) FROM '.$events)->fetchColumn() !== 0)) {
+            throw new RuntimeException('Unexpected moderation table or history.');
+        }
+    } elseif ($current >= 2) {
+        throw new RuntimeException('Missing moderation history table.');
     }
     if ($current === SCHEMA_VERSION) {
         fwrite(STDOUT, "Schema version ".SCHEMA_VERSION." is current; no changes.\n");
         return 0;
     }
     if (!$apply) {
-        fwrite(STDOUT, "Recognized unversioned Phurl-ng schema; version 1 adoption required. No changes.\n");
+        fwrite(STDOUT, "Schema upgrade required (".$current." to ".SCHEMA_VERSION."); no changes.\n");
         return 2;
     }
-    if (!$adopt) {
-        throw new RuntimeException('Explicit --adopt-unversioned required after backup and operator verification. No changes.');
+    if ($current === 0) {
+        if (!$adopt) throw new RuntimeException('Explicit --adopt-unversioned required after backup and operator verification. No changes.');
+        if (!$metadataExists) {
+            $pdo->exec('CREATE TABLE '.$metadata.' (
+                version smallint unsigned NOT NULL PRIMARY KEY,
+                name varchar(80) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+                applied_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4');
+        }
+        verifyTable($pdo, 'schema_migrations', $schema['schema_migrations']);
+        query($pdo, 'INSERT INTO '.$metadata.' (version,name) VALUES (?,?)', [1, MIGRATIONS[1]]);
+        $current=1;
     }
-    // MariaDB DDL commits implicitly. Creating the metadata table and adding
-    // the version row are restartable steps; existing app data is untouched.
-    if (!$metadataExists) {
-        $pdo->exec('CREATE TABLE '.$metadata.' (
-            version smallint unsigned NOT NULL PRIMARY KEY,
-            name varchar(80) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
-            applied_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP
-        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4');
+    if ($current === 1) {
+        if (!$eventsExist) {
+            $pdo->exec('CREATE TABLE '.$events." (
+                event_id bigint unsigned NOT NULL AUTO_INCREMENT PRIMARY KEY,
+                link_id int unsigned NOT NULL,
+                actor_id int NOT NULL,
+                action enum('quarantine','reactivate') NOT NULL,
+                reason varchar(500) NOT NULL,
+                occurred_at datetime NOT NULL,
+                KEY link_events (link_id,event_id)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+        }
+        verifyTable($pdo, 'link_moderation', $schema['link_moderation']);
+        query($pdo, 'INSERT INTO '.$metadata.' (version,name) VALUES (?,?)', [2, MIGRATIONS[2]]);
     }
-    verifyTable($pdo, 'schema_migrations', $schema['schema_migrations']);
-    query($pdo, 'INSERT INTO '.$metadata.' (version,name) VALUES (?,?)', [SCHEMA_VERSION, BASELINE_NAME]);
-    fwrite(STDOUT, "Adopted schema version ".SCHEMA_VERSION."; application records unchanged.\n");
+    fwrite(STDOUT, "Upgraded to schema version ".SCHEMA_VERSION."; application records unchanged.\n");
     return 0;
+
 }
 
 try {

@@ -60,6 +60,7 @@ jobs:
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/missing)" = 404
           bash tests/http.sh
           bash tests/admin-links.sh
+          bash tests/moderation.sh
           php tests/admin-users-fixture.php
           bash tests/admin-users.sh
           bash tests/reset.sh
@@ -90,6 +91,7 @@ jobs:
         run: |
           BASE_URL=http://localhost:18080 bash tests/http.sh
           BASE_URL=http://localhost:18080 bash tests/admin-links.sh
+          BASE_URL=http://localhost:18080 bash tests/moderation.sh
           docker compose exec -T app php < tests/admin-users-fixture.php
           BASE_URL=http://localhost:18080 bash tests/admin-users.sh
           test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:18080/phurl3db.sql)" = 404
