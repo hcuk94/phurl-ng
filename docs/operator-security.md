@@ -19,13 +19,13 @@ shortener's reputation depends on its operators as well as the code.
   Authorization header. A password change or reset revokes sessions/API key;
   replacing a key revokes the previous key without deleting owned links.
   Do not log credentials or include them in URLs.
-- The create endpoint and authenticated stats share an hourly account
-  quota (default 250). Anonymous browser creation, if explicitly enabled,
-  currently shares one anonymous quota. Login, registration and password
-  paths have separate attempt limits. This is **not** comprehensive
-  distributed-abuse prevention. Keep proxy protection in place. Behind
-  a reverse proxy, the app currently sees the transport source address,
-  not guessed forwarded headers. See [deployment](deployment.md).
+- The create endpoint and authenticated stats share an hourly registered
+  account quota (default 250), with separate guest per-source (20), guest
+  global (1,000) and instance (10,000) ceilings. Login, registration and
+  password paths have independent attempt limits. This is **not** comprehensive
+  distributed-abuse prevention; keep proxy protection in place. The app uses
+  the web server’s source address, not guessed forwarded headers. See
+  [rate limits](rate-limits.md) for the fixed UTC window and peer/privacy rules.
 - A normal account lists/manages its own links. Administrators can list
   site-wide links and permanently delete an unwanted link. Administrators
   can create privileged accounts, promote or demote other eligible accounts
@@ -119,7 +119,7 @@ it, and how deletion/restore affect it before using real data.
 | --- | --- |
 | [#30 URL reputation](https://github.com/hcuk94/phurl-ng/issues/30) | Privacy-conscious screening at creation and periodic rechecks, provider outage policy and safe handling of unknown verdicts; no direct untrusted destination fetching. |
 | [#32 Abuse/moderation](https://github.com/hcuk94/phurl-ng/issues/32) | Report intake, reversible quarantine and moderation audit trail. |
-| [#33 Abuse limits](https://github.com/hcuk94/phurl-ng/issues/33) | Fair per-source, per-account and global controls. |
+| [#33 Abuse limits](https://github.com/hcuk94/phurl-ng/issues/33) | Risk-triggered challenge and broader abuse controls beyond the implemented fair quotas. |
 | [#35 Create with protection](https://github.com/hcuk94/phurl-ng/issues/35) | Validate password and expiry as part of the create transaction. |
 | [#36 Private stats/preview](https://github.com/hcuk94/phurl-ng/issues/36) | Separate access to statistics from redirect protection, safe destination preview. |
 | [#20 Modular auth](https://github.com/hcuk94/phurl-ng/issues/20) | Replace built-in account authentication with configurable providers. |

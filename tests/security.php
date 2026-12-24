@@ -56,4 +56,5 @@ test(array_column($owner,'clicks','code')['GB']===10 && !isset(array_column($own
 test(array_sum(array_column(phurl_pie_segments($geoSummary),'clicks'))===$geoSummary['clicks'],'pie preserves total including other');
 test(phurl_map_level(0,10)===0 && phurl_map_level(1,10)===1 && phurl_map_level(10,10)===5,'bounded relative map levels');
 $pdo->rollBack();
+require __DIR__.'/rate-limits.php';
 echo "Security and database smoke passed.\n";

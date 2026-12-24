@@ -192,6 +192,11 @@ changing environment variables.
 | `PHURL_DB_PASSWORD_FILE` | `/run/secrets/database_password` in Compose | App password file; recommended secret source. |
 | `PHURL_DB_PASSWORD` | unset | Alternative for isolated native tests. Set this **or** the password-file setting, never both. |
 | `PHURL_ALLOW_MAILTO` | `0` | Set `1` for a single plain ASCII `mailto:` recipient; turning off disables resolution of existing mail links. HTTP(S) remains the default. |
+| `PHURL_RATE_GLOBAL_LIMIT` | `10000` | Combined instance API and shortening quota per UTC hour. |
+| `PHURL_RATE_GUEST_GLOBAL_LIMIT` | `1000` | Guest quota per UTC hour; strictly below instance limit. |
+| `PHURL_RATE_GUEST_SOURCE_LIMIT` | `20` | Per-source guest quota, capped by `api_limit`. |
+| `PHURL_COUNTRY_SOURCE` | unset | Optional `offline_proxy` mode; see [country attribution](country-attribution.md). |
+| `PHURL_COUNTRY_TRUSTED_PEERS` | unset | Exact trusted ingress transport addresses only; no CIDRs. |
 | `PHURL_DB_PREFIX` | `phurl_` | Native config table-prefix override. The provided schema and Compose stack use phurl_; custom schema preparation is not part of quickstart. |
 
 The Compose DB uses `MARIADB_DATABASE=phurl3`, `MARIADB_USER=phurl`,
@@ -211,7 +216,7 @@ Settings are changed using authenticated CSRF-protected forms.
 | `site_title` | Phurl-ng | Title of the site. |
 | `site_slogan` | URLs made shorter, URLs made simpler. | Site subtitle. |
 | `shortcode_type` | `r` (random) | Default short-code selection; `c` for consecutive. |
-| `api_limit` | 250 | Account-level shared request quota per hour for create and authenticated API stats; allowed integer 1–10000. Anonymous browser creation, if enabled, uses a shared anonymous quota. |
+| `api_limit` | 250 | Account-level shared request quota per hour for create and authenticated API stats; allowed integer 1–10000. Guest browser creation, if enabled, has separate global/source ceilings and the source ceiling is also capped by this option. See [rate limits](rate-limits.md). |
 | `user_sett` | `00` | Two flags: sign-up and anonymous browser creation. `10` sign-up only, `01` anonymous only, `11` both. Keep `00` for private evaluation. |
 | `theme_path` | `includes/themes/default/` | Fixed supported theme. Do not change in the DB. |
 | `pr_email` | empty | Valid password-reset From address, when configured with a working mail transport. |

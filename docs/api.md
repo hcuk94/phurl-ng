@@ -243,23 +243,24 @@ for example:
 | 404 | `09` | Stats unavailable: missing, deleted, expired or private protected link not owned by this account. |
 | 405 | `07` for create | Wrong method; stats uses GET and returns 405 without a structured body. |
 | 409 | `06` | Alias already reserved (create). |
-| 429 | `11` | Shared account quota exhausted on API create/stats. Independent app/proxy limit failures may produce other response formats. |
+| 429 | `11` | Account, guest-source, guest-global or instance quota exhausted. App quota errors include Retry-After seconds; independent proxy limits may differ. |
 | 503 | `06` for exhausted allocation | Allocation could not produce an available identifier; other DB/config outages can return plain errors. |
 
 Malformed form/query field types and low-level failures may return plain
 400/503 text rather than the compatibility error envelope. For text create
 errors, the body normally contains `error: NN` and a newline. Do not assume
-all errors are JSON, that HTTP 429 includes Retry-After, or that a retry on
-a network error is idempotent. Respect rate limits and distinguish duplicate
+all errors are JSON or that a retry on a network error is idempotent. App
+quota HTTP 429 responses include Retry-After; independent proxy limits may not. Respect rate limits and distinguish duplicate
 alias conflicts from operational failures.
 
 The configured `api_limit` (initially 250, 1–10000 allowed) is shared between
-authenticated stats and creation by each account and resets after an hour
-according to the stored quota window. Valid authenticated create/stats
-requests can consume quota even when the destination/identifier is then
-rejected. Anonymous browser creation shares an anonymous account quota when
-enabled; additional source/global abuse controls are planned in
-[#33](https://github.com/hcuk94/phurl-ng/issues/33).
+authenticated stats and creation by each registered account across token
+rotations. A default instance maximum of 10,000 requests, guest ceiling of
+1,000 and per-source guest maximum of 20 apply in the same fixed UTC-hour
+window; guest source is additionally capped by `api_limit`. Valid authorized
+requests can consume quota even when a destination is rejected. A denied
+quota request consumes none of its other buckets. See [rate limits](rate-limits.md)
+for configuration, trusted peer boundaries and complementary ingress limits.
 
 The API currently does **not** provide official machine endpoints for
 editing/deleting/managing link passwords and expiry. Use the browser UI.
