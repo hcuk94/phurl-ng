@@ -36,13 +36,19 @@ jobs:
           php-version: ${{ matrix.php }}
           extensions: pdo_mysql, mbstring
           coverage: none
+      - name: Install and audit locked PHP dependencies
+        run: |
+          composer validate --no-check-publish
+          composer install --no-dev --no-interaction --no-scripts --no-plugins --prefer-dist
+          composer audit --locked
       - name: PHP syntax and JS syntax
         run: |
-          find . -type f \( -name '*.php' -o -name '*.inc' \) -print0 | xargs -0 -n1 php -l
+          find . -path ./vendor -prune -o -type f \( -name '*.php' -o -name '*.inc' \) -print0 | xargs -0 -n1 php -l
           node --check includes/themes/default/phurl.js
           test -z "$(git ls-files | grep -i -E '(^|/)jquery[^/]*\.js$' || true)"
           php tests/version.php
           php tests/country-proxy.php
+          php tests/country-local.php
           if [[ "$GITHUB_REF_TYPE" == tag ]]; then test "$GITHUB_REF_NAME" = "v$(tr -d '\n' < VERSION)"; fi
       - name: Initialize database and run security smoke
         run: |
@@ -69,7 +75,9 @@ jobs:
           bash tests/admin-users.sh
           bash tests/reset.sh
       - name: Trusted local country attribution (synthetic loopback peers)
-        run: bash tests/country-proxy-http.sh
+        run: |
+          bash tests/country-proxy-http.sh
+          bash tests/country-local-http.sh
       - name: Server error log
         if: failure()
         run: tail -100 /tmp/phurl-server.log || true

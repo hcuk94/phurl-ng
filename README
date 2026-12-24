@@ -87,7 +87,7 @@ Project versions use [Phurl-ng SemVer and release guidance](docs/releasing.md).
 - [Operator security and abuse controls](docs/operator-security.md): current defaults and limitations.
 - [Database schema lifecycle](docs/schema-migrations.md): explicit modern schema adoption, separate from historical import.
 - [Backup and restore rehearsal](docs/backup-restore-rehearsal.md): synthetic Compose CI verification, not a production restore utility.
-- [Optional offline country attribution](docs/country-attribution.md): local proxy lookup; disabled by default.
+- [Optional offline country attribution](docs/country-attribution.md): application-local database lookup; disabled by default.
 - [Fair API quotas](docs/rate-limits.md): account, guest and instance limits and proxy guidance.
 - [Local destination reputation](docs/local-reputation.md): optional DNS-host denylist, disabled by default.
 
