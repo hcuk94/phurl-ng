@@ -424,31 +424,6 @@ function apiKeyGen($len = 32) {
 }
 
 
-if ($_ENABLE_GEO == true) {
-if (!file_exists("includes/geoip/geo-ipv6.dat"))  {
-	if (is_admin()) {
-		die('Warning, The geoip database does not exist. Please open '.get_phurl_option('site_url').'/includes/geoip/download.php');
-	} else {
-		die('There was an error while gathering geoip information, please inform the site admin.');
-	}
-}
-function maxmind_geoip($ipaddr) {
-	if (filter_var($ipaddr, FILTER_VALIDATE_IP)) {
-		$gi = geoip_open("includes/geoip/geo-ipv6.dat",GEOIP_STANDARD);
-		if (filter_var($ipaddr, FILTER_FLAG_IPV4)) {
-			$ipaddr = "::".$ipaddr;
-		}
-		$cc = geoip_country_code_by_addr_v6($gi, $ipaddr);
-		if ($cc == '') {
-			$cc = "Unknown";
-		}
-		return $cc;
-	}
-}
-}
-function check_url($url) { /* Obsolete external content hook removed. */ }
-function generate_salt($len) { return apiKeyGen($len); }
-
 function user_sett($type) {
 	$setting = get_phurl_option('user_sett');
 	if ($type == 'api') {

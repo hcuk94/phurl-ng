@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import {createServer} from 'node:https';
 import {request} from 'node:http';
-import {readFileSync,mkdtempSync,rmSync} from 'node:fs';
+import {readFileSync,mkdtempSync,rmSync,mkdirSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {spawn,execFileSync} from 'node:child_process';
@@ -56,17 +56,32 @@ try {
 
   // All three presentations use the same authenticated routes and same JS.
   // Verify switching on the admin page, narrow public form, controls and assets.
+  const screenshotDir=process.env.GITHUB_ACTIONS==='true'?process.env.PHURL_THEME_SCREENSHOTS:null;
+  if (screenshotDir) mkdirSync(screenshotDir,{recursive:true});
+  async function themeScreenshot(name) {
+    if (!screenshotDir) return;
+    await evaluate("document.fonts.ready.then(()=>true)");
+    const shot=await call('Page.captureScreenshot',{format:'png',captureBeyondViewport:false});
+    writeFileSync(join(screenshotDir,name+'.png'),Buffer.from(shot.data,'base64'));
+  }
   for (const theme of ['classic-v2','default','phurl-ng']) {
     await navigate('/admin/site.php', "document.querySelector('#theme-select')!==null");
     assert.deepEqual(await evaluate("Array.from(document.querySelector('#theme-select').options,o=>o.value)"),['classic-v2','default','phurl-ng']);
     await evaluate(`(()=>{const s=document.querySelector('#theme-select');s.value=${JSON.stringify(theme)};s.form.querySelector('input[type=submit]').click();})()`);
     await waitFor(`document.body.dataset.theme===${JSON.stringify(theme)} && document.querySelector('#theme-select').value===${JSON.stringify(theme)}`);
     await navigate('/',"location.pathname==='/' && document.querySelector('#surlform')!==null && document.readyState==='complete'");
+    await call('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});
+    await waitFor("innerWidth===1280 && document.readyState==='complete'");
+    await themeScreenshot(theme+'-home-desktop');
     await call('Emulation.setDeviceMetricsOverride',{width:375,height:812,deviceScaleFactor:1,mobile:true});
     await waitFor("innerWidth===375");
     assert.equal(await evaluate("document.documentElement.scrollWidth<=innerWidth && document.querySelector('#url-box').getBoundingClientRect().right<=innerWidth && document.querySelector('#shorten-options')!==null && document.querySelector('#create-password')!==null"),true,'Complete, mobile-safe shortening controls with '+theme);
     const cssOk=await evaluate(`(async()=>{const urls=Array.from(document.querySelectorAll('link[rel=stylesheet]'),a=>a.href);for(const u of urls){const r=await fetch(u);if(!r.ok||!r.headers.get('cache-control').includes('immutable'))return false;const h=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',await r.arrayBuffer())),b=>b.toString(16).padStart(2,'0')).join('');if(!new URL(u).pathname.includes('.'+h+'.'))return false;}return urls.length===${theme==='default'?1:2};})()`);
     assert.equal(cssOk,true,'Every stylesheet has an exact fingerprint for '+theme);
+    await themeScreenshot(theme+'-home-mobile');
+    await call('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});
+    await navigate('/admin/',"location.pathname==='/admin/' && document.querySelector('#url_list')!==null && document.readyState==='complete'");
+    await themeScreenshot(theme+'-admin-desktop');
     await call('Emulation.clearDeviceMetricsOverride');
   }
   if (process.env.PHURL_TEST_RELEASE_CACHE==='1') {
