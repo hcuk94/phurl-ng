@@ -5,8 +5,6 @@ services:
     build:
       context: .
       dockerfile: docker/experimental-alpine/Dockerfile.fpm
-      args:
-        PHP_BASE: ${PHURL_EXPERIMENTAL_PHP_BASE:-php:8.4.29-fpm-alpine3.25}
     ports: !reset []
     pull_policy: never
     networks: [front, back]
@@ -15,8 +13,6 @@ services:
     build:
       context: .
       dockerfile: docker/experimental-alpine/Dockerfile.nginx
-      args:
-        ALPINE_BASE: ${PHURL_EXPERIMENTAL_ALPINE_BASE:-alpine:3.25.1}
     pull_policy: never
     restart: unless-stopped
     ports:

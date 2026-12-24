@@ -14,18 +14,13 @@ baseline=phurl-experimental-baseline:local
 image_id(){ docker image inspect -f '{{.Id}}' "$1"; }
 tag_for(){ case "$1" in app) echo "$app";; web) echo "$web";; db) echo "$db";; baseline) echo "$baseline";; *) exit 2;; esac; }
 match_image(){ test "$(image_id "$(tag_for "$1")")" = "$(cat "$report/$1.image-id")"; }
-resolve_base(){
-  local name=$1 digest
-  digest=$(docker buildx imagetools inspect "$name" | awk '/^Digest:/ && !found {print $2; found=1}')
-  [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]
-  printf '%s@%s\n' "$name" "$digest"
-}
 case "${1:-}" in
  build)
   chmod -R go-rwx .
   test ! -e secrets
-  php_base=$(resolve_base php:8.4.29-fpm-alpine3.25)
-  alpine_base=$(resolve_base alpine:3.25.1)
+  php_base=$(sed -n 's/^ARG PHP_BASE=//p' docker/experimental-alpine/Dockerfile.fpm)
+  alpine_base=$(sed -n 's/^ARG ALPINE_BASE=//p' docker/experimental-alpine/Dockerfile.nginx)
+  [[ "$php_base" =~ ^php:[a-zA-Z0-9.-]+@sha256:[a-f0-9]{64}$ && "$alpine_base" =~ ^alpine:[0-9.]+@sha256:[a-f0-9]{64}$ ]]
   printf 'revision=%s\nplatform=linux/%s\nphp_base=%s\nalpine_base=%s\n' "$GITHUB_SHA" "$CANDIDATE_ARCH" "$php_base" "$alpine_base" > "$report/source.txt"
   printf 'Component\tArchitecture\tImage ID\tLocal bytes\tCompressed archive bytes\n' > "$report/sizes.tsv"
   common=(--pull --no-cache --load --platform "linux/$CANDIDATE_ARCH" --provenance=false --sbom=false --label "org.opencontainers.image.revision=$GITHUB_SHA")
@@ -169,7 +164,8 @@ YAML
   bash tests/admin-links.sh
   "${comp[@]}" exec -T app php < tests/admin-users-fixture.php
   bash tests/admin-users.sh
-  for path in /phurl3db.sql /includes/config.php /includes/functions.php /includes/theme-asset.php /admin/unknown.php /api/unknown.php /go.php /VERSION /.git/config /opt/phurl/create-admin.php /opt/phurl/migrate.php /does-not-exist /includes/../includes/config.php /%2e%2e/includes/config.php '/includes//config.php' /admin/login.php/extra /api/create.php%2f; do
+  PHURL_CONCURRENCY_TEST=1 bash tests/concurrency.sh
+  for path in /phurl3db.sql /includes/config.php /includes/functions.php /includes/UrlPolicy.php /includes/country-attribution.php /includes/DestinationReputation.php /includes/stats-geography.php /includes/data/world-countries.json /includes/theme-asset.php /admin/unknown.php /api/unknown.php /go.php /VERSION /.git/config /opt/phurl/create-admin.php /opt/phurl/migrate.php /does-not-exist /includes/../includes/config.php /%2e%2e/includes/config.php '/includes//config.php' /admin/login.php/extra /api/create.php%2f; do
     actual=$(curl --path-as-is -s -o /dev/null -w '%{http_code}' "$BASE_URL$path")
     # nginx rejects traversal above the root in its parser with 400 before evaluating locations.
     expected=404
@@ -179,9 +175,43 @@ YAML
   # Real browser on x86_64, where hosted Chrome is available.
   if [[ $CANDIDATE_ARCH == amd64 ]]; then
     "${comp[@]}" exec -T app php -r 'require "/var/www/html/includes/config.php"; require "/var/www/html/includes/functions.php"; db_connect(); db_query("UPDATE ".DB_PREFIX."options SET value=? WHERE `option`=?", ["https://localhost:18443","site_url"]);'
-    node tests/browser.mjs
+    PHURL_BROWSER_FIXTURE_CONTAINER="$("${comp[@]}" ps -q app)" node tests/browser.mjs
   fi
-  printf 'Native FPM/nginx HTTP, route isolation, attribution, schema readiness, permissions and image identity checks passed.\n' > "$report/smoke.txt"
+  # Test local policy with the actual FPM/Nginx transport, not the Apache
+  # fixture. Only the known synthetic owner and verified owned project may
+  # be used; recreate the app with its exact image, never the web or DB.
+  candidate_project_is_owned "$project" "$PHURL_CANDIDATE_OWNER"
+  "${comp[@]}" exec -T app php -r '
+    require "/var/www/html/includes/config.php";require "/var/www/html/includes/functions.php";db_connect();
+    $owner=db_query("SELECT apiKey FROM ".DB_PREFIX."users WHERE uname=? AND email=?",["testadmin","admin@example.invalid"])->fetchColumn();
+    if(!$owner)exit(1);
+    insert_url("https://blocked.example.invalid/fixture","alpine-reputation","",$owner);
+    insert_url("https://allowed.example.invalid/fixture","alpine-allowed","",$owner);
+  '
+  test "$(curl --noproxy '*' -s -o /dev/null -w '%{http_code}' -I "$BASE_URL/alpine-reputation")" = 302
+  web_before=$("${comp[@]}" ps -q web)
+  db_before=$("${comp[@]}" ps -q db)
+  PHURL_REPUTATION_DENY_HOSTS=blocked.example.invalid "${comp[@]}" up -d --no-build --pull never --no-deps --force-recreate --wait app
+  test "$(docker inspect -f '{{.Image}}' "$("${comp[@]}" ps -q app)")" = "$(cat "$report/app.image-id")"
+  test "$("${comp[@]}" ps -q web)" = "$web_before"
+  test "$("${comp[@]}" ps -q db)" = "$db_before"
+  # DNS re-resolution is bounded by nginx's 10s cache. Retry only a
+  # temporary upstream 502 while the exact app is starting.
+  actual=''
+  for i in {1..15}; do
+    actual=$(curl --noproxy '*' -sS -o /dev/null -w '%{http_code}' "$BASE_URL/alpine-reputation")
+    [[ "$actual" == 502 ]] || break
+    sleep 1
+  done
+  test "$actual" = 404
+  test "$(curl --noproxy '*' -sS -o /dev/null -w '%{http_code}' -I "$BASE_URL/alpine-allowed")" = 302
+  test "$(curl --noproxy '*' -sS -o /dev/null -w '%{http_code}' "$BASE_URL/alpine-reputation-")" = 404
+  "${comp[@]}" exec -T app php -r '
+    require "/var/www/html/includes/config.php";require "/var/www/html/includes/functions.php";
+    if(phurl_click_summary("alpine-reputation")["clicks"]!==0)exit(1);
+  '
+  echo 'Exact FPM local reputation policy blocks without counting; web and DB untouched.'
+  printf 'Native FPM/nginx HTTP, quota/concurrency, local reputation, route isolation, attribution, schema readiness, permissions and image identity checks passed.\n' > "$report/smoke.txt"
   ;;
  gate)
   # Distinct scopes; independently report every candidate even if one blocks.

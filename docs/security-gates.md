@@ -1,24 +1,25 @@
 # Merge and release security gates
 
-The **Security scanning** workflow runs on candidate PRs, master, maintenance
-branches, version tags, a weekly schedule and manual requests, and is reusable
-with `workflow_call`. The repository owner must require its stable named checks
-**Semgrep gate**, **Application image gate**, and **Database image gate** in branch
-protection/rulesets. This workflow does not modify repository rules or publish anything.
-The ordinary compatibility and integration tests must also pass.
+This first gate implementation applies to the **experimental Alpine native
+candidate** workflow only. The named AMD64/ARM64 candidate jobs must succeed
+before the experiment can be considered technically validated. The default
+Apache stack continues its full, report-only Semgrep and Trivy scans and SARIF
+upload. It is not production-approved: its residual unfixed HIGH/CRITICAL
+findings remain tracked and no exceptions have been approved.
 
-- Semgrep runs with `--strict --error` and validates its SARIF output. Active findings,
-  operational errors and missing/malformed reports fail the job. Existing narrow
-  source-level suppressions need explicit code review.
-- Each runtime image is built from the candidate revision and scanned with Trivy
-  for OS and library HIGH/CRITICAL findings, including those for which no fix is
-  offered. The exact JSON report is converted to SARIF for code scanning; raw JSON
-  and SARIF remain available as workflow artifacts on findings-related failures.
-  The scanner must exit successfully and produce the expected container identity
-  and nonempty OS package inventory; missing/malformed reports fail the gate.
-- A candidate image gate validates the specific image report. Release publishing
-  must independently enforce the same gate against the exact images/digests
-  it intends to distribute, not rely solely on a green earlier source build.
+- The gate verifier validates Semgrep SARIF and fails on active findings or
+  missing/malformed input. The independent default workflow still reports
+  its findings; enabling the strict Semgrep check as a protected default
+  check belongs to the supported-runtime promotion (#53/#44).
+- Each *experimental* runtime image is built from the candidate revision,
+  scanned for OS and library HIGH/CRITICAL findings (including unfixed),
+  checked against its exact local image ID and architecture, and exercised
+  via the same isolated Compose images. Raw JSON and SBOMs are retained.
+  Scanner errors or missing/malformed inventories fail the gate.
+- Do not require or advertise these as supported-release checks until the
+  explicit runtime promotion and protected-check configuration are reviewed.
+  A future registry publication must enforce the same gate against the exact
+  image digests it distributes, not rely on an earlier source build.
 
 ## Temporary, reviewed exceptions
 
@@ -100,7 +101,10 @@ For example, the strict identity form is:
 node scripts/security-gate.mjs trivy web web-scan.json .github/security-exceptions.json "$WEB_IMAGE_REF" "$WEB_IMAGE_ID" arm64
 ```
 
-These checks do not select Alpine as the supported runtime, waive findings in
-the existing Apache Application image gate, publish images, or authorize any
-deployment. The Apache comparison inside the experimental workflow remains
-report-only; the separate Apache security workflow remains authoritative.
+These checks do not select Alpine as the supported runtime, waive any
+incumbent Apache findings, publish images, or authorize deployment. The Apache
+comparison inside the experimental workflow and the unchanged default Apache
+security workflow remain report-only. Promotion must configure fail-closed
+checks for the actual supported runtime, define exact release identities and
+verify upgrade/rollback and existing deployment compatibility. Never suppress
+incumbent findings merely to turn its reports green.
