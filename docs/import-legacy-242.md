@@ -56,6 +56,7 @@ the export private: link destinations may contain sensitive data.
 
 Create a modern target database and a new administrator using the normal
 secure procedure. Choose an active account to own the imported links.
+Use a target account with appropriate metadata/trigger visibility, or have the DBA verify that target application tables have no triggers before applying.
 Stop public traffic and all other application writers. Back up and verify
 restore of the **target** database, then rehearse on a separate restored
 copy first. If using schema versioning, run its documented preflight.

@@ -34,6 +34,9 @@ INSERT INTO phurl_urls (url,code,alias,expire_date,password,ip,api) VALUES ('','
 SQL
 db -e "SELECT JSON_OBJECT('format','phurl-2.4.2-data-v1','last_number',last_number,'site_title','Historical fixture') FROM fixture_242_settings; SELECT JSON_OBJECT('id',id,'url',url,'code',code,'alias',alias,'date_added',DATE_FORMAT(date_added,'%Y-%m-%d %H:%i:%s')) FROM fixture_242_urls ORDER BY id;" > "$tmp/export.ndjson"
 before=$(snapshot)
+expect 1 env PHURL_DB_HOST="bad host" php scripts/import-legacy-242.php --check --owner=testadmin < "$tmp/export.ndjson"
+expect 1 env PHURL_DB_PASSWORD_FILE="$tmp/unused" php scripts/import-legacy-242.php --apply --owner=testadmin < "$tmp/export.ndjson"
+test "$(snapshot)" = "$before"
 expect 0 import --check --owner=testadmin --legacy-settings < "$tmp/export.ndjson"
 test "$(snapshot)" = "$before"
 expect 1 import --apply --owner=missing < "$tmp/export.ndjson"
@@ -46,6 +49,13 @@ test "$(db -e "SELECT value FROM phurl_options WHERE \`option\`='site_title'")" 
 test "$(db -e "SELECT value FROM phurl_options WHERE \`option\`='shortcode_type'")" = c
 test "$(db -e "SELECT value FROM phurl_options WHERE \`option\`='site_url'")" = https://short.example
 test "$(db -e 'SELECT last_number FROM phurl_settings')" -ge 777
+# A subsequent batch imports URLs but leaves settings intact without the explicit flag.
+next_code=$(php -r 'require "includes/config.php"; require "includes/functions.php"; echo generate_code(900);')
+{ printf '%s\n' '{"format":"phurl-2.4.2-data-v1","last_number":900,"site_title":"Do not apply"}'; printf '{"id":9,"url":"https://example.invalid/next","code":"%s","alias":"","date_added":"2010-11-02 00:00:00"}\n' "$next_code"; } > "$tmp/next.ndjson"
+expect 0 import --apply --owner=testadmin < "$tmp/next.ndjson"
+test "$(db -e 'SELECT last_number FROM phurl_settings')" -gt 900
+test "$(db -e "SELECT value FROM phurl_options WHERE \`option\`='site_title'")" = 'Historical fixture'
+test "$(db -e "SELECT value FROM phurl_options WHERE \`option\`='shortcode_type'")" = c
 after=$(snapshot)
 expect 1 import --apply --owner=testadmin < "$tmp/export.ndjson"
 test "$(snapshot)" = "$after"
