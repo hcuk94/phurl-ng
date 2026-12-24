@@ -23,12 +23,14 @@ const proxy=createServer({key:readFileSync(key),cert:readFileSync(cert)},(req,re
 });
 await new Promise(r=>proxy.listen(18443,'127.0.0.1',r));
 let chrome,ws;
+let chromeLog='';
 try {
-  chrome=spawn(process.env.CHROME_PATH||'google-chrome',['--headless','--no-sandbox','--disable-dev-shm-usage','--disable-background-networking','--no-first-run','--remote-debugging-port=19222','--remote-debugging-address=127.0.0.1','--ignore-certificate-errors-spki-list='+digest,'--user-data-dir='+join(dir,'profile'),'about:blank'],{stdio:'ignore'});
+  chrome=spawn(process.env.CHROME_PATH||'google-chrome',['--headless','--no-sandbox','--disable-dev-shm-usage','--disable-background-networking','--no-first-run','--remote-debugging-port=0','--remote-debugging-address=127.0.0.1','--ignore-certificate-errors-spki-list='+digest,'--user-data-dir='+join(dir,'profile'),'about:blank'],{stdio:['ignore','ignore','pipe']});
+  chrome.stderr.on('data',data=>{chromeLog=(chromeLog+data.toString()).slice(-3000);});
   const sleep=ms=>new Promise(r=>setTimeout(r,ms));
   let target;
-  for(let i=0;i<50&&!target;i++){try{target=(await(await fetch('http://127.0.0.1:19222/json/list')).json()).find(t=>t.type==='page');}catch{} if(!target)await sleep(200);}
-  assert.ok(target,'Chrome page available');
+  for(let i=0;i<120&&!target;i++){try{const port=Number(readFileSync(join(dir,'profile','DevToolsActivePort'),'utf8').split('\n')[0]);if(port>0)target=(await(await fetch('http://127.0.0.1:'+port+'/json/list')).json()).find(t=>t.type==='page');}catch{} if(!target)await sleep(250);}
+  assert.ok(target,'Chrome page available: '+chromeLog);
   ws=new WebSocket(target.webSocketDebuggerUrl);
   await new Promise((r,j)=>{ws.addEventListener('open',r,{once:true});ws.addEventListener('error',j,{once:true});});
   let id=0; const pending=new Map(), errors=[];

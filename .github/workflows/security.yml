@@ -54,7 +54,7 @@ jobs:
       - name: Summarize runtime remediation candidates
         if: hashFiles('trivy-app.sarif') != ''
         run: |
-          trivy image --scanners vuln --severity HIGH,CRITICAL --format json --skip-db-update --output /tmp/trivy-app.json phurl-security:local
+          trivy image --cache-dir "$PWD/.cache/trivy" --scanners vuln --severity HIGH,CRITICAL --format json --skip-db-update --output /tmp/trivy-app.json phurl-security:local
           node tests/trivy-summary.mjs /tmp/trivy-app.json
           docker run --rm --entrypoint dpkg-query phurl-security:local -W
       - name: Upload container findings
