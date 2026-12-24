@@ -31,8 +31,12 @@ jobs:
         with:
           sarif_file: semgrep.sarif
           category: semgrep
+      - name: Enforce source security gate
+        if: always() && !cancelled()
+        run: node scripts/security-gate.mjs semgrep semgrep.sarif
   container:
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     permissions:
       contents: read
       security-events: write
@@ -40,42 +44,62 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Build the application image
-        if: hashFiles('Dockerfile') != ''
-        run: docker build -t phurl-security:local .
-      - name: Scan PHP application container
-        if: hashFiles('Dockerfile') != ''
-        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
-        with:
-          scan-type: image
-          image-ref: phurl-security:local
-          format: sarif
-          output: trivy-app.sarif
-          severity: HIGH,CRITICAL
-          ignore-unfixed: false
-          exit-code: '0'
-      - name: Summarize runtime remediation candidates
-        if: hashFiles('trivy-app.sarif') != ''
+      - name: Build the supported runtime images
         run: |
-          trivy image --cache-dir "$PWD/.cache/trivy" --scanners vuln --severity HIGH,CRITICAL --format json --skip-db-update --output /tmp/trivy-app.json phurl-security:local
-          node tests/trivy-summary.mjs /tmp/trivy-app.json
-          docker run --rm --entrypoint dpkg-query phurl-security:local -W
-      - name: Upload container findings
+          cmp compose.yml compose.alpine.yml
+          docker build --pull --no-cache -f docker/experimental-alpine/Dockerfile.fpm -t phurl-security-app:local .
+          docker build --pull --no-cache -f docker/experimental-alpine/Dockerfile.nginx -t phurl-security-web:local .
+          docker build --pull --no-cache -f Dockerfile.db -t phurl-security-db:local .
+      - name: Install pinned Trivy scanner
+        uses: aquasecurity/setup-trivy@81e514348e19b6112ce2a7e3ecbafe19c1e1f567 # v0.3.1
+        with:
+          version: 'v0.70.0'
+          cache: false
+      - name: Scan exact supported images with one vulnerability database
+        run: |
+          set -euo pipefail
+          directory=$(mktemp -d "$RUNNER_TEMP/phurl-security.XXXXXXXX")
+          trap 'rm -rf "$directory"' EXIT
+          touch "$directory/empty.ignore"
+          printf '{}\n' > "$directory/empty.yaml"
+          trivy --config "$directory/empty.yaml" --cache-dir "$directory" image --download-db-only
+          for kind in app web db; do
+            image="phurl-security-$kind:local"
+            docker image inspect -f '{{.Id}}' "$image" > "$kind.image-id"
+            args=(--skip-db-update --image-src docker --scanners vuln --pkg-types os,library --severity HIGH,CRITICAL --ignorefile "$directory/empty.ignore" --ignore-unfixed=false --list-all-pkgs --exit-code 0)
+            trivy --config "$directory/empty.yaml" --cache-dir "$directory" image "${args[@]}" --format json --output "trivy-$kind.json" "$image"
+            trivy --config "$directory/empty.yaml" --cache-dir "$directory" convert --format sarif --output "trivy-$kind.sarif" "trivy-$kind.json"
+            node tests/trivy-summary.mjs "trivy-$kind.json"
+          done
+      - name: Upload supported PHP application findings
         if: always() && hashFiles('trivy-app.sarif') != ''
         uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           sarif_file: trivy-app.sarif
           category: trivy-app
-      - name: Scan the supported MariaDB image
-        if: hashFiles('compose.yml') != ''
-        run: |
-          docker build -f Dockerfile.db -t phurl-db-security:local .
-          trivy image --cache-dir "$PWD/.cache/trivy" --scanners vuln --severity HIGH,CRITICAL --format sarif --skip-db-update --output trivy-db.sarif phurl-db-security:local
-          trivy image --cache-dir "$PWD/.cache/trivy" --scanners vuln --severity HIGH,CRITICAL --format json --skip-db-update --output /tmp/trivy-db.json phurl-db-security:local
-          node tests/trivy-summary.mjs /tmp/trivy-db.json
-      - name: Upload database findings
+      - name: Upload supported Nginx frontend findings
+        if: always() && hashFiles('trivy-web.sarif') != ''
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          sarif_file: trivy-web.sarif
+          category: trivy-web
+      - name: Upload supported MariaDB findings
         if: always() && hashFiles('trivy-db.sarif') != ''
         uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           sarif_file: trivy-db.sarif
           category: trivy-db
+      - name: Enforce exact supported runtime security gates
+        if: always() && !cancelled()
+        run: |
+          result=0
+          for kind in app web db; do
+            image="phurl-security-$kind:local"
+            if [[ ! -s "$kind.image-id" ]] || [[ "$(docker image inspect -f '{{.Id}}' "$image")" != "$(cat "$kind.image-id")" ]]; then
+              echo "Missing or changed supported image: $kind"
+              result=1
+              continue
+            fi
+            node scripts/security-gate.mjs trivy "$kind" "trivy-$kind.json" .github/security-exceptions.json "$image" "$(cat "$kind.image-id")" amd64 || result=1
+          done
+          exit "$result"

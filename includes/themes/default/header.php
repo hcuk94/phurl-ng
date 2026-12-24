@@ -65,3 +65,7 @@ if (isset( $WORKING_DIR )) {
  	
  </div>
 <div id="content">
+<?php if (is_admin_login() && str_starts_with(parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?: '/', '/admin')):
+    $releaseStatus=phurl_release_status(phurl_release_cache()); ?>
+<p id="release-notice" data-release-due="<?php echo $releaseStatus['due'] ? '1' : '0'; ?>" class="release-status release-<?php echo h($releaseStatus['state']); ?>"<?php echo $releaseStatus['available'] ? '' : ' hidden'; ?>><a href="/admin/site.php" id="release-notice-link"><?php echo h($releaseStatus['message']); ?></a></p>
+<?php endif; ?>

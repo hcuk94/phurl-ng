@@ -13,8 +13,13 @@ require_admin();
 $releaseCache = phurl_release_cache();
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['form'] ?? '') === 'check_updates') {
     require_csrf();
-    if (!consume_auth_attempt('release-check-global', 3)) { http_response_code(429); exit('Try again later.'); }
-    $releaseCache = phurl_refresh_release_cache();
+    $manual=($_POST['automatic'] ?? '')!=='1';
+    // Do not serialize other requests from this administrator behind a network call.
+    if (($_POST['release_json'] ?? '')==='1') session_write_close();
+    $releaseCache = phurl_refresh_release_cache($manual);
+    if (($_POST['release_json'] ?? '')==='1') {
+        phurl_send_json(phurl_release_status($releaseCache));
+    }
 }
 $WORKING_DIR = '../';
 if (file_exists("../".get_phurl_option('theme_path') . "header.php")) {
@@ -23,6 +28,8 @@ if (file_exists("../".get_phurl_option('theme_path') . "header.php")) {
 } else {
         die ("<h2>Could not load theme</h2>");
 }
+$settingNotice = null;
+$settingNoticeClass = 'setting-info';
 $shortCodeType = array('r'=>'random', 'c'=>'consecutive');
 $db_result = db_query("SELECT * FROM ".DB_PREFIX."options");
 while ($db_row = db_fetch_assoc($db_result)) {
@@ -37,7 +44,7 @@ if (isset($_POST['form']) && isset($_POST['data'])) {
 	} elseif (!in_array($form, array('shortcode_type', 'site_url', 'site_title', 'site_slogan', 'api_limit', 'pr_email', 'user_sett'))) {
 		$_ERROR[] = "The option you tried to edit is unknown.<br />";
 	} elseif ($data == $options[$form]) {
-		$_ERROR[] = "No changes were made<br />";
+		$settingNotice = "No changes were made.";
 	} elseif ($form == "shortcode_type" && $data != "r" && $data != "c") {
 		$_ERROR[] = "Not a valid shortcode type<br />";
 	} elseif ($form == "site_url" && !valid_site_origin($data)) {
@@ -49,9 +56,10 @@ if (isset($_POST['form']) && isset($_POST['data'])) {
 	} elseif ($form == "user_sett" && !in_array($data, array('00', '01', '10', '11'))) {
 		$_ERROR[] = "Unknown user setting.<br />";
 	}
-	if (count($_ERROR) == 0) {
+	if (count($_ERROR) == 0 && $settingNotice === null) {
 		$db_result = db_query("UPDATE ".DB_PREFIX."options SET value=? WHERE ".DB_PREFIX."options.option=?", [$data, $form]) or die(db_error());
-		$_ERROR[] = $form." has been updated. You may need to refresh to see changes.<br />";
+		$settingNotice = "Settings updated successfully. You may need to refresh to see changes.";
+		$settingNoticeClass = 'setting-success';
 		$options[$form] = $data;
 	}
 }
@@ -60,23 +68,20 @@ if (isset($_POST['form']) && isset($_POST['data'])) {
 <h3>Site admin</h3>
 <h4>Phurl-ng version <?php echo htmlspecialchars(phurl_ng_version(), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?></h4>
 <p><a href="https://github.com/hcuk94/phurl-ng/releases">GitHub Releases</a></p>
-<?php if ($releaseCache): ?>
-<p>Last checked: <?php echo htmlspecialchars(gmdate('Y-m-d H:i', $releaseCache['checked_at']), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?> UTC.
-<?php if ($releaseCache['status'] === 'ok'): ?>
-Latest eligible release: <?php echo htmlspecialchars($releaseCache['latest'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>.
-<?php echo phurl_compare_versions(phurl_parse_version($releaseCache['latest']),phurl_parse_version(phurl_ng_version()))>0 ? 'An update is available.' : 'No newer release found.'; ?>
-<?php elseif ($releaseCache['status'] === 'none'): ?>No published release found for this release channel.
-<?php else: ?>Unable to contact GitHub. The site continues to operate normally.<?php endif; ?></p>
-<?php endif; ?>
-<form method="post" action="/admin/site.php">
-<input type="hidden" name="csrf" value="<?php echo htmlspecialchars(csrf_token(), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>">
+<?php $releaseStatus=phurl_release_status($releaseCache); ?>
+<p id="release-status" class="release-status release-<?php echo htmlspecialchars((string)$releaseStatus['state'],ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8'); ?>" role="status" aria-live="polite"><?php echo htmlspecialchars((string)$releaseStatus['message'],ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8'); ?></p>
+<form id="release-check-form" method="post" action="/admin/site.php">
+<input type="hidden" name="csrf" value="<?php echo h(csrf_token()); ?>">
 <button type="submit" name="form" value="check_updates">Check GitHub for updates</button>
 </form>
-<p>This sends a bounded HTTPS request only when requested by a site administrator; no automatic updates are installed.</p>
+<p>Release notices refresh automatically in the administration area. No updates are installed automatically.</p>
 <?php
 // Historical manual updater retired; use the fixed GitHub release source.
 echo "<p>Regional lookup is currently disabled; aggregate click counts remain available.</p>";
 print_errors();
+if ($settingNotice !== null) {
+    echo '<p id="setting-notice" class="setting-notice '.h($settingNoticeClass).'" role="status">'.h($settingNotice).'</p>';
+}
 ?>
 <form method="post" action="admin/site.php"><input type="hidden" name="csrf" value="<?php echo h(csrf_token()); ?>">
 Site title: <input type="text" name="data" value="<?php echo htmlspecialchars((string)$options['site_title'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>" size="32"><br />

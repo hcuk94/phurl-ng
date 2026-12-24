@@ -1,4 +1,10 @@
 <?php
+if (parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH)==='/admin') {
+    $query=$_SERVER['QUERY_STRING'] ?? '';
+    if (preg_match('/[\x00-\x20\x7f]/',$query)) $query='';
+    header('Location: /admin/'.($query!=='' ? '?'.$query : ''),true,308);
+    exit;
+}
 define('PHURL', true);
 require_once __DIR__.'/../includes/config.php';
 require_once __DIR__.'/../includes/functions.php';
@@ -140,7 +146,7 @@ include __DIR__.'/../includes/themes/default/header.php';
 <?php while ($row = db_fetch_assoc($rows)):
     $alias = $row['alias'] !== '' ? $row['alias'] : $row['code'];
     $never = $row['expire_date'] === null || $row['expire_date'] === '0000-00-00 00:00:00';
-    $expired = !$never && strtotime($row['expire_date']) <= time();
+    $expired = phurl_link_expired($row['expire_date']);
 ?>
 <tr>
 <?php if ($admin): ?><td><?php echo htmlspecialchars((string)(int)$row['id'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?></td><?php endif; ?>
