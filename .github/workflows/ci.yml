@@ -42,6 +42,7 @@ jobs:
           node --check includes/themes/default/phurl.js
           test -z "$(git ls-files | grep -i -E '(^|/)jquery[^/]*\.js$' || true)"
           php tests/version.php
+          php tests/country-proxy.php
           if [[ "$GITHUB_REF_TYPE" == tag ]]; then test "$GITHUB_REF_NAME" = "v$(tr -d '\n' < VERSION)"; fi
       - name: Initialize database and run security smoke
         run: |
@@ -66,6 +67,8 @@ jobs:
           php tests/admin-users-fixture.php
           bash tests/admin-users.sh
           bash tests/reset.sh
+      - name: Trusted local country attribution (synthetic loopback peers)
+        run: bash tests/country-proxy-http.sh
       - name: Server error log
         if: failure()
         run: tail -100 /tmp/phurl-server.log || true
@@ -96,6 +99,7 @@ jobs:
           BASE_URL=http://localhost:18080 bash tests/admin-links.sh
           docker compose exec -T app php < tests/admin-users-fixture.php
           BASE_URL=http://localhost:18080 bash tests/admin-users.sh
+          PHURL_CONCURRENCY_TEST=1 BASE_URL=http://localhost:18080 bash tests/concurrency.sh
           test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:18080/phurl3db.sql)" = 404
           test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:18080/includes/config.php)" = 404
           test "$(docker compose exec -T app id -u)" != 0
@@ -106,6 +110,9 @@ jobs:
           node tests/browser.mjs
       - name: Enforce local reputation policy in isolated containers
         run: PHURL_REPUTATION_TEST=1 BASE_URL=http://localhost:18080 bash tests/reputation-http.sh
+      - name: Isolated application diagnostics
+        if: failure()
+        run: docker compose logs --no-color --tail=100 app
       - name: Remove test containers
         if: always()
         run: docker compose down -v

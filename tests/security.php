@@ -1,6 +1,8 @@
 <?php
 require __DIR__.'/../includes/config.php';
 require __DIR__.'/../includes/functions.php';
+require __DIR__.'/url-policy.php';
+require __DIR__.'/../includes/stats-geography.php';
 function test($condition, $message) {
     if (!$condition) { fwrite(STDERR, "FAIL: $message\n"); exit(1); }
 }
@@ -31,10 +33,39 @@ test($first !== $second && verifyPassword('testing-password-123',$first) && !ver
 db_connect();
 test(db_fetch_row(db_query('SELECT ?', ['a\' OR 1=1 --']))[0] === 'a\' OR 1=1 --','bound SQL data');
 test(db_fetch_row(db_query('SELECT COUNT(*) FROM '.DB_PREFIX.'users'))[0] == 2, 'clean provisioned accounts');
+test(!valid_link_password(str_repeat('a', 11)) && valid_link_password(str_repeat('a', 12))
+    && valid_link_password(str_repeat('a', 512)) && !valid_link_password(str_repeat('a', 513)), 'link password byte limits');
+global $pdo;
+$pdo->beginTransaction();
+$owner = db_query("SELECT apiKey FROM ".DB_PREFIX."users WHERE type='a' AND id<>1")->fetchColumn();
+$raw = 'ci-db-protected-link-password';
+$hash = hashPassword($raw);
+$fixtureId = insert_url('https://example.invalid/db-protection', 'db-protect-c', 'db-protect-a', $owner, '2099-06-01 12:30:45', $hash);
+$fixture = db_fetch_assoc(db_query("SELECT password,expire_date FROM ".DB_PREFIX."urls WHERE id=?", [$fixtureId]));
+test($fixture['password'] !== $raw && verifyPassword($raw, $fixture['password']) && $fixture['expire_date'] === '2099-06-01 12:30:45', 'atomic insert persists hash and expiry');
+$pdo->rollBack();
 global $pdo;
 $pdo->beginTransaction();
 for ($n=1;$n<=6;$n++){ db_query("INSERT INTO ".DB_PREFIX."stats (alias,country,clicks) VALUES (?,?,?)", ['summary-fixture','Region'.$n,$n]); }
 $summary=phurl_click_summary('summary-fixture');
 test($summary['clicks']===21 && count($summary['regions'])===5 && $summary['regions'][0]['clicks']===6,'aggregate total includes omitted regions');
+$geometry=phurl_map_geometry();
+test(count($geometry)===177,'offline map geometry present');
+test(count(array_filter($geometry,fn($shape)=>$shape['code']==='FR'))===1,'France (historical exception) mapped');
+test(count(array_filter($geometry,fn($shape)=>$shape['code']==='GB'))===1,'UK mapped');
+foreach ($geometry as $shape) {
+    test(preg_match('/^[MLZ0-9.,-]+$/D',$shape['d'])===1,'map path contains only projected geometry');
+}
+foreach (['GB'=>10,'FR'=>7,'US'=>5,'DE'=>4,'ES'=>3,'IT'=>2,'Unknown'=>8] as $country=>$clicks) {
+    db_query("INSERT INTO ".DB_PREFIX."stats (alias,country,clicks) VALUES (?,?,?)",['geo-fixture',$country,$clicks]);
+}
+$geoSummary=phurl_click_summary('geo-fixture');
+$public=phurl_country_summary('geo-fixture',false,$geoSummary);
+$owner=phurl_country_summary('geo-fixture',true,$geoSummary);
+test(count($public)===4 && count($owner)===6,'public top-five exposure and complete owner geography');
+test(array_column($owner,'clicks','code')['GB']===10 && !isset(array_column($owner,'clicks','code')['Unknown']),'known country count and honest unknown');
+test(array_sum(array_column(phurl_pie_segments($geoSummary),'clicks'))===$geoSummary['clicks'],'pie preserves total including other');
+test(phurl_map_level(0,10)===0 && phurl_map_level(1,10)===1 && phurl_map_level(10,10)===5,'bounded relative map levels');
 $pdo->rollBack();
+require __DIR__.'/rate-limits.php';
 echo "Security and database smoke passed.\n";

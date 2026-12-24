@@ -7,7 +7,10 @@ header('Content-Type: application/json; charset=UTF-8');
 if ($_SERVER['REQUEST_METHOD'] !== 'GET') { http_response_code(405); exit; }
 $apiKey = authenticated_api_key(false);
 if ($apiKey === false) { http_response_code(401); echo '{"code":"401","error":["08"]}'; exit; }
-if (!consume_api_limit($apiKey)) { http_response_code(429); echo '{"code":"429","error":["11"]}'; exit; }
+if (!consume_api_limit($apiKey, $retryAfter)) {
+    header('Retry-After: '.(string)(int)$retryAfter);
+    http_response_code(429); echo '{"code":"429","error":["11"]}'; exit;
+}
 $alias = request_string($_GET['alias'] ?? '');
 $link = get_link($alias);
 if (!$link || ($link['password'] !== '' && !hash_equals((string)$link['api'], $apiKey))) {
