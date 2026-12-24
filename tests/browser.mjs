@@ -25,7 +25,7 @@ await new Promise(r=>proxy.listen(18443,'127.0.0.1',r));
 let chrome,ws;
 let chromeLog='';
 try {
-  chrome=spawn(process.env.CHROME_PATH||'google-chrome',['--headless','--no-sandbox','--disable-dev-shm-usage','--disable-background-networking','--no-first-run','--remote-debugging-port=0','--remote-debugging-address=127.0.0.1','--ignore-certificate-errors-spki-list='+digest,'--user-data-dir='+join(dir,'profile'),'about:blank'],{stdio:['ignore','ignore','pipe']});
+  chrome=spawn(process.env.CHROME_PATH||'google-chrome',['--headless','--no-sandbox','--disable-dev-shm-usage','--disable-background-networking','--no-first-run','--remote-debugging-port=0','--remote-debugging-address=127.0.0.1','--ignore-certificate-errors-spki-list='+digest,'--user-data-dir='+join(dir,'profile'),'about:blank'],{stdio:['ignore','ignore','pipe'],detached:process.platform!=='win32'});
   chrome.stderr.on('data',data=>{chromeLog=(chromeLog+data.toString()).slice(-3000);});
   const sleep=ms=>new Promise(r=>setTimeout(r,ms));
   let target;
@@ -123,19 +123,31 @@ try {
       timer = setTimeout(() => finish(false), timeoutMs);
     });
   };
-  try {
-    if (chrome && chrome.exitCode === null && chrome.signalCode === null) {
-      chrome.kill();
-      if (!await waitForExit(chrome, 5000)) {
-        chrome.kill('SIGKILL');
-        if (!await waitForExit(chrome, 5000)) throw new Error('Chromium did not terminate after SIGKILL');
-      }
+  // The Linux runner launches Chromium in its own process group. Helpers can
+  // survive the main process and keep writing the isolated profile, so stop the
+  // entire group (not any other Chrome instance) before removing that profile.
+  const signalBrowserGroup = signal => {
+    if (!chrome?.pid) return;
+    try {
+      if (process.platform === 'win32') chrome.kill(signal);
+      else process.kill(-chrome.pid, signal);
+    } catch (error) {
+      if (error.code !== 'ESRCH') throw error;
     }
+  };
+  try {
+    signalBrowserGroup('SIGTERM');
+    if (chrome?.pid && !await waitForExit(chrome, 5000)) {
+      signalBrowserGroup('SIGKILL');
+      if (!await waitForExit(chrome, 5000)) throw new Error('Chromium did not terminate after SIGKILL');
+    }
+    // Reap any helpers still in the test-only group even when the leader exited.
+    signalBrowserGroup('SIGKILL');
   } finally {
     const closed = new Promise(resolve => proxy.close(resolve));
     proxy.closeAllConnections();
     await closed;
     // Chromium's descendants can briefly release files after the main process.
-    rmSync(dir,{force:true,recursive:true,maxRetries:5,retryDelay:100});
+    rmSync(dir,{force:true,recursive:true,maxRetries:10,retryDelay:200});
   }
 }

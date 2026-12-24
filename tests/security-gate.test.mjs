@@ -133,3 +133,25 @@ test('CLI succeeds for clean scans and exits nonzero for findings, missing and i
         rmSync(dir, { recursive: true, force: true });
     }
 });
+
+test('web gate accepts only exact Linux image ID and platform', () => {
+    const expected = { id: 'sha256:' + '0'.repeat(64), architecture: 'arm64' };
+    const webReport = (...findings) => {
+        const data = report(...findings);
+        data.Metadata.ImageConfig = { os: 'linux', architecture: 'arm64' };
+        return data;
+    };
+    const web = (data, approved = cleanPolicy(), identity = expected) =>
+        evaluateTrivy(data, approved, 'web', artifact, now, identity);
+    assert.equal(web(webReport()).total, 0);
+    assert.equal(web(webReport(vuln)).blocking.length, 1);
+    assert.equal(web(webReport(vuln), policy(exception())).blocking.length, 1);
+    assert.equal(web(webReport(vuln), policy(exception({ image: 'web' }))).accepted.length, 1);
+    assert.throws(() => web(report()), /does not match/);
+    assert.throws(() => web(webReport(), cleanPolicy(), { ...expected, architecture: 'amd64' }), /does not match/);
+    assert.throws(() => web(webReport(), cleanPolicy(), { ...expected, id: 'sha256:' + '1'.repeat(64) }), /does not match/);
+    assert.throws(() => web(webReport(), cleanPolicy(), { ...expected, id: '' }), /Invalid expected/);
+    const damaged = webReport();
+    damaged.Results[0].Packages = [];
+    assert.throws(() => web(damaged), /no populated OS package inventory/);
+});

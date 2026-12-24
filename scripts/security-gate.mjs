@@ -5,7 +5,7 @@ import { pathToFileURL } from 'node:url';
 const DAY = 24 * 60 * 60 * 1000;
 const SEVERITIES = new Set(['UNKNOWN', 'LOW', 'MEDIUM', 'HIGH', 'CRITICAL']);
 const BLOCKING = new Set(['HIGH', 'CRITICAL']);
-const IMAGES = new Set(['app', 'db']);
+const IMAGES = new Set(['app', 'web', 'db']);
 const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const nonempty = value => typeof value === 'string' && value.trim().length > 0 && value === value.trim();
 const exact = value => nonempty(value) && !/[\x00-\x20\x7f*?]/.test(value);
@@ -54,12 +54,20 @@ function exceptionMap(policy, image, now) {
     return map;
 }
 
-export function evaluateTrivy(report, policy, image, artifactName, now = Date.now()) {
-    if (!IMAGES.has(image) || !nonempty(artifactName)) fail('Expected an app or db image scope and the exact scanned artifact name');
+export function evaluateTrivy(report, policy, image, artifactName, now = Date.now(), expectedImage = undefined) {
+    if (!IMAGES.has(image) || !nonempty(artifactName)) fail('Expected an app, web or db image scope and the exact scanned artifact name');
     const approved = exceptionMap(policy, image, now);
     if (!object(report) || report.SchemaVersion !== 2 || report.ArtifactType !== 'container_image' || report.ArtifactName !== artifactName
         || !object(report.Metadata) || !/^sha256:[a-f0-9]{64}$/.test(report.Metadata.ImageID || '')) {
         fail('Malformed Trivy container report or wrong artifact identity');
+    }
+    if (expectedImage !== undefined) {
+        if (!object(expectedImage) || !/^sha256:[a-f0-9]{64}$/.test(expectedImage.id || '')
+            || !['amd64', 'arm64'].includes(expectedImage.architecture)) fail('Invalid expected image ID or architecture');
+        if (report.Metadata.ImageID !== expectedImage.id || report.Metadata.ImageConfig?.os !== 'linux'
+            || report.Metadata.ImageConfig?.architecture !== expectedImage.architecture) {
+            fail('Trivy report does not match the expected exact image ID and Linux architecture');
+        }
     }
     const targets = requireArray(report.Results, 'Trivy Results');
     if (targets.length === 0) fail('Trivy report contains no scanned targets');
@@ -149,9 +157,10 @@ function main(args) {
             console.log('Semgrep: ' + result.blocking.length + ' active finding(s), ' + result.suppressed + ' source suppression(s).');
             return result.blocking.length === 0 ? 0 : 1;
         }
-        if (kind === 'trivy' && parts.length === 4) {
-            const [image, reportPath, policyPath, artifactName] = parts;
-            const result = evaluateTrivy(readJson(reportPath), readJson(policyPath), image, artifactName);
+        if (kind === 'trivy' && [4, 6].includes(parts.length)) {
+            const [image, reportPath, policyPath, artifactName, id, architecture] = parts;
+            const expectedImage = parts.length === 6 ? { id, architecture } : undefined;
+            const result = evaluateTrivy(readJson(reportPath), readJson(policyPath), image, artifactName, Date.now(), expectedImage);
             for (const b of result.blocking) console.error('BLOCKING Trivy: ' + JSON.stringify(b));
             for (const a of result.accepted) console.log('TEMPORARY EXCEPTION: ' + JSON.stringify(a));
             console.log('Trivy ' + image + ': ' + result.total + ' HIGH/CRITICAL finding(s), ' + result.blocking.length + ' blocking, ' + result.accepted.length + ' temporarily excepted.');
@@ -159,7 +168,7 @@ function main(args) {
             else if (!result.total) console.log('PASS: zero HIGH/CRITICAL findings in this report.');
             return result.blocking.length === 0 ? 0 : 1;
         }
-        fail('Usage: security-gate.mjs semgrep report.sarif | trivy app|db report.json exceptions.json artifact-name');
+        fail('Usage: security-gate.mjs semgrep report.sarif | trivy app|web|db report.json exceptions.json artifact-name [image-id architecture]');
     } catch (error) {
         console.error('Security gate failed (scanner report or policy could not be validated): ' + error.message);
         return 2;

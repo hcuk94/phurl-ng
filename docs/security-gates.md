@@ -50,7 +50,7 @@ not a real vulnerability or approved exception):
 }
 ```
 
-Use `app` or `db` for the image; exact vulnerability, package and installed version
+Use `app`, `web` or `db` for the image; exact vulnerability, package and installed version
 are matched, without wildcards. An exception expires at midnight UTC at the
 start of its stated date, with at most 30 days remaining. The example date is
 illustrative and would fail the live policy. Link to the actual reviewed issue
@@ -84,3 +84,23 @@ the policy passed, 1 denotes blocking findings, and 2 denotes invalid or
 unavailable input. Scanner execution itself must also succeed. The gate logs
 blocking findings and every accepted exception separately so release notes
 can report the real state.
+
+## Experimental native Alpine candidate checks
+
+The experimental comparison workflow runs independently on native AMD64 and
+ARM64. Its named **Alpine candidate gate (linux/amd64)** and **Alpine candidate
+gate (linux/arm64)** checks require scanning and smoke-testing the same FPM,
+nginx and database image IDs, and enforce the above policy under scopes
+`app`, `web`, and `db` respectively. Scanner version, artifact name,
+image ID and Linux architecture are validated. Raw JSON, CycloneDX SBOM and
+comparison evidence are retained even if a finding blocks a candidate.
+For example, the strict identity form is:
+
+```sh
+node scripts/security-gate.mjs trivy web web-scan.json .github/security-exceptions.json "$WEB_IMAGE_REF" "$WEB_IMAGE_ID" arm64
+```
+
+These checks do not select Alpine as the supported runtime, waive findings in
+the existing Apache Application image gate, publish images, or authorize any
+deployment. The Apache comparison inside the experimental workflow remains
+report-only; the separate Apache security workflow remains authoritative.

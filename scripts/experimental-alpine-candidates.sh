@@ -49,6 +49,7 @@ case "${1:-}" in
  scan)
   tmp=$(mktemp -d "$RUNNER_TEMP/phurl-alpine-trivy.XXXXXXXX")
   trap 'rm -rf "$tmp"' EXIT
+  test "$(trivy --version | head -n1)" = 'Version: 0.70.0'
   touch "$tmp/empty.ignore"
   printf '{}\n' > "$tmp/empty.yaml"
   trivy --config "$tmp/empty.yaml" --cache-dir "$tmp" image --download-db-only
@@ -56,7 +57,7 @@ case "${1:-}" in
   for kind in app web baseline db; do
     tag=$(tag_for "$kind")
     match_image "$kind"
-    trivy --config "$tmp/empty.yaml" --cache-dir "$tmp" image --skip-db-update --image-src docker --scanners vuln --severity HIGH,CRITICAL \
+    trivy --config "$tmp/empty.yaml" --cache-dir "$tmp" image --skip-db-update --image-src docker --scanners vuln --pkg-types os,library --severity HIGH,CRITICAL \
       --ignorefile "$tmp/empty.ignore" --ignore-unfixed=false --list-all-pkgs --format json --exit-code 0 --output "$report/$kind.trivy.json" "$tag"
     jq -e --arg tag "$tag" --arg id "$(cat "$report/$kind.image-id")" --arg arch "$CANDIDATE_ARCH" '
       .SchemaVersion == 2 and .ArtifactType == "container_image" and .ArtifactName == $tag and
@@ -136,6 +137,23 @@ case "${1:-}" in
   fi
   PHURL_REPUTATION_TEST=1 bash tests/reputation-http.sh
   printf 'Native FPM/nginx HTTP, route isolation, permissions and image identity checks passed.\n' > "$report/smoke.txt"
+  ;;
+ gate)
+  # Distinct scopes; independently report every candidate even if one blocks.
+  # The Debian Apache baseline is comparison evidence only in this workflow.
+  result=0
+  for kind in app web db; do
+    tag=$(tag_for "$kind")
+    if ! match_image "$kind" || [[ "$(docker image inspect -f '{{.Os}}/{{.Architecture}}' "$tag")" != "linux/$CANDIDATE_ARCH" ]]; then
+      echo "Candidate image changed or missing: $kind" >&2
+      result=1
+      continue
+    fi
+    if ! node scripts/security-gate.mjs trivy "$kind" "$report/$kind.trivy.json" .github/security-exceptions.json "$tag" "$(cat "$report/$kind.image-id")" "$CANDIDATE_ARCH"; then
+      result=1
+    fi
+  done
+  exit "$result"
   ;;
  *) exit 2;;
 esac
