@@ -77,6 +77,7 @@ try {
   assert.equal(await evaluate("fetch('/includes/jquery.js').then(r=>r.status)"),404);
   assert.equal(await evaluate("fetch('/includes/themes/default/jquery.js').then(r=>r.status)"),404);
   assert.equal(await evaluate("fetch('/includes/data/world-countries.json').then(r=>r.status)"),404,'Map data is packaged for server rendering, not an extra direct route');
+  assert.equal(await evaluate("document.querySelector('#button').hidden && !document.querySelector('#hbutton').hidden && getComputedStyle(document.querySelector('#button')).display==='none' && getComputedStyle(document.querySelector('#hbutton')).display!=='none' && document.querySelectorAll('[style]').length===0"),true,'Shortening result swaps visible actions without inline styles');
   await evaluate("document.querySelector('#hbutton').click()");
   await waitFor("location.pathname==='/browser-test-' && document.body.textContent.includes('Statistics for')");
   assert.equal(await evaluate("Number(document.querySelector('#stats-total').textContent)===0 && !document.querySelector('#stats-empty').hidden && document.querySelector('#stats-regions tbody')!==null"),true);

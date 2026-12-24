@@ -8,7 +8,7 @@
         <div id="url-box">
             <div id="input"><input type="text" name="url" id="url" aria-label="Web address to shorten" autocomplete="off" inputmode="url" required maxlength="4096"></div>
             <button id="button" type="submit">Shorten</button>
-            <button type="button" id="hbutton">View Stats</button>
+            <button type="button" id="hbutton" hidden>View Stats</button>
             <div class="clear"></div>
         </div>
         <details id="shorten-options">

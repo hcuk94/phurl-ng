@@ -69,9 +69,9 @@ echo '<br>Manage API credentials on the <a href="/admin/api.php">Developer</a> p
 </tr><tr>
 <td>New password again: </td><td><input type="password" size="32" name="newPassword2"></td>
 </tr><tr>
-<td></td><td style="text-align: center;"><input type="submit" value="Change password"></td>
+<td></td><td class="account-password-submit"><input type="submit" value="Change password"></td>
 </tr></table>
-<div style="width: 360px">
+<div class="account-password-hint">
 <small>By changing your passwords, all of your current sessions will become invalid, and therefor you will have to login again with the new password.</small>
 </div>
 

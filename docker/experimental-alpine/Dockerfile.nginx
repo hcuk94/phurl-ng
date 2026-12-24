@@ -6,6 +6,7 @@ COPY --chmod=0444 docker/experimental-alpine/nginx.conf /etc/nginx/nginx.conf
 WORKDIR /var/www/html
 COPY includes/themes/default/style.css includes/themes/default/phurl.js includes/themes/default/enter-url-here.png includes/themes/default/
 COPY images/ images/
+COPY --chmod=0444 .well-known/security.txt .well-known/security.txt
 RUN chmod -R a=rX /var/www/html
 COPY --chown=0:0 --chmod=0444 docs/Phurl-2.4.2-LICENSE.txt /usr/share/doc/phurl-ng/Phurl-2.4.2-LICENSE.txt
 USER nginx

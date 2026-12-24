@@ -1,0 +1,4 @@
+Contact: https://github.com/hcuk94/phurl-ng/security/advisories/new
+Expires: 2027-12-01T00:00:00Z
+Preferred-Languages: en
+Policy: https://github.com/hcuk94/phurl-ng/blob/master/SECURITY.md

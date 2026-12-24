@@ -212,9 +212,9 @@ border-style: none;
 border-style: none;
 }
 
-#hbutton {
-	display: none;
-}
+#shorten #url-box #button[hidden], #shorten #url-box #hbutton[hidden] { display: none; }
+.account-password-submit { text-align: center; }
+.account-password-hint { width: 360px; max-width: 100%; }
 
 #shorten #url-box #button:hover {
 	color: #fff;

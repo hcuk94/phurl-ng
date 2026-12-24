@@ -47,10 +47,6 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     const form = document.getElementById('surlform');
     const field = document.getElementById('url');
-    for (const id of ['header', 'show-options', 'footer']) {
-        const element = document.getElementById(id);
-        if (element) element.style.opacity = '1';
-    }
     const options = document.getElementById('shorten-options');
     const statsBox = document.getElementById('dynamicdiv');
     if (statsBox && statsBox.dataset.alias) {
@@ -203,7 +199,7 @@ document.addEventListener('DOMContentLoaded', () => {
         event.preventDefault();
         if (short) window.location.assign(new URL(short).pathname + '-');
     });
-    field.addEventListener('input', () => { short = null; if (button) button.style.display = ''; if (stats) stats.style.display = 'none'; if (resultPanel) resultPanel.hidden = true; if (copyMessage) copyMessage.textContent = ''; });
+    field.addEventListener('input', () => { short = null; if (button) button.hidden = false; if (stats) stats.hidden = true; if (resultPanel) resultPanel.hidden = true; if (copyMessage) copyMessage.textContent = ''; });
     form.addEventListener('submit', async event => {
         event.preventDefault();
         if (button?.disabled || (short && field.value === short)) return;
@@ -242,8 +238,8 @@ document.addEventListener('DOMContentLoaded', () => {
                 document.getElementById('result-short-length').textContent = String(short.length);
                 resultPanel.hidden = false;
             }
-            if (button) button.style.display = 'none';
-            if (stats) stats.style.display = 'inline';
+            if (button) button.hidden = true;
+            if (stats) stats.hidden = false;
         } catch (error) { window.alert(error.message); } finally {
             if (passwordField) passwordField.disabled = false;
             if (expiryField) expiryField.disabled = false;

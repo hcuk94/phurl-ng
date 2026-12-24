@@ -143,3 +143,20 @@ isolated test environment. Keep review/monitoring of the exact build's
 dependencies and test results separate from a declaration of safety. CI,
 code scanning and image scanning reduce risk but cannot guarantee the
 service is secure or appropriate for production.
+
+## Browser policy and vulnerability reporting
+
+Application HTML sends a restrictive same-origin Content Security Policy,
+including no inline scripts or styles, DENY framing, an explicit permissions
+policy restricting unused browser capabilities, no-referrer and nosniff.
+Use HTTPS in production; configure Strict-Transport-Security at your own
+HTTPS terminator after verifying the full HTTPS deployment. The app does not
+infer HTTPS from an untrusted forwarded header or advertise HSTS on HTTP.
+
+Both bundled web runtimes serve `/.well-known/security.txt` with the project
+private vulnerability reporting link. It is for software vulnerabilities,
+not abuse or disclosure of a specific installation's private data. Operators
+should publish their own valid contact and expiry for instance-level matters
+according to RFC 9116, and review the expiry before deploying future releases.
+For other web servers allow only this exact path; do not expose the whole
+source tree or dotfile directory.

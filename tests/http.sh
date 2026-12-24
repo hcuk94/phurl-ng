@@ -10,7 +10,16 @@ grep -qiE '^HTTP/[^ ]+ 30[18]' "$tmp/admin-redirect"
 grep -qiE '^Location: /admin/
 ?$' "$tmp/admin-redirect"
 # The rendered asset URLs are content-addressed, and stale fingerprints never serve new bytes.
-curl -fsS "$base/" > "$tmp/asset-home"
+curl -fsS -D "$tmp/security-headers" "$base/" > "$tmp/asset-home"
+grep -qiE "^Content-Security-Policy: .*style-src 'self'; style-src-attr 'none'" "$tmp/security-headers"
+! grep -qiE "^Content-Security-Policy: .*unsafe-inline" "$tmp/security-headers"
+grep -qiE '^X-Frame-Options: DENY' "$tmp/security-headers"
+grep -qiE '^Permissions-Policy: .*camera=\(\).*geolocation=\(\)' "$tmp/security-headers"
+curl -fsS -D "$tmp/security-txt-headers" "$base/.well-known/security.txt" > "$tmp/security-txt"
+grep -qiE '^Content-Type: text/plain' "$tmp/security-txt-headers"
+cmp -s .well-known/security.txt "$tmp/security-txt"
+test "$(curl -sS -o /dev/null -w '%{http_code}' "$base/.well-known/other.txt")" = 404
+test "$(curl -sS -o /dev/null -w '%{http_code}' "$base/.well-known/")" = 404
 grep -q 'id="shorten-sign-in-link"' "$tmp/asset-home"
 ! grep -q 'id="surlform"' "$tmp/asset-home"
 ! grep -q 'id="bookmarklets"' "$tmp/asset-home"
