@@ -83,7 +83,8 @@ equal "$(status -b "$cookie" --data-urlencode "csrf=$csrf" -d 'form=expire_date&
 code=$(curl -sS -b "$cookie" --data-urlencode "csrf=$csrf" -d 'form=expire_date&alias=test-one&expire_date=2099-06-01T12:30' -D "$tmp/updated" -o /dev/null -w '%{http_code}' "$base/update_url.php")
 equal "$code" 303
 grep -qi '^Location: /test-one-' "$tmp/updated"
-curl -fsS -b "$cookie" "$base/test-one-" | grep -q 'value="2099-06-01T12:30:00"'
+curl -fsS -b "$cookie" "$base/test-one-" > "$tmp/expiry-page"
+grep -q 'value="2099-06-01T12:30:00"' "$tmp/expiry-page"
 equal "$(status -b "$cookie" --data-urlencode "csrf=$csrf" -d 'form=expire_date&alias=test-one&expire_date=' "$base/update_url.php")" 303
 curl -sS -I "$base/test-one" | grep -i 'Location: https://example.org'
 # The dynamic statistics response preserves structured data for the native UI.
