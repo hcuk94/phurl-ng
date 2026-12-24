@@ -598,20 +598,56 @@ function consume_api_rate_buckets(array $buckets, &$retryAfter): bool {
     return true;
 }
 
+// Retry only a known pre-commit deadlock or InnoDB lock timeout. A failed
+// commit may have taken effect, so never replay that transaction.
+function auth_rate_retryable(PDOException $e): bool {
+    return api_rate_retryable($e) ||
+        ((string)$e->getCode() === 'HY000' && (int)($e->errorInfo[1] ?? 0) === 1205);
+}
+
 function consume_auth_attempt($bucket, $limit) {
     global $pdo;
+    db_connect();
     $key = hash('sha256', $bucket);
-    $now = time();
-    $pdo->beginTransaction();
-    // Expired records are periodically removed; requests do not store raw identities.
-    db_query("DELETE FROM ".DB_PREFIX."auth_attempts WHERE expires <= ?", [$now]);
-    db_query("INSERT IGNORE INTO ".DB_PREFIX."auth_attempts (bucket,expires,attempts) VALUES (?,?,0)", [$key,$now+900]);
-    $row = db_fetch_assoc(db_query("SELECT attempts FROM ".DB_PREFIX."auth_attempts WHERE bucket=? FOR UPDATE", [$key]));
-    if (!$row || (int)$row['attempts'] >= $limit) {
-        $pdo->rollBack(); return false;
+    for ($attempt = 0; $attempt < 3; $attempt++) {
+        $now = time();
+        $committing = false;
+        try {
+            api_rate_query("SET TRANSACTION ISOLATION LEVEL READ COMMITTED");
+            $pdo->beginTransaction();
+            api_rate_query("INSERT INTO ".DB_PREFIX."auth_attempts (bucket,expires,attempts) VALUES (?,?,0) ON DUPLICATE KEY UPDATE bucket=bucket", [$key,$now+900]);
+            $row = api_rate_query("SELECT attempts,expires FROM ".DB_PREFIX."auth_attempts WHERE bucket=? FOR UPDATE", [$key])->fetch(PDO::FETCH_ASSOC);
+            if (!$row) { $pdo->rollBack(); return false; }
+            $expired = (int)$row['expires'] <= $now;
+            $attempts = $expired ? 0 : (int)$row['attempts'];
+            if ($attempts >= $limit) { $pdo->rollBack(); return false; }
+            $expires = $expired ? $now+900 : (int)$row['expires'];
+            api_rate_query("UPDATE ".DB_PREFIX."auth_attempts SET attempts=?,expires=? WHERE bucket=?", [$attempts+1,$expires,$key]);
+            $committing = true;
+            $pdo->commit();
+            break;
+        } catch (PDOException $e) {
+            try {
+                if ($pdo->inTransaction()) { $pdo->rollBack(); }
+            } catch (PDOException $rollbackError) {
+                // Transaction outcome is now uncertain; fail closed.
+                db_die(__FILE__, __LINE__, '');
+            }
+            if ($committing || $attempt === 2 || !auth_rate_retryable($e)) {
+                error_log('Phurl authentication rate limit database error SQLSTATE '.(string)$e->getCode());
+                db_die(__FILE__, __LINE__, '');
+            }
+            usleep(random_int(1000, 20000));
+        }
     }
-    db_query("UPDATE ".DB_PREFIX."auth_attempts SET attempts=attempts+1 WHERE bucket=?", [$key]);
-    $pdo->commit(); return true;
+    // Expiry cleanup is bounded and cannot undo a successfully charged
+    // attempt. It must not hold unrelated range locks before quota charging.
+    try {
+        api_rate_query("DELETE FROM ".DB_PREFIX."auth_attempts WHERE expires<=? ORDER BY expires LIMIT 256", [$now]);
+    } catch (PDOException $e) {
+        error_log('Phurl authentication rate limit cleanup deferred SQLSTATE '.(string)$e->getCode());
+    }
+    return true;
 }
 function throttle_login($username) {
     // REMOTE_ADDR only: do not trust client-controlled forwarded headers.
