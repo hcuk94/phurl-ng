@@ -10,6 +10,7 @@ services:
       PHURL_ADMIN_USER: ${PHURL_ADMIN_USER:-}
       PHURL_ADMIN_EMAIL: ${PHURL_ADMIN_EMAIL:-}
       PHURL_SITE_URL: ${PHURL_SITE_URL:-}
+      PHURL_ALLOW_MAILTO: ${PHURL_ALLOW_MAILTO:-0}
     secrets:
       - database_password
     ports:
