@@ -100,7 +100,7 @@ try {
     await themeScreenshot(theme+'-home-mobile');
     await evaluate("document.querySelector('#colour-mode-toggle').click()");
     await waitFor("document.documentElement.dataset.colourMode==='dark'");
-    assert.equal(await evaluate("getComputedStyle(document.body).backgroundColor==='rgb(21, 29, 38)' && getComputedStyle(document.body).color==='rgb(237, 242, 247)' && getComputedStyle(document.querySelector('#url')).backgroundColor==='rgb(41, 56, 72)' && document.documentElement.scrollWidth<=innerWidth"),true,'Readable dark colours and mobile layout for '+theme);
+    assert.deepEqual(await evaluate("({page:getComputedStyle(document.body).backgroundColor, text:getComputedStyle(document.body).color, field:getComputedStyle(document.querySelector('#url')).backgroundColor, fits:document.documentElement.scrollWidth<=innerWidth})"),{page:'rgb(21, 29, 38)',text:'rgb(237, 242, 247)',field:'rgb(41, 56, 72)',fits:true},'Readable dark colours and mobile layout for '+theme);
     await themeScreenshot(theme+'-dark-home-mobile');
     await navigate('/admin/',"location.pathname==='/admin/' && document.querySelector('#url_list')!==null");
     await waitFor("document.documentElement.dataset.colourMode==='dark'");
