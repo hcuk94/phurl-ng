@@ -39,7 +39,7 @@ INSERT INTO `phurl_options` (`option`, `value`) VALUES
 ('site_url', ''),
 ('site_title', 'Phurl-ng'),
 ('site_slogan', 'URLs made shorter, URLs made simpler.'),
-('theme_path', 'includes/themes/default/'),
+('theme_path', 'includes/themes/phurl-ng/'),
 ('api_limit', '250'),
 ('pr_email', ''),
 ('user_sett', '00');

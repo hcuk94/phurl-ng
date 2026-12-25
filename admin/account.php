@@ -35,12 +35,7 @@ if (($_POST['form'] ?? '') === 'passwordChange') {
     $pdo->rollBack();
 }
 $WORKING_DIR = '../';
-if (file_exists("../".get_phurl_option('theme_path') . "header.php")) {
-        include ("../".get_phurl_option('theme_path') . "header.php");
-
-} else {
-        die ("<h2>Could not load theme</h2>");
-}
+include __DIR__.'/../includes/themes/default/header.php';
 ?>
 <div id="panel">
 <strong>You will be able to change your account password and other details later.</strong><br /><br />
@@ -80,9 +75,5 @@ echo '<br>Manage API credentials on the <a href="/admin/api.php">Developer</a> p
 </form>
 </div>
 <?php
-if (file_exists("../".get_phurl_option('theme_path') . "footer.php")) {
-        include ("../".get_phurl_option('theme_path') . "footer.php");
-} else {
-        die ("<h2>Could not load theme</h2>");
-}
+include __DIR__.'/../includes/themes/default/footer.php';
 ?>

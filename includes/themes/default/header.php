@@ -5,6 +5,7 @@
  }
 
 require_once __DIR__.'/../../theme-assets.php';
+$activeTheme = phurl_theme_id((string)get_phurl_option('theme_path'));
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -20,10 +21,13 @@ if (isset( $WORKING_DIR )) {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 	<link rel="stylesheet" type="text/css" href="<?php echo h(phurl_theme_asset('style')['url']); ?>" />
-	<meta name="csrf-token" content="<?php echo h(csrf_token()); ?>" />
+	<?php if ($activeTheme !== 'default' && ($overlay = phurl_theme_asset('style', $activeTheme)) !== null): ?>
+    <link rel="stylesheet" href="<?php echo h($overlay['url']); ?>">
+<?php endif; ?>
+    <meta name="csrf-token" content="<?php echo h(csrf_token()); ?>" />
     <script src="<?php echo h(phurl_theme_asset('script')['url']); ?>" defer></script>
 </head>
-<body>
+<body data-theme="<?php echo h($activeTheme); ?>">
 <div id="container">
  <div id="header">
     <div id="logo"><h1><a href="/"><?php echo h(get_phurl_option('site_title')); ?></a></h1></div>
@@ -58,6 +62,7 @@ if (isset( $WORKING_DIR )) {
 	<?php } ?>
 
 
+            <li><button type="button" id="colour-mode-toggle" aria-pressed="false" hidden>Dark mode</button></li>
  		</ul>
  	<div class="clear"></div>
  	

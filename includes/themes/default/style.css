@@ -1,5 +1,5 @@
 body {
-  font: 13px "Trebuchet MS";
+  font: 13px "Trebuchet MS", Arial, sans-serif;
   color: #000;
   background-color: #fff;
   padding: 0px;
@@ -431,3 +431,140 @@ a:focus-visible, button:focus-visible, input:focus-visible { outline: 2px solid 
 .setting-notice { padding: 10px; margin: 12px auto; max-width: 720px; border: 1px solid; overflow-wrap: anywhere; }
 .setting-success { color: #14532d; background: #ecfdf3; border-color: #86c69a; }
 .setting-info { color: #334155; background: #f1f5f9; border-color: #cbd5e1; }
+
+/* Alternative themes supply a text heading and visible URL label. */
+.theme-shorten-heading, .theme-url-label { display: none; }
+
+/* Administrative tables keep identifiers/actions readable and scroll locally.
+ * POST actions retain native buttons but visually match neighbouring links. */
+#url_list th, #user-list th { white-space: nowrap; overflow-wrap: normal; }
+#url_list td:first-child, #url_list td:last-child, #user-list td:first-child { white-space: nowrap; overflow-wrap: normal; }
+#user-list tbody tr:nth-child(even) { background: #f7f9fa; }
+#user-list th, #user-list td { border-bottom: 1px solid #d2dce3; padding: 9px; vertical-align: top; overflow-wrap: anywhere; }
+#panel .user-actions { display: table-cell; }
+#panel .user-actions form { display: inline; margin: 0; }
+#panel .user-actions a, #panel .user-actions button { display: inline-block; font: inherit; line-height: inherit; color: #0000cc; background: transparent; border: 0; padding: 0; margin: 0 .5em .25em 0; text-decoration: none; cursor: pointer; }
+#panel .user-actions a:hover, #panel .user-actions button:hover { color: #0000cc; background: transparent; text-decoration: underline; }
+@media (max-width: 650px) { #user-list { min-width: 620px; } }
+
+/* Classic v3: recreate the simpler transitional 2011 Phurl home presentation.
+ * All controls retain the shared POST form, protection options and local JS. */
+body[data-theme="default"] #shorten { margin: 10px auto 16px; padding: 0; max-width: 800px; text-align: left; }
+body[data-theme="default"] #shorten img { display: none; }
+body[data-theme="default"] .theme-url-label { display: block; margin: 10px 0 3px; font: inherit; }
+body[data-theme="default"] #shorten #url-box { display: block; width: 100%; max-width: none; border: 0; border-radius: 0; margin: 0; }
+body[data-theme="default"] #shorten #url-box #input { float: none; width: 100%; }
+body[data-theme="default"] #shorten #url-box #input input { width: 100%; height: 34px; box-sizing: border-box; border: 1px solid #444; border-radius: 0; margin: 0; padding: 2px 4px; font: 22px "Trebuchet MS", Arial, sans-serif; background: linear-gradient(#fff,#f8f8f8,#fff); }
+body[data-theme="default"] #shorten #shorten-options { max-width: none; margin: 10px 0; }
+body[data-theme="default"] #shorten #show-options { font-weight: normal; }
+body[data-theme="default"] #custom-alias { max-width: 100%; width: 250px; border: 1px solid #444; font: 22px "Trebuchet MS", Arial, sans-serif; border-radius: 0; }
+#classic-actions { text-align: center; margin: 14px 0 0; }
+#classic-actions button { background: linear-gradient(#b65a00,#883000); border: none; border-radius: 5px; width: 120px; padding: 7px; color: #fff; font: bold 13px "Trebuchet MS", Arial, sans-serif; cursor: pointer; }
+#classic-actions button:hover { background: linear-gradient(#a44b00,#762700); }
+#classic-actions button[hidden] { display: none; }
+body[data-theme="default"] #bookmarklets { max-width: 800px; margin: 12px auto 16px; padding: 0; }
+body[data-theme="default"] #bookmarklets summary { cursor: pointer; }
+
+/* A user-selected colour mode, independent of the three site layouts.
+ * Keep the original light presentation unchanged unless explicitly selected. */
+#menu #colour-mode-toggle {
+    display: block; padding: 5px; color: #000; background: #eee;
+    border: 0; border-radius: 0; font: inherit; line-height: inherit; cursor: pointer;
+}
+#menu #colour-mode-toggle[hidden] { display: none; }
+#menu #colour-mode-toggle:hover { color: #fff; background: #000; }
+body[data-theme="phurl-ng"] #menu #colour-mode-toggle {
+    font: 600 .9rem/1.4 system-ui, sans-serif; padding: 7px 10px;
+    border-radius: 6px; color: var(--ink); background: #e4edef;
+}
+body[data-theme="phurl-ng"] #menu #colour-mode-toggle:hover { color: #fff; background: var(--accent-dark); }
+html[data-colour-mode="dark"] {
+    color-scheme: dark;
+    --ink: #edf2f7; --muted: #bbc8d5; --surface: #202b36; --edge: #526577;
+    --dark-page: #151d26; --dark-control: #293848; --dark-link: #91d5e9;
+}
+html[data-colour-mode="dark"] body { color: var(--ink); background: var(--dark-page); }
+html[data-colour-mode="dark"] a,
+html[data-colour-mode="dark"] #panel .user-actions a,
+html[data-colour-mode="dark"] #panel .user-actions button { color: var(--dark-link); }
+html[data-colour-mode="dark"] #header #logo a { color: var(--ink); }
+html[data-colour-mode="dark"] #header,
+html[data-colour-mode="dark"] #footer { border-color: var(--edge); }
+html[data-colour-mode="dark"] #menu a,
+html[data-colour-mode="dark"] #menu > li > form > button,
+html[data-colour-mode="dark"] body #menu #colour-mode-toggle {
+    color: var(--ink); background: var(--dark-control);
+}
+html[data-colour-mode="dark"] #menu a:hover,
+html[data-colour-mode="dark"] #menu li:hover ul li a:hover,
+html[data-colour-mode="dark"] #menu > li > form > button:hover,
+html[data-colour-mode="dark"] body #menu #colour-mode-toggle:hover {
+    color: #fff; background: #405b70;
+}
+html[data-colour-mode="dark"] #menu ul { background: var(--surface); }
+html[data-colour-mode="dark"] #menu #colour-mode-toggle[aria-pressed="true"] { box-shadow: inset 0 -2px var(--dark-link); }
+html[data-colour-mode="dark"] :is(input, select, textarea):not([type="hidden"]):not([type="checkbox"]):not([type="radio"]),
+html[data-colour-mode="dark"] #shorten #url-box #input input,
+html[data-colour-mode="dark"] body[data-theme="default"] #shorten #url-box #input input {
+    color: var(--ink); background: var(--dark-control); border-color: var(--edge);
+}
+html[data-colour-mode="dark"] :is(input, textarea)::placeholder { color: var(--muted); opacity: 1; }
+html[data-colour-mode="dark"] #shorten #url-box { border-color: var(--edge); }
+html[data-colour-mode="dark"] #shorten #url-box #button,
+html[data-colour-mode="dark"] #shorten #url-box #hbutton,
+html[data-colour-mode="dark"] #panel button:not(.user-actions button),
+html[data-colour-mode="dark"] #panel input[type="submit"],
+html[data-colour-mode="dark"] .entry-form input[type="submit"],
+html[data-colour-mode="dark"] #copy-short {
+    background: var(--dark-control); color: var(--ink); border-color: var(--edge);
+}
+html[data-colour-mode="dark"] #shorten #url-box #button:hover,
+html[data-colour-mode="dark"] #shorten #url-box #hbutton:hover,
+html[data-colour-mode="dark"] #panel button:not(.user-actions button):hover,
+html[data-colour-mode="dark"] #panel input[type="submit"]:hover,
+html[data-colour-mode="dark"] .entry-form input[type="submit"]:hover,
+html[data-colour-mode="dark"] #copy-short:hover { color: #fff; background: #405b70; }
+html[data-colour-mode="dark"] .stats-card,
+html[data-colour-mode="dark"] .entry-card,
+html[data-colour-mode="dark"] .shorten-choices,
+html[data-colour-mode="dark"] #shorten-result,
+html[data-colour-mode="dark"] #bookmarklets { background: var(--surface); color: var(--ink); border-color: var(--edge); }
+html[data-colour-mode="dark"] :is(.stats-note, .custom-alias-label, .entry-hint, .shorten-protection small, #stats-empty, #staterror_text) { color: var(--muted); }
+html[data-colour-mode="dark"] :is(.stats-card h4, .stats-total-label, #stats-total, .stats-figure figcaption, #staterror_title) { color: var(--ink); }
+html[data-colour-mode="dark"] :is(#url_list, #user-list, .stats-table) :is(th, td) { color: var(--ink); border-color: var(--edge); background: transparent; }
+html[data-colour-mode="dark"] :is(#url_list, #user-list, .stats-table) th { background: var(--dark-control); }
+html[data-colour-mode="dark"] :is(#url_list, #user-list, .stats-table) tbody tr:nth-child(even) { background: var(--surface); }
+html[data-colour-mode="dark"] #panel .user-actions button,
+html[data-colour-mode="dark"] #panel .user-actions button:hover { background: transparent; color: var(--dark-link); }
+html[data-colour-mode="dark"] #error,
+html[data-colour-mode="dark"] .noooo { color: #ffd5da; background: #492932; border-color: #b76c7a; }
+html[data-colour-mode="dark"] .notice,
+html[data-colour-mode="dark"] .setting-success { color: #d0f3df; background: #244636; border-color: #64a981; }
+html[data-colour-mode="dark"] .setting-info,
+html[data-colour-mode="dark"] .release-status { color: var(--ink); background: var(--surface); border-color: var(--edge); }
+html[data-colour-mode="dark"] .release-available,
+html[data-colour-mode="dark"] .release-warning { color: #ffdfa7; background: #48351d; border-color: #d8a253; }
+html[data-colour-mode="dark"] .release-available a { color: #ffdfa7; }
+html[data-colour-mode="dark"] #stats-world-map { background: #1b2733; border-color: var(--edge); }
+html[data-colour-mode="dark"] .stats-map-shape { stroke: #17212b; }
+html[data-colour-mode="dark"] .stats-map-0 { fill: #536475; background-color: #536475; }
+html[data-colour-mode="dark"] .stats-map-1 { fill: #31506b; background-color: #31506b; }
+html[data-colour-mode="dark"] .stats-map-2 { fill: #467d9f; background-color: #467d9f; }
+html[data-colour-mode="dark"] .stats-map-3 { fill: #6aaecf; background-color: #6aaecf; }
+html[data-colour-mode="dark"] .stats-map-4 { fill: #a5d4e7; background-color: #a5d4e7; }
+html[data-colour-mode="dark"] .stats-map-5 { fill: #d5f2ff; background-color: #d5f2ff; }
+html[data-colour-mode="dark"] .stats-pie-0 { stroke: #bce2f3; background: #bce2f3; }
+html[data-colour-mode="dark"] .stats-pie-background { stroke: #536475; }
+html[data-colour-mode="dark"] :is(a, button, input, select, textarea, summary):focus-visible { outline: 3px solid #91d5e9; outline-offset: 2px; }
+
+/* Copy control on the statistics page; the readonly URL remains usable without JS. */
+.stats-copy { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 12px 0; }
+.stats-copy input { flex: 1 1 240px; min-width: 0; max-width: 100%; box-sizing: border-box; padding: 8px; font: inherit; border: 1px solid #9aaaba; }
+.stats-copy button { cursor: pointer; font: inherit; padding: 8px 12px; border: 1px solid #9aaaba; }
+body[data-theme="phurl-ng"] .stats-copy :is(input, button) { border-radius: 6px; }
+.stats-copy input::selection { color: #fff; background: #285a86; }
+.stats-copy button[hidden] { display: none; }
+.stats-copy [role="status"] { flex-basis: 100%; }
+.stats-copy [role="status"]:empty { display: none; }
+html[data-colour-mode="dark"] #stats-copy-short { color: var(--ink); background: var(--dark-control); border-color: var(--edge); }
+html[data-colour-mode="dark"] #stats-copy-short:hover { color: #fff; background: #405b70; }

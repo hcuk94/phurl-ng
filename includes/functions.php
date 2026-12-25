@@ -3,6 +3,7 @@ require_once __DIR__.'/UrlPolicy.php';
 require_once __DIR__.'/country-attribution.php';
 require_once __DIR__.'/DestinationReputation.php';
 require_once __DIR__.'/ClickBudget.php';
+require_once __DIR__.'/theme-registry.php';
 // Session defaults apply before any HTML is sent.
 ini_set('display_errors', '0');
 ini_set('session.use_strict_mode', '1');
@@ -112,9 +113,6 @@ function get_phurl_option($option) {
 		$db_result	=	db_query("SELECT `value` FROM `".DB_PREFIX."options` WHERE `option` = ?", [$option]) or db_die(__FILE__, __LINE__, db_error());
 		$db_row		=	db_fetch_row($db_result);
 		$value = $db_row[0] ?? '';
-        if ($option === 'theme_path' && $value !== 'includes/themes/default/') {
-            http_response_code(503); exit('Unsupported theme configuration.');
-        }
         if ($option === 'site_url' && !valid_site_origin($value)) {
             http_response_code(503); exit('Configure an HTTPS site URL.');
         }

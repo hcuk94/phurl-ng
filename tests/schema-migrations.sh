@@ -77,6 +77,7 @@ test "$(db --batch --skip-column-names -e 'SELECT version FROM phurl_schema_migr
 assert_status 0 php scripts/migrate.php --check
 assert_status 0 php scripts/migrate.php --apply
 test "$(snapshot)" = "$before"
+test "$(db --batch --skip-column-names -e "SELECT value FROM phurl_options WHERE \`option\`='theme_path'")" = "includes/themes/default/"
 
 # Simulate interruption immediately after CREATE TABLE and before stamping.
 db -e "DELETE FROM phurl_schema_migrations"
@@ -97,6 +98,7 @@ test "$(snapshot)" = "$before"
 # Fresh installation carries exactly the same current schema version.
 db -e "DROP TABLE phurl_schema_migrations,phurl_api,phurl_options,phurl_passReset,phurl_session,phurl_settings,phurl_stats,phurl_urls,phurl_users,phurl_auth_attempts"
 db < phurl3db.sql
+test "$(db --batch --skip-column-names -e "SELECT value FROM phurl_options WHERE \`option\`='theme_path'")" = "includes/themes/phurl-ng/"
 assert_status 0 php scripts/migrate.php --check
 assert_status 0 php scripts/migrate.php --apply
 test "$(db --batch --skip-column-names -e 'SELECT version FROM phurl_schema_migrations')" = 1

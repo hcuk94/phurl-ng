@@ -51,6 +51,7 @@ jobs:
           php tests/country-proxy.php
           php tests/country-local.php
           php tests/click-budget.php
+          php tests/theme-registry.php
           if [[ "$GITHUB_REF_TYPE" == tag ]]; then test "$GITHUB_REF_NAME" = "v$(tr -d '\n' < VERSION)"; fi
       - name: Initialize database and run security smoke
         run: |
@@ -136,7 +137,14 @@ jobs:
         run: |
           docker compose exec -T -e PHURL_TEST_RELEASE_CACHE=1 app php < tests/release-cache-fixture.php
           docker compose exec -T app php -r 'require "/var/www/html/includes/config.php"; require "/var/www/html/includes/functions.php"; db_connect(); db_query("UPDATE ".DB_PREFIX."options SET value=? WHERE `option`=?", ["https://localhost:18443","site_url"]);'
-          PHURL_TEST_RELEASE_CACHE=1 node tests/browser.mjs
+          PHURL_TEST_RELEASE_CACHE=1 PHURL_THEME_SCREENSHOTS="$RUNNER_TEMP/theme-screenshots" node tests/browser.mjs
+      - name: Upload synthetic theme screenshots for visual review
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: synthetic-theme-screenshots
+          path: ${{ runner.temp }}/theme-screenshots
+          retention-days: 7
+          if-no-files-found: error
       - name: Enforce local reputation policy in isolated containers
         run: PHURL_REPUTATION_TEST=1 BASE_URL=http://localhost:18080 bash tests/reputation-http.sh
       - name: Isolated application diagnostics
