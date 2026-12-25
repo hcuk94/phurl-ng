@@ -23,6 +23,8 @@ networks:
     labels: {org.phurl.candidate.fixture: "$owner"}
   back:
     labels: {org.phurl.candidate.fixture: "$owner"}
+  maintenance_front:
+    labels: {org.phurl.candidate.fixture: "$owner"}
 volumes:
   db-data:
     labels: {org.phurl.candidate.fixture: "$owner"}
@@ -119,6 +121,9 @@ test -z "$(docker port "$("${maint_comp[@]}" ps -q db)")"
 test "$(docker inspect -f '{{.HostConfig.ReadonlyRootfs}}' "$("${maint_comp[@]}" ps -q app)")" = true
 test "$(docker inspect -f '{{.HostConfig.ReadonlyRootfs}}' "$("${maint_comp[@]}" ps -q web)")" = true
 test "$("${maint_comp[@]}" exec -T app id -u)" != 0
+# The normal frontend network is not joined by either maintenance service.
+docker inspect -f '{{json .NetworkSettings.Networks}}' "$("${maint_comp[@]}" ps -q app)" | jq -e --arg project "$project" '(keys|sort) == ([$project+"_back",$project+"_maintenance_front"]|sort)' >/dev/null
+docker inspect -f '{{json .NetworkSettings.Networks}}' "$("${maint_comp[@]}" ps -q web)" | jq -e --arg project "$project" 'keys == [$project+"_maintenance_front"]' >/dev/null
 # Verify the FPM-level guard independently, without relying on Nginx.
 "${maint_comp[@]}" exec -T app php <<'PHP'
 <?php

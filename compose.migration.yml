@@ -11,11 +11,15 @@ services:
       PHURL_DB_PASSWORD_FILE: /run/secrets/migration_database_password
     secrets: !override
       - migration_database_password
+    networks: !override [maintenance_front, back]
   web:
     restart: "no"
     command: ["nginx", "-c", "/etc/nginx/phurl-migration.conf", "-g", "daemon off;"]
     ports: !override
       - "127.0.0.1:${PHURL_MIGRATION_BIND_PORT:-18081}:8080"
+    networks: !override [maintenance_front]
+networks:
+  maintenance_front: {}
 secrets:
   migration_database_password:
     file: ${PHURL_MIGRATION_DB_PASSWORD_FILE:?Set the path to a protected migration password file}

@@ -131,7 +131,8 @@ this mode on a publicly exposed host port or via the site's public proxy.
    baseline it needs to create and insert into the migration metadata table.
    Do not use the root account or the normal app account, or grant extra
    migration privileges to the normal app account as part of enabling the UI. Supply the username and path to
-   the secret file locally; keep it in an owner-only directory and readable
+   the secret file locally; keep it outside the build context or under the
+   ignored secrets/ directory, in an owner-only directory and readable
    by the unprivileged container user (the same secret-file protection as the
    normal Compose stack). Never put the password in the browser, shell
    arguments or repository.
@@ -146,7 +147,8 @@ this mode on a publicly exposed host port or via the site's public proxy.
    ```
 
    The overlay **replaces** the ordinary app/web services with restricted
-   maintenance services. The database service and its volume are untouched.
+   maintenance services on a separate frontend network (no normal proxy
+   network attachment). The database service and its volume are untouched.
    Inspect `docker compose -f compose.yml -f compose.migration.yml ps` and
    verify only the maintenance backend is bound to 127.0.0.1 on the chosen
    port (default 18081, configurable with PHURL_MIGRATION_BIND_PORT).
