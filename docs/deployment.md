@@ -3,7 +3,7 @@
 Scope: the Phurl-ng 0.1.0 development series using the supplied
 [Compose stack](../compose.yml). Do **not** make a preview public, import
 historical/user data into it, or treat the following as a production support
-statement. Start with the [README](../README).
+statement. Start with the [README](../README.md).
 
 ## Expanded local quickstart
 
