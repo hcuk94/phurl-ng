@@ -150,13 +150,30 @@ try {
   assert.equal(await evaluate("fetch('/includes/themes/default/jquery.js').then(r=>r.status)"),404);
   assert.equal(await evaluate("fetch('/includes/data/world-countries.json').then(r=>r.status)"),404,'Map data is packaged for server rendering, not an extra direct route');
   assert.equal(await evaluate("document.querySelector('#button').hidden && !document.querySelector('#hbutton').hidden && getComputedStyle(document.querySelector('#button')).display==='none' && getComputedStyle(document.querySelector('#hbutton')).display!=='none' && document.querySelectorAll('[style]').length===0"),true,'Shortening result swaps visible actions without inline styles');
+  // Synthetic clipboard permissions: assert the exact requested value and the
+  // real selection fallback when permission is denied, without touching host clipboard.
+  async function verifyShortCopy(button, input, message) {
+    const expected='https://localhost:18443/browser-test';
+    await waitFor(`document.querySelector('${button}')?.hidden===false`);
+    await evaluate(`Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async value=>{window.fixtureCopied=value;}}});document.querySelector('${button}').click()`);
+    await waitFor(`document.querySelector('${message}').textContent==='Copied.'`);
+    assert.equal(await evaluate('window.fixtureCopied'),expected,'Copies the exact short URL');
+    await evaluate(`Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async ()=>{throw new Error('fixture permission denied');}}});document.querySelector('${button}').click()`);
+    await waitFor(`document.querySelector('${message}').textContent.includes('Short URL selected')`);
+    assert.equal(await evaluate(`(()=>{const field=document.querySelector('${input}');return field.value.slice(field.selectionStart,field.selectionEnd);})()`),expected,'Denied clipboard selects only the short URL');
+    await evaluate("delete navigator.clipboard; delete window.fixtureCopied");
+  }
+  await verifyShortCopy('#copy-short','#url','#copy-message');
   await evaluate("document.querySelector('#hbutton').click()");
   await waitFor("location.pathname==='/browser-test-' && document.body.textContent.includes('Statistics for')");
+  assert.equal(await evaluate("document.querySelector('#stats-copy-url').readOnly && document.querySelector('#stats-copy-url').labels.length===1"),true,'Statistics has a labelled, manually copyable short URL');
+  await verifyShortCopy('#stats-copy-short','#stats-copy-url','#stats-copy-message');
   assert.equal(await evaluate("Number(document.querySelector('#stats-total').textContent)===0 && !document.querySelector('#stats-empty').hidden && document.querySelector('#stats-regions tbody')!==null"),true);
   assert.equal(await evaluate("document.querySelectorAll('#stats-world-map path').length===177 && !document.querySelector('#stats-map-empty').hidden && !document.querySelector('#stats-pie-empty').hidden"),true,'Local map and honest zero state');
   await call('Emulation.setDeviceMetricsOverride',{width:375,height:812,deviceScaleFactor:1,mobile:true});
   await waitFor("innerWidth===375");
-  assert.equal(await evaluate("document.documentElement.scrollWidth<=innerWidth && document.querySelector('#stats-world-map').getBoundingClientRect().right<=innerWidth"),true,'Responsive local map');
+  assert.equal(await evaluate("document.documentElement.scrollWidth<=innerWidth && document.querySelector('#stats-world-map').getBoundingClientRect().right<=innerWidth && document.querySelector('#stats-copy-url').getBoundingClientRect().right<=innerWidth && document.querySelector('#stats-copy-short').getBoundingClientRect().right<=innerWidth"),true,'Responsive local map and copy controls');
+  await themeScreenshot('light-stats-mobile');
   await call('Emulation.clearDeviceMetricsOverride');
   const redirect=await evaluate("fetch('/browser-test',{redirect:'manual'}).then(r=>r.type)");
   assert.equal(redirect,'opaqueredirect');
@@ -184,6 +201,12 @@ try {
   await call('Emulation.setDeviceMetricsOverride',{width:1280,height:1100,deviceScaleFactor:1,mobile:false});
   await waitFor("innerWidth===1280 && document.readyState==='complete'");
   await themeScreenshot('dark-stats-desktop');
+  await call('Emulation.setDeviceMetricsOverride',{width:375,height:812,deviceScaleFactor:1,mobile:true});
+  await waitFor("innerWidth===375 && document.readyState==='complete'");
+  assert.equal(await evaluate("document.documentElement.scrollWidth<=innerWidth && document.querySelector('#stats-copy-short').getBoundingClientRect().right<=innerWidth"),true,'Dark statistics copy controls fit mobile');
+  await themeScreenshot('dark-stats-mobile');
+  await call('Emulation.setDeviceMetricsOverride',{width:1280,height:1100,deviceScaleFactor:1,mobile:false});
+  await waitFor("innerWidth===1280");
   await evaluate("document.querySelector('#colour-mode-toggle').click()");
   await waitFor("document.documentElement.dataset.colourMode==='light'");
   await call('Emulation.clearDeviceMetricsOverride');

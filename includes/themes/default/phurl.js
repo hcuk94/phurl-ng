@@ -67,6 +67,29 @@ document.addEventListener('DOMContentLoaded', () => {
     const form = document.getElementById('surlform');
     const field = document.getElementById('url');
     const options = document.getElementById('shorten-options');
+    // Copy only the already-rendered short URL. If the browser denies clipboard
+    // access, select that same text for normal keyboard or mobile copying.
+    const bindShortCopy = (button, input, message, currentValue) => {
+        if (!button || !input || !message) return;
+        button.hidden = false;
+        button.addEventListener('click', async () => {
+            const value = currentValue();
+            if (!value) return;
+            message.textContent = '';
+            try {
+                await navigator.clipboard.writeText(value);
+                if (currentValue() === value) message.textContent = 'Copied.';
+            } catch {
+                if (currentValue() !== value || input.value !== value) return;
+                input.focus();
+                input.select();
+                message.textContent = 'Short URL selected. Copy it using your device.';
+            }
+        });
+    };
+    const statsCopyInput = document.getElementById('stats-copy-url');
+    bindShortCopy(document.getElementById('stats-copy-short'), statsCopyInput,
+        document.getElementById('stats-copy-message'), () => statsCopyInput?.value);
     const statsBox = document.getElementById('dynamicdiv');
     if (statsBox && statsBox.dataset.alias) {
         const totalText = document.getElementById('stats-total');
@@ -179,11 +202,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const resultPanel = document.getElementById('shorten-result');
     const copy = document.getElementById('copy-short');
     const copyMessage = document.getElementById('copy-message');
-    if (copy) copy.addEventListener('click', async () => {
-        if (!short) return;
-        try { await navigator.clipboard.writeText(short); if (copyMessage) copyMessage.textContent = 'Copied.'; }
-        catch (_) { field.select(); if (copyMessage) copyMessage.textContent = 'Select and copy the short URL above.'; }
-    });
+    bindShortCopy(copy, field, copyMessage, () => short);
     const aliasField = document.getElementById('custom-alias');
     const expiryField = document.getElementById('create-expiry');
     const passwordField = document.getElementById('create-password');

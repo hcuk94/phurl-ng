@@ -22,6 +22,12 @@ $shortUrl=rtrim(get_phurl_option('site_url'),'/').$shortPath;
 ?>
 <section class="stats-panel" aria-labelledby="stats-title">
 <h3 id="stats-title">Statistics for <a href="<?php echo htmlspecialchars($shortPath,ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8'); ?>"><?php echo htmlspecialchars($shortUrl,ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8'); ?></a></h3>
+<div class="stats-copy">
+<label for="stats-copy-url">Short URL:</label>
+<input id="stats-copy-url" type="text" readonly value="<?php echo htmlspecialchars($shortUrl,ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8'); ?>">
+<button id="stats-copy-short" type="button" hidden>Copy short URL</button>
+<span id="stats-copy-message" role="status"></span>
+</div>
 <?php if ($link['password'] !== ''): ?><p class="stats-note">This URL is password protected. Only its owner can view statistics.</p><?php endif; ?>
 <p class="stats-destination"><strong>Long URL:</strong> <?php if (valid_destination($link['url'])): ?><a href="<?php echo htmlspecialchars($link['url'],ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8'); ?>" rel="noreferrer noopener"><?php echo htmlspecialchars($link['url'],ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8'); ?></a><?php else: ?><?php echo htmlspecialchars($link['url'],ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8'); ?><?php endif; ?></p>
 <div id="dynamicdiv" data-alias="<?php echo htmlspecialchars($alias,ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8'); ?>">
