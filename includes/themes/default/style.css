@@ -504,6 +504,7 @@ html[data-colour-mode="dark"] body #menu #colour-mode-toggle:hover {
 html[data-colour-mode="dark"] #menu ul { background: var(--surface); }
 html[data-colour-mode="dark"] #menu #colour-mode-toggle[aria-pressed="true"] { box-shadow: inset 0 -2px var(--dark-link); }
 html[data-colour-mode="dark"] :is(input, select, textarea):not([type="hidden"]):not([type="checkbox"]):not([type="radio"]),
+html[data-colour-mode="dark"] #shorten #url-box #input input,
 html[data-colour-mode="dark"] body[data-theme="default"] #shorten #url-box #input input {
     color: var(--ink); background: var(--dark-control); border-color: var(--edge);
 }
