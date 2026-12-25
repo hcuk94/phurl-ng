@@ -24,6 +24,7 @@ if (isset( $WORKING_DIR )) {
 	<?php if ($activeTheme !== 'default' && ($overlay = phurl_theme_asset('style', $activeTheme)) !== null): ?>
     <link rel="stylesheet" href="<?php echo h($overlay['url']); ?>">
 <?php endif; ?>
+    <meta name="phurl-qr-asset" content="<?php echo h(phurl_theme_asset('qr')['url'] ?? ''); ?>" />
     <meta name="csrf-token" content="<?php echo h(csrf_token()); ?>" />
     <script src="<?php echo h(phurl_theme_asset('script')['url']); ?>" defer></script>
 </head>

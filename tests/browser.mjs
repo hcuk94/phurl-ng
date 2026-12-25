@@ -164,10 +164,33 @@ try {
     await evaluate("delete navigator.clipboard; delete window.fixtureCopied");
   }
   await verifyShortCopy('#copy-short','#url','#copy-message');
+  // The complete RGBA fixture was independently decoded to the exact canonical
+  // synthetic short URL before being pinned here. The browser must produce that
+  // same matrix, including the white four-module quiet zone, in every context.
+  async function verifyLocalQr(prefix) {
+    const button='#'+prefix+'-qr-toggle', canvas='#'+prefix+'-qr-image';
+    await waitFor(`document.querySelector('${button}')?.hidden===false`);
+    assert.equal(await evaluate("performance.getEntriesByType('resource').filter(x=>new URL(x.name).pathname.includes('/qrcode.')).length"),0,'Encoder is not loaded before consent to generate');
+    await evaluate(`document.querySelector('${button}').focus();document.querySelector('${button}').click()`);
+    await waitFor(`!document.querySelector('${canvas}').hidden`);
+    const result=await evaluate(`(async()=>{const c=document.querySelector('${canvas}');const b=document.querySelector('${button}');const d=c.getContext('2d').getImageData(0,0,c.width,c.height).data;const h=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',d)),v=>v.toString(16).padStart(2,'0')).join(''); const url=new URL(document.querySelector('meta[name=phurl-qr-asset]').content,location.origin);const r=await fetch(url);const bytes=await r.arrayBuffer();const fingerprint=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),v=>v.toString(16).padStart(2,'0')).join('');return {width:c.width,height:c.height,hash:h,expanded:b.getAttribute('aria-expanded'),label:c.getAttribute('aria-label'),asset:r.ok&&url.origin===location.origin&&url.pathname.includes('.'+fingerprint+'.')&&r.headers.get('cache-control').includes('immutable')};})()`);
+    assert.deepEqual(result,{width:148,height:148,hash:'649e7b3a1f58a840e1c4d6b369dea9e6bf05646322caf482c1bfc85eec99263a',expanded:'true',label:'QR code of the short URL',asset:true},'Exact independently decoded QR matrix and first-party asset');
+    await call('Emulation.setDeviceMetricsOverride',{width:375,height:812,deviceScaleFactor:1,mobile:true});
+    await waitFor('innerWidth===375');
+    assert.equal(await evaluate(`document.documentElement.scrollWidth<=innerWidth && document.querySelector('${canvas}').getBoundingClientRect().right<=innerWidth`),true,'QR fits mobile');
+    await themeScreenshot(prefix+'-qr-mobile');
+    await call('Emulation.clearDeviceMetricsOverride');
+    await evaluate(`document.querySelector('${button}').click()`);
+    assert.equal(await evaluate(`document.querySelector('${canvas}').hidden&&document.querySelector('${button}').getAttribute('aria-expanded')==='false'`),true,'QR can be hidden');
+  }
+  await verifyLocalQr('result');
+  assert.equal(await evaluate("fetch('/includes/themes/default/qrcode.js').then(r=>r.status)"),404,'Only exact fingerprinted QR asset is served');
+
   await evaluate("document.querySelector('#hbutton').click()");
   await waitFor("location.pathname==='/browser-test-' && document.body.textContent.includes('Statistics for')");
   assert.equal(await evaluate("document.querySelector('#stats-copy-url').readOnly && document.querySelector('#stats-copy-url').labels.length===1"),true,'Statistics has a labelled, manually copyable short URL');
   await verifyShortCopy('#stats-copy-short','#stats-copy-url','#stats-copy-message');
+  await verifyLocalQr('stats');
   assert.equal(await evaluate("Number(document.querySelector('#stats-total').textContent)===0 && !document.querySelector('#stats-empty').hidden && document.querySelector('#stats-regions tbody')!==null"),true);
   assert.equal(await evaluate("document.querySelectorAll('#stats-world-map path').length===177 && !document.querySelector('#stats-map-empty').hidden && !document.querySelector('#stats-pie-empty').hidden"),true,'Local map and honest zero state');
   await call('Emulation.setDeviceMetricsOverride',{width:375,height:812,deviceScaleFactor:1,mobile:true});

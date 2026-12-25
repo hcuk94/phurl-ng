@@ -11,7 +11,7 @@ if ($path === '/.well-known/security.txt') {
 if ($path === '/') { require dirname(__DIR__).'/index.php'; return true; }
 if ($path === '/admin' || $path === '/admin/') { chdir(dirname(__DIR__).'/admin'); require 'index.php'; return true; }
 if (in_array($path, ['/index.php','/admin/index.php','/admin/login.php','/admin/logout.php','/admin/account.php','/admin/users.php','/admin/site.php','/admin/api.php','/api/create.php','/api/stats.php','/password.php','/password_reset.php','/update_url.php','/includes/dynstats.php'], true)) { return false; }
-if (is_string($path) && preg_match('~^/includes/themes/[a-z][a-z0-9-]{0,39}/(?:style\\.[a-f0-9]{64}\\.css|phurl\\.[a-f0-9]{64}\\.js)$~D',$path)) { require dirname(__DIR__).'/includes/theme-asset.php'; return true; }
+if (is_string($path) && preg_match('~^/includes/themes/[a-z][a-z0-9-]{0,39}/(?:style\\.[a-f0-9]{64}\\.css|(?:phurl|qrcode)\\.[a-f0-9]{64}\\.js)$~D',$path)) { require dirname(__DIR__).'/includes/theme-asset.php'; return true; }
 if (in_array($path, ['/includes/themes/default/style.css','/includes/themes/default/phurl.js','/includes/themes/default/enter-url-here.png'], true) ||
     (is_string($path) && preg_match('~^/images/(?:[A-Za-z0-9_-]+/)?[A-Za-z0-9_.-]+\\.(?:png|gif|jpg|ico)$~D',$path))) { return false; }
 if (is_string($path) && preg_match('~^/[A-Za-z0-9_-]{1,41}$~D',$path)) { require dirname(__DIR__).'/go.php'; return true; }

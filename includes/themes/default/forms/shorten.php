@@ -41,6 +41,8 @@
     <p>Original address: <span id="result-original"></span> (<span id="result-original-length"></span> characters)</p>
     <p>Short URL: <a id="result-short"></a> (<span id="result-short-length"></span> characters)</p>
     <button type="button" id="copy-short">Copy short URL</button> <span id="copy-message" role="status"></span>
+    <div class="short-qr"><button type="button" id="result-qr-toggle" class="short-qr-toggle" aria-expanded="false" aria-controls="result-qr-image" hidden>Show QR code</button>
+<canvas id="result-qr-image" role="img" aria-label="QR code of the short URL" hidden></canvas><span id="result-qr-message" role="status"></span></div>
     </section>
 </div>
 

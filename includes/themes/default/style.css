@@ -568,3 +568,13 @@ body[data-theme="phurl-ng"] .stats-copy :is(input, button) { border-radius: 6px;
 .stats-copy [role="status"]:empty { display: none; }
 html[data-colour-mode="dark"] #stats-copy-short { color: var(--ink); background: var(--dark-control); border-color: var(--edge); }
 html[data-colour-mode="dark"] #stats-copy-short:hover { color: #fff; background: #405b70; }
+
+/* QR scan contrast stays black on white in every theme and colour mode. */
+.short-qr { margin: 10px 0; }
+.short-qr-toggle { cursor: pointer; font: inherit; padding: 8px 12px; border: 1px solid #9aaaba; }
+body[data-theme="phurl-ng"] .short-qr-toggle { border-radius: 6px; }
+.short-qr canvas { display: block; max-width: 100%; height: auto; margin: 12px 0; background: #fff; image-rendering: pixelated; }
+.short-qr [hidden], .short-qr [role="status"]:empty { display: none; }
+.short-qr [role="status"] { display: block; margin-top: 6px; }
+html[data-colour-mode="dark"] .short-qr-toggle { color: var(--ink); background: var(--dark-control); border-color: var(--edge); }
+html[data-colour-mode="dark"] .short-qr-toggle:hover { color: #fff; background: #405b70; }

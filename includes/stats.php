@@ -28,6 +28,8 @@ $shortUrl=rtrim(get_phurl_option('site_url'),'/').$shortPath;
 <button id="stats-copy-short" type="button" hidden>Copy short URL</button>
 <span id="stats-copy-message" role="status"></span>
 </div>
+<div class="short-qr"><button type="button" id="stats-qr-toggle" class="short-qr-toggle" aria-expanded="false" aria-controls="stats-qr-image" hidden>Show QR code</button>
+<canvas id="stats-qr-image" role="img" aria-label="QR code of the short URL" hidden></canvas><span id="stats-qr-message" role="status"></span></div>
 <?php if ($link['password'] !== ''): ?><p class="stats-note">This URL is password protected. Only its owner can view statistics.</p><?php endif; ?>
 <p class="stats-destination"><strong>Long URL:</strong> <?php if (valid_destination($link['url'])): ?><a href="<?php echo htmlspecialchars($link['url'],ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8'); ?>" rel="noreferrer noopener"><?php echo htmlspecialchars($link['url'],ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8'); ?></a><?php else: ?><?php echo htmlspecialchars($link['url'],ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8'); ?><?php endif; ?></p>
 <div id="dynamicdiv" data-alias="<?php echo htmlspecialchars($alias,ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8'); ?>">
