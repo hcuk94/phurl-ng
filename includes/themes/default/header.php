@@ -62,6 +62,7 @@ if (isset( $WORKING_DIR )) {
 	<?php } ?>
 
 
+            <li><button type="button" id="colour-mode-toggle" aria-pressed="false" hidden>Dark mode</button></li>
  		</ul>
  	<div class="clear"></div>
  	

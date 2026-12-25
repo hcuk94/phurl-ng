@@ -464,3 +464,95 @@ body[data-theme="default"] #custom-alias { max-width: 100%; width: 250px; border
 #classic-actions button[hidden] { display: none; }
 body[data-theme="default"] #bookmarklets { max-width: 800px; margin: 12px auto 16px; padding: 0; }
 body[data-theme="default"] #bookmarklets summary { cursor: pointer; }
+
+/* A user-selected colour mode, independent of the three site layouts.
+ * Keep the original light presentation unchanged unless explicitly selected. */
+#menu #colour-mode-toggle {
+    display: block; padding: 5px; color: #000; background: #eee;
+    border: 0; border-radius: 0; font: inherit; line-height: inherit; cursor: pointer;
+}
+#menu #colour-mode-toggle[hidden] { display: none; }
+#menu #colour-mode-toggle:hover { color: #fff; background: #000; }
+body[data-theme="phurl-ng"] #menu #colour-mode-toggle {
+    font: 600 .9rem/1.4 system-ui, sans-serif; padding: 7px 10px;
+    border-radius: 6px; color: var(--ink); background: #e4edef;
+}
+body[data-theme="phurl-ng"] #menu #colour-mode-toggle:hover { color: #fff; background: var(--accent-dark); }
+html[data-colour-mode="dark"] {
+    color-scheme: dark;
+    --ink: #edf2f7; --muted: #bbc8d5; --surface: #202b36; --edge: #526577;
+    --dark-page: #151d26; --dark-control: #293848; --dark-link: #91d5e9;
+}
+html[data-colour-mode="dark"] body { color: var(--ink); background: var(--dark-page); }
+html[data-colour-mode="dark"] a,
+html[data-colour-mode="dark"] #panel .user-actions a,
+html[data-colour-mode="dark"] #panel .user-actions button { color: var(--dark-link); }
+html[data-colour-mode="dark"] #header #logo a { color: var(--ink); }
+html[data-colour-mode="dark"] #header,
+html[data-colour-mode="dark"] #footer { border-color: var(--edge); }
+html[data-colour-mode="dark"] #menu a,
+html[data-colour-mode="dark"] #menu > li > form > button,
+html[data-colour-mode="dark"] body #menu #colour-mode-toggle {
+    color: var(--ink); background: var(--dark-control);
+}
+html[data-colour-mode="dark"] #menu a:hover,
+html[data-colour-mode="dark"] #menu li:hover ul li a:hover,
+html[data-colour-mode="dark"] #menu > li > form > button:hover,
+html[data-colour-mode="dark"] body #menu #colour-mode-toggle:hover {
+    color: #fff; background: #405b70;
+}
+html[data-colour-mode="dark"] #menu ul { background: var(--surface); }
+html[data-colour-mode="dark"] #menu #colour-mode-toggle[aria-pressed="true"] { box-shadow: inset 0 -2px var(--dark-link); }
+html[data-colour-mode="dark"] :is(input, select, textarea):not([type="hidden"]):not([type="checkbox"]):not([type="radio"]),
+html[data-colour-mode="dark"] #shorten #url-box #input input,
+html[data-colour-mode="dark"] body[data-theme="default"] #shorten #url-box #input input {
+    color: var(--ink); background: var(--dark-control); border-color: var(--edge);
+}
+html[data-colour-mode="dark"] :is(input, textarea)::placeholder { color: var(--muted); opacity: 1; }
+html[data-colour-mode="dark"] #shorten #url-box { border-color: var(--edge); }
+html[data-colour-mode="dark"] #shorten #url-box #button,
+html[data-colour-mode="dark"] #shorten #url-box #hbutton,
+html[data-colour-mode="dark"] #panel button:not(.user-actions button),
+html[data-colour-mode="dark"] #panel input[type="submit"],
+html[data-colour-mode="dark"] .entry-form input[type="submit"],
+html[data-colour-mode="dark"] #copy-short {
+    background: var(--dark-control); color: var(--ink); border-color: var(--edge);
+}
+html[data-colour-mode="dark"] #shorten #url-box #button:hover,
+html[data-colour-mode="dark"] #shorten #url-box #hbutton:hover,
+html[data-colour-mode="dark"] #panel button:not(.user-actions button):hover,
+html[data-colour-mode="dark"] #panel input[type="submit"]:hover,
+html[data-colour-mode="dark"] .entry-form input[type="submit"]:hover,
+html[data-colour-mode="dark"] #copy-short:hover { color: #fff; background: #405b70; }
+html[data-colour-mode="dark"] .stats-card,
+html[data-colour-mode="dark"] .entry-card,
+html[data-colour-mode="dark"] .shorten-choices,
+html[data-colour-mode="dark"] #shorten-result,
+html[data-colour-mode="dark"] #bookmarklets { background: var(--surface); color: var(--ink); border-color: var(--edge); }
+html[data-colour-mode="dark"] :is(.stats-note, .custom-alias-label, .entry-hint, .shorten-protection small, #stats-empty, #staterror_text) { color: var(--muted); }
+html[data-colour-mode="dark"] :is(.stats-card h4, .stats-total-label, #stats-total, .stats-figure figcaption, #staterror_title) { color: var(--ink); }
+html[data-colour-mode="dark"] :is(#url_list, #user-list, .stats-table) :is(th, td) { color: var(--ink); border-color: var(--edge); background: transparent; }
+html[data-colour-mode="dark"] :is(#url_list, #user-list, .stats-table) th { background: var(--dark-control); }
+html[data-colour-mode="dark"] :is(#url_list, #user-list, .stats-table) tbody tr:nth-child(even) { background: var(--surface); }
+html[data-colour-mode="dark"] #panel .user-actions button,
+html[data-colour-mode="dark"] #panel .user-actions button:hover { background: transparent; color: var(--dark-link); }
+html[data-colour-mode="dark"] #error,
+html[data-colour-mode="dark"] .noooo { color: #ffd5da; background: #492932; border-color: #b76c7a; }
+html[data-colour-mode="dark"] .notice,
+html[data-colour-mode="dark"] .setting-success { color: #d0f3df; background: #244636; border-color: #64a981; }
+html[data-colour-mode="dark"] .setting-info,
+html[data-colour-mode="dark"] .release-status { color: var(--ink); background: var(--surface); border-color: var(--edge); }
+html[data-colour-mode="dark"] .release-available,
+html[data-colour-mode="dark"] .release-warning { color: #ffdfa7; background: #48351d; border-color: #d8a253; }
+html[data-colour-mode="dark"] .release-available a { color: #ffdfa7; }
+html[data-colour-mode="dark"] #stats-world-map { background: #1b2733; border-color: var(--edge); }
+html[data-colour-mode="dark"] .stats-map-shape { stroke: #17212b; }
+html[data-colour-mode="dark"] .stats-map-0 { fill: #536475; background-color: #536475; }
+html[data-colour-mode="dark"] .stats-map-1 { fill: #31506b; background-color: #31506b; }
+html[data-colour-mode="dark"] .stats-map-2 { fill: #467d9f; background-color: #467d9f; }
+html[data-colour-mode="dark"] .stats-map-3 { fill: #6aaecf; background-color: #6aaecf; }
+html[data-colour-mode="dark"] .stats-map-4 { fill: #a5d4e7; background-color: #a5d4e7; }
+html[data-colour-mode="dark"] .stats-map-5 { fill: #d5f2ff; background-color: #d5f2ff; }
+html[data-colour-mode="dark"] .stats-pie-0 { stroke: #bce2f3; background: #bce2f3; }
+html[data-colour-mode="dark"] .stats-pie-background { stroke: #536475; }
+html[data-colour-mode="dark"] :is(a, button, input, select, textarea, summary):focus-visible { outline: 3px solid #91d5e9; outline-offset: 2px; }

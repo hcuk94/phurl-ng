@@ -1,5 +1,24 @@
 'use strict';
 document.addEventListener('DOMContentLoaded', () => {
+    // A browser-local presentation preference, shared by all site themes.
+    // The site stays usable when storage or JavaScript is unavailable.
+    const colourToggle = document.getElementById('colour-mode-toggle');
+    if (colourToggle) {
+        const key = 'phurl-colour-mode';
+        let dark = false;
+        try { dark = localStorage.getItem(key) === 'dark'; } catch {}
+        const applyColourMode = () => {
+            document.documentElement.dataset.colourMode = dark ? 'dark' : 'light';
+            colourToggle.setAttribute('aria-pressed', String(dark));
+        };
+        applyColourMode();
+        colourToggle.hidden = false;
+        colourToggle.addEventListener('click', () => {
+            dark = !dark;
+            applyColourMode();
+            try { localStorage.setItem(key, dark ? 'dark' : 'light'); } catch {}
+        });
+    }
     const releaseNotice = document.getElementById('release-notice');
     const releaseForm = document.getElementById('release-check-form');
     const releaseStatus = document.getElementById('release-status');
