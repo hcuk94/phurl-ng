@@ -41,4 +41,6 @@ jobs:
       - name: Verify schema migration CLI
         run: |
           php -l scripts/migrate.php
+          find scripts/schema -name '*.php' -print0 | xargs -0 -n1 php -l
+          php tests/schema-catalogue.php
           bash tests/schema-migrations.sh
