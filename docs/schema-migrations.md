@@ -104,3 +104,87 @@ Both container app images package these files outside the document root at
 `/opt/phurl/schema/`; the normal CLI location remains unchanged. Synthetic
 catalogue tests and an isolated multi-step fixture exercise real ordered DDL
 without introducing test-only versions into the shipped catalogue.
+
+## Optional administrator migration screen (supported Compose only)
+
+The supported runtime refuses to start normal PHP-FPM when the read-only
+schema preflight does not pass. Site Administration also displays the schema
+status when the normal application is running. The offline CLI remains the
+recommended path for diagnosing drift or unfamiliar history.
+
+A special **operator-enabled, private** maintenance screen is available for
+known pending versions. This is not an online upgrade endpoint and is never
+reachable through the normal site's routes. It requires Docker Compose
+2.24.4 or newer (for the explicit override of ports and secrets). Do not use
+this mode on a publicly exposed host port or via the site's public proxy.
+
+1. Stop public/reverse-proxy traffic, normal app/web containers and any
+   other writers (workers, scheduled jobs or external application instances).
+   Take and verify the backup and rehearse the upgrade as above. Use the same
+   reviewed code revision, directory, Compose project and retained database
+   volume. Do not initialize a fresh volume or replay fresh schema SQL.
+2. On the isolated installation, arrange a short-lived database account
+   with the permissions required by the reviewed migration and authentication
+   checks, limited to this database. It needs read access to all app metadata (including visibility of triggers)
+   and tables, the auth-attempt counter's normal read/write permissions, and
+   the specific DDL/DML privileges needed by the pending version. For the
+   baseline it needs to create and insert into the migration metadata table.
+   Do not use the root account or the normal app account, or grant extra
+   migration privileges to the normal app account as part of enabling the UI. Supply the username and path to
+   the secret file locally; keep it in an owner-only directory and readable
+   by the unprivileged container user (the same secret-file protection as the
+   normal Compose stack). Never put the password in the browser, shell
+   arguments or repository.
+
+   ```sh
+   # Set these locally to your actual temporary account and protected file:
+   export PHURL_MIGRATION_DB_USER=phurl_upgrade_operator
+   export PHURL_MIGRATION_DB_PASSWORD_FILE=/absolute/protected/migration-password
+   # Use the same Compose project and DB volume as your isolated installation.
+   docker compose stop web app
+   docker compose -f compose.yml -f compose.migration.yml up -d --build --no-deps --wait app web
+   ```
+
+   The overlay **replaces** the ordinary app/web services with restricted
+   maintenance services. The database service and its volume are untouched.
+   Inspect `docker compose -f compose.yml -f compose.migration.yml ps` and
+   verify only the maintenance backend is bound to 127.0.0.1 on the chosen
+   port (default 18081, configurable with PHURL_MIGRATION_BIND_PORT).
+   Use `http://localhost:18081/` on the host, or a trusted SSH local port
+   forward from your workstation (for example
+   `ssh -N -L 18081:127.0.0.1:18081 operator@your-private-host`).
+   Do not expose this port to your LAN/Internet or proxy it publicly.
+   The maintenance UI accepts only localhost/127.0.0.1 hosts, uses an
+   independent short-lived Secure, HttpOnly session and CSRF-protected forms.
+   Loopback HTTP is solely for the local/SSH-tunnel endpoint, not normal sign-in.
+3. Sign in using an existing non-suspended Phurl administrator. The screen
+   displays only a known schema's version and whether migration is needed.
+   Confirm the backup, restore rehearsal, stopped writers and (for
+   unversioned adoption) modern schema provenance, and re-enter the current
+   administrator password to explicitly run pending migrations. This uses
+   the very same in-process runner and database advisory lock as the CLI;
+   no shell command, arbitrary migration selection or automatic DDL on a GET.
+   If a check refuses, the backend is unavailable, or the request is
+   interrupted, leave ordinary traffic stopped and use the read-only CLI
+   to inspect before retrying. The screen cannot establish whether the
+   operator's backup or stopped-worker confirmation is true.
+4. After the screen reports the current version, sign out and stop/remove
+   the maintenance services **without** deleting any volume. Revoke the
+   temporary migration database user's privileges and remove its protected
+   password file. Return to the original Compose configuration.
+
+   ```sh
+   docker compose -f compose.yml -f compose.migration.yml stop web app
+   docker compose -f compose.yml -f compose.migration.yml rm -f web app
+   # Revoke temporary credentials and securely remove their file separately.
+   unset PHURL_MIGRATION_DB_USER PHURL_MIGRATION_DB_PASSWORD_FILE
+   docker compose run --rm --no-deps app php /opt/phurl/migrate.php --check
+   docker compose up -d --build --no-deps --wait app web
+   ```
+
+   Verify ordinary login, shortening, redirects, protected links and stats
+   before restoring traffic. Never use `docker compose down -v` on a retained
+   database. A binary-only rollback cannot guarantee a safe schema rollback.
+
+The comparison Apache image and native development server do not expose the
+maintenance UI. Use their offline CLI after stopping writers.

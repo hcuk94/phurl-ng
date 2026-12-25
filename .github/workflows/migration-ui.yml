@@ -1,0 +1,24 @@
+name: Administrator database maintenance
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  maintenance:
+    runs-on: ubuntu-latest
+    env:
+      PHURL_DISPOSABLE_CI_FIXTURE: "1"
+      CANDIDATE_ARCH: amd64
+      PHURL_ADMIN_USER: testadmin
+      PHURL_ADMIN_EMAIL: admin@example.invalid
+      PHURL_SITE_URL: https://short.example
+      PHURL_RELEASE_CHECK: "0"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Exercise isolated migration UI and restore
+        run: |
+          bash -n tests/migration-ui.sh
+          bash tests/migration-ui.sh

@@ -3,6 +3,7 @@ ARG PHP_BASE=php:8.4.29-fpm-alpine3.25@sha256:d17ceb771c11fd5d5afa8c5a520224a0dc
 FROM ${PHP_BASE}
 RUN apk upgrade --no-cache && docker-php-ext-install -j2 pdo_mysql
 COPY --chmod=0644 docker/experimental-alpine/phurl-fpm.conf /usr/local/etc/php-fpm.d/zz-phurl.conf
+COPY --chmod=0444 docker/experimental-alpine/phurl-migration-fpm.conf /usr/local/etc/phurl-migration-fpm.conf
 COPY --chmod=0644 docker/php.ini /usr/local/etc/php/conf.d/phurl.ini
 WORKDIR /var/www/html
 COPY index.php go.php password.php password_reset.php update_url.php ./
@@ -16,6 +17,7 @@ COPY images/ images/
 COPY scripts/create-admin.php /opt/phurl/create-admin.php
 COPY scripts/migrate.php /opt/phurl/migrate.php
 COPY scripts/schema/ /opt/phurl/schema/
+COPY scripts/migration-ui.php scripts/migration-http-guard.php /opt/phurl/
 COPY scripts/check-releases.php /opt/phurl/check-releases.php
 # Keep the initializer outside the HTTP document root.
 RUN sed -i "s|__DIR__.'/../includes/|'/var/www/html/includes/|g" /opt/phurl/create-admin.php /opt/phurl/migrate.php /opt/phurl/check-releases.php \
@@ -24,4 +26,4 @@ COPY --chown=0:0 --chmod=0444 docs/Phurl-2.4.2-LICENSE.txt /usr/share/doc/phurl-
 USER www-data
 EXPOSE 9000
 HEALTHCHECK --interval=10s --timeout=3s --retries=6 CMD ["php","-r","$s=@fsockopen('127.0.0.1',9000,$errno,$errstr,2); exit($s ? 0 : 1);"]
-CMD ["php-fpm","-F"]
+CMD ["sh","-ec","php /opt/phurl/migrate.php --check || { echo 'Schema not current; see docs/schema-migrations.md for CLI or private maintenance UI.' >&2; exit 1; }; exec php-fpm -F"]
