@@ -556,3 +556,13 @@ html[data-colour-mode="dark"] .stats-map-5 { fill: #d5f2ff; background-color: #d
 html[data-colour-mode="dark"] .stats-pie-0 { stroke: #bce2f3; background: #bce2f3; }
 html[data-colour-mode="dark"] .stats-pie-background { stroke: #536475; }
 html[data-colour-mode="dark"] :is(a, button, input, select, textarea, summary):focus-visible { outline: 3px solid #91d5e9; outline-offset: 2px; }
+
+/* Copy control on the statistics page; the readonly URL remains usable without JS. */
+.stats-copy { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 12px 0; }
+.stats-copy input { flex: 1 1 240px; min-width: 0; max-width: 100%; box-sizing: border-box; }
+.stats-copy button { cursor: pointer; }
+.stats-copy button[hidden] { display: none; }
+.stats-copy [role="status"] { flex-basis: 100%; }
+.stats-copy [role="status"]:empty { display: none; }
+html[data-colour-mode="dark"] #stats-copy-short { color: var(--ink); background: var(--dark-control); border-color: var(--edge); }
+html[data-colour-mode="dark"] #stats-copy-short:hover { color: #fff; background: #405b70; }
