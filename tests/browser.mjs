@@ -29,8 +29,9 @@ await new Promise(r=>proxy.listen(18443,'127.0.0.1',r));
 // Independent fail-closed network boundary. The browser may contact only the
 // loopback fixture directly; proxy requests and TLS tunnels are rejected
 // locally rather than ever forwarded to another host.
-const denyProxy=createHttpServer((_req,res)=>{res.writeHead(403,{'Connection':'close'});res.end();});
-denyProxy.on('connect',(_req,socket)=>socket.destroy());
+const deniedProxyTargets=new Set();
+const denyProxy=createHttpServer((req,res)=>{deniedProxyTargets.add(req.url);res.writeHead(403,{'Connection':'close'});res.end();});
+denyProxy.on('connect',(req,socket)=>{deniedProxyTargets.add(req.url);socket.destroy();});
 let chrome,ws;
 let chromeLog='';
 try {
@@ -207,7 +208,7 @@ try {
   assert.equal(await evaluate("document.documentElement.scrollWidth<=innerWidth && document.querySelector('#stats-world-map').getBoundingClientRect().right<=innerWidth && document.querySelector('#stats-copy-url').getBoundingClientRect().right<=innerWidth && document.querySelector('#stats-copy-short').getBoundingClientRect().right<=innerWidth"),true,'Responsive local map and copy controls');
   await themeScreenshot('light-stats-mobile');
   await call('Emulation.clearDeviceMetricsOverride');
-  const redirect=await evaluate("fetch('/browser-test',{redirect:'manual'}).then(r=>r.type)");
+  const redirect=await originGuard.observeManualRedirect(evaluate,'/browser-test','https://example.org/browser-fixture');
   assert.equal(redirect,'opaqueredirect');
   await waitFor("Number(document.querySelector('#stats-total').textContent)>0 && document.querySelector('#stats-regions progress') !== null && document.querySelector('#stats-regions tbody').textContent.includes('Unknown')");
   assert.equal(await evaluate("document.querySelector('#stats-pie-legend').textContent.includes('Unknown') && !document.querySelector('#stats-map-empty').hidden"),true,'Unknown clicks contribute to pie but not map');
@@ -297,6 +298,7 @@ try {
   await navigate('/nojs-protected',"location.pathname==='/password.php' && document.body.textContent.includes('password protected')");
   assert.deepEqual(errors,[]);
   originGuard.checkCoverage();
+  assert.ok(![...deniedProxyTargets].some(target=>target==='example.org:443' || target.startsWith('https://example.org/')),'Synthetic manual redirect was not followed to the deny-only proxy');
   console.log('Real HTTPS browser: first-party-only resources, all three themes, empty/populated and public statistics, login, bookmarking, protected creation, search and deletion passed.');
 } finally {
   ws?.close();

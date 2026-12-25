@@ -67,6 +67,7 @@ export function auditStaticResources(root) {
 
 export async function installOriginGuard(ws,call,origin) {
   const violations=new Set(), interceptedPaths=new Set(), errors=[];
+  let manualRedirect=null;
   function record(source,url) {
     if (!firstPartyURL(url,origin)) {
       // The fixture uses synthetic data, but avoid recording path or query
@@ -94,7 +95,19 @@ export async function installOriginGuard(ws,call,origin) {
       else if(new URL(request.url).origin===origin)interceptedPaths.add(new URL(request.url).pathname);
       void call(allowed?'Fetch.continueRequest':'Fetch.failRequest',allowed?{requestId}:{requestId,errorReason:'BlockedByClient'}).catch(error=>errors.push(error.message));
     } else if(m.method==='Network.requestWillBeSent'){
-      record('requested',m.params.request.url);
+      const {request,requestId,redirectResponse}=m.params;
+      if(manualRedirect && request.url===manualRedirect.from && !redirectResponse){
+        manualRedirect.requestId=requestId;
+      }
+      // CDP can announce the next redirect URL even for fetch's manual mode,
+      // which returns an opaque redirect without following it. Ignore just
+      // that exact virtual observation, not a Fetch.requestPaused event:
+      // real outbound requests remain blocked and fail the test.
+      if(manualRedirect && request.url===manualRedirect.to &&
+        redirectResponse?.url===manualRedirect.from &&
+        requestId===manualRedirect.requestId && !manualRedirect.seen){
+        manualRedirect.seen=true;
+      }else record('requested',request.url);
     } else if(m.method==='Network.webSocketCreated'){
       record('websocket',m.params.url);
     } else if(m.method==='Runtime.bindingCalled' && m.params.name==='phurlFixturePolicyViolation'){
@@ -109,6 +122,15 @@ export async function installOriginGuard(ws,call,origin) {
   // deny-only proxy in browser.mjs independently prevents outbound traffic.
   await call('Fetch.enable',{patterns:[{urlPattern:'*',requestStage:'Request'}]});
   return {
+    async observeManualRedirect(evaluate,path,destination) {
+      assert.equal(manualRedirect,null,'Only one expected manual redirect at a time');
+      manualRedirect={from:new URL(path,origin).href,to:destination,requestId:null,seen:false};
+      try {
+        const type=await evaluate("fetch("+JSON.stringify(path)+",{redirect:'manual'}).then(r=>r.type)");
+        assert.equal(type,'opaqueredirect','The browser does not follow the synthetic short link');
+        return type;
+      }finally{manualRedirect=null;}
+    },
     async checkPage(evaluate,label) {
       const urls=await evaluate(`(async()=>{
         await document.fonts.ready;
