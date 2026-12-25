@@ -559,8 +559,10 @@ html[data-colour-mode="dark"] :is(a, button, input, select, textarea, summary):f
 
 /* Copy control on the statistics page; the readonly URL remains usable without JS. */
 .stats-copy { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 12px 0; }
-.stats-copy input { flex: 1 1 240px; min-width: 0; max-width: 100%; box-sizing: border-box; }
-.stats-copy button { cursor: pointer; }
+.stats-copy input { flex: 1 1 240px; min-width: 0; max-width: 100%; box-sizing: border-box; padding: 8px; font: inherit; border: 1px solid #9aaaba; }
+.stats-copy button { cursor: pointer; font: inherit; padding: 8px 12px; border: 1px solid #9aaaba; }
+body[data-theme="phurl-ng"] .stats-copy :is(input, button) { border-radius: 6px; }
+.stats-copy input::selection { color: #fff; background: #285a86; }
 .stats-copy button[hidden] { display: none; }
 .stats-copy [role="status"] { flex-basis: 100%; }
 .stats-copy [role="status"]:empty { display: none; }
