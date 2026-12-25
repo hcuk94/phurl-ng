@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import {createServer} from 'node:https';
 import {request} from 'node:http';
-import {readFileSync,mkdtempSync,rmSync} from 'node:fs';
+import {readFileSync,mkdtempSync,rmSync,mkdirSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {spawn,execFileSync} from 'node:child_process';
@@ -53,6 +53,56 @@ try {
   await evaluate(`(()=>{const f=document.querySelector('input[name=form][value=login]').form;f.elements.uname.value='testadmin';f.elements.password.value='ci-strong-test-password-only';f.querySelector('input[type=submit]').click();})()`);
   await waitFor("location.pathname==='/admin/' && document.body.textContent.includes('Listing urls created by testadmin')");
   assert.equal(await evaluate(`(()=>{const a=document.querySelector('#menu > li > a');const b=document.querySelector('#menu form button');const sa=getComputedStyle(a),sb=getComputedStyle(b);return b.form.method==='post'&&b.form.querySelector('input[name=csrf]')!==null&&['fontSize','fontWeight','lineHeight','paddingTop','paddingLeft','backgroundColor','color','borderTopWidth'].every(k=>sa[k]===sb[k]);})()`),true,'POST logout matches navigation links without weakening CSRF');
+
+  // All three presentations use the same authenticated routes and same JS.
+  // Verify switching on the admin page, narrow public form, controls and assets.
+  const screenshotDir=process.env.GITHUB_ACTIONS==='true'?process.env.PHURL_THEME_SCREENSHOTS:null;
+  if (screenshotDir) mkdirSync(screenshotDir,{recursive:true});
+  async function themeScreenshot(name) {
+    if (!screenshotDir) return;
+    await evaluate("document.fonts.ready.then(()=>true)");
+    const shot=await call('Page.captureScreenshot',{format:'png',captureBeyondViewport:false});
+    writeFileSync(join(screenshotDir,name+'.png'),Buffer.from(shot.data,'base64'));
+  }
+  for (const theme of ['classic-v2','default','phurl-ng']) {
+    await navigate('/admin/site.php', "document.querySelector('#theme-select')!==null");
+    assert.deepEqual(await evaluate("Array.from(document.querySelector('#theme-select').options,o=>o.value)"),['classic-v2','default','phurl-ng']);
+    // Pass theme names as data through CDP rather than constructing executable JS.
+    const select=await call('Runtime.evaluate',{expression:"document.querySelector('#theme-select')",returnByValue:false});
+    assert.ok(select.result.objectId);
+    await call('Runtime.callFunctionOn',{objectId:select.result.objectId,functionDeclaration:"function(theme){this.value=theme;this.form.querySelector('input[type=submit]').click();}",arguments:[{value:theme}],returnByValue:true});
+    let active;
+    for(let i=0;i<75;i++){
+      try { active=await evaluate("({theme:document.body.dataset.theme, selected:document.querySelector('#theme-select')?.value})"); } catch {}
+      if(active?.theme===theme && active?.selected===theme)break;
+      await sleep(200);
+    }
+    assert.deepEqual(active,{theme,selected:theme},'Theme setting persisted');
+    await navigate('/',"location.pathname==='/' && document.querySelector('#surlform')!==null && document.readyState==='complete'");
+    await call('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});
+    await waitFor("innerWidth===1280 && document.readyState==='complete'");
+    if (theme==='default') {
+      assert.equal(await evaluate("document.querySelector('.theme-url-label').textContent==='Paste a link to shorten:' && getComputedStyle(document.querySelector('#shorten img')).display==='none' && !document.querySelector('#shorten-options').open && getComputedStyle(document.querySelector('#url-box')).width==='800px' && document.querySelector('#classic-actions #button').getBoundingClientRect().top>document.querySelector('#shorten-options').getBoundingClientRect().bottom && document.querySelector('#classic-actions #hbutton').hidden"),true,'Classic v3 follows the simplified historical form: rectangular full-width field, collapsed customisation, separate submit button');
+    }
+    await themeScreenshot(theme+'-home-desktop');
+    await call('Emulation.setDeviceMetricsOverride',{width:375,height:812,deviceScaleFactor:1,mobile:true});
+    await waitFor("innerWidth===375");
+    assert.equal(await evaluate("document.documentElement.scrollWidth<=innerWidth && document.querySelector('#url-box').getBoundingClientRect().right<=innerWidth && document.querySelector('#shorten-options')!==null && document.querySelector('#create-password')!==null"),true,'Complete, mobile-safe shortening controls with '+theme);
+    const cssOk=await evaluate(`(async()=>{const urls=Array.from(document.querySelectorAll('link[rel=stylesheet]'),a=>a.href);for(const u of urls){const r=await fetch(u);if(!r.ok||!r.headers.get('cache-control').includes('immutable'))return false;const h=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',await r.arrayBuffer())),b=>b.toString(16).padStart(2,'0')).join('');if(!new URL(u).pathname.includes('.'+h+'.'))return false;}return urls.length;})()`);
+    assert.equal(cssOk,theme==='default'?1:2,'Every stylesheet has an exact fingerprint for '+theme);
+    await themeScreenshot(theme+'-home-mobile');
+    await call('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});
+    await navigate('/admin/',"location.pathname==='/admin/' && document.querySelector('#url_list')!==null && document.readyState==='complete'");
+    await themeScreenshot(theme+'-admin-desktop');
+    assert.equal(await evaluate("getComputedStyle(document.querySelector('#url_list th:last-child')).whiteSpace==='nowrap' && getComputedStyle(document.querySelector('#url_list tbody td:first-child')).whiteSpace==='nowrap'"),true,'IDs and action headings do not split across lines');
+    await navigate('/admin/users.php',"location.pathname==='/admin/users.php' && document.querySelector('#user-list')!==null && document.readyState==='complete'");
+    assert.equal(await evaluate(`(()=>{const row=document.querySelector('#user-list .user-actions form')?.closest('td');const a=row?.querySelector('a'),b=row?.querySelector('button');if(!a||!b||b.form.method!=='post'||!b.form.querySelector('input[name=csrf]'))return false;const sa=getComputedStyle(a),sb=getComputedStyle(b);return ['fontSize','fontWeight','lineHeight','color','backgroundColor','paddingTop','borderTopWidth'].every(k=>sa[k]===sb[k]);})()`),true,'User actions have consistent styling without weakening POST/CSRF');
+    await themeScreenshot(theme+'-users-desktop');
+    await call('Emulation.setDeviceMetricsOverride',{width:375,height:812,deviceScaleFactor:1,mobile:true});
+    await waitFor("innerWidth===375");
+    assert.equal(await evaluate("document.documentElement.scrollWidth<=innerWidth && document.querySelector('.user-table-scroll').scrollWidth>=document.querySelector('.user-table-scroll').clientWidth"),true,'User table scrolls inside page at mobile widths');
+    await call('Emulation.clearDeviceMetricsOverride');
+  }
   if (process.env.PHURL_TEST_RELEASE_CACHE==='1') {
     await navigate('/admin/site.php',"location.pathname==='/admin/site.php' && document.querySelector('#release-check-form')!==null");
     assert.equal(await evaluate("document.querySelector('#release-status').classList.contains('release-available') && !document.querySelector('#release-notice').hidden && document.querySelector('#release-status').textContent.includes('Unable to check GitHub')"),true,'Known update stays visible on failed check');
@@ -60,6 +110,8 @@ try {
     await waitFor("!document.querySelector('#release-check-form button').disabled && document.querySelector('#release-status').textContent.includes('Unable to check GitHub')");
     assert.equal(await evaluate("location.pathname==='/admin/site.php' && document.querySelector('#release-status').textContent.includes('Update available: 99.0.0')"),true,'Manual refresh does not navigate to a blank error page');
   }
+  // Start at a different document, as a real external bookmarklet does.
+  await navigate('/admin/',"location.pathname==='/admin/' && document.querySelector('#url_list')!==null");
   await navigate('/#phurl-url=https%3A%2F%2Fexample.org%2Fbrowser-fixture&phurl-custom=1', "location.pathname==='/' && document.querySelector('#surlform') !== null && document.readyState==='complete'");
   await waitFor("location.hash==='' && document.querySelector('#url').value==='https://example.org/browser-fixture' && document.querySelector('#alias-custom').checked");
   assert.equal(await evaluate("fetch('/browser-test').then(r=>r.status)"),404);

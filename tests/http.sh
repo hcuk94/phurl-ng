@@ -50,6 +50,40 @@ equal "$(status -b "$cookie" -c "$cookie" --data-urlencode "csrf=$csrf" -d "form
 curl -fsS -b "$cookie" "$base/admin/" > "$tmp/admin"
 grep -q 'Listing urls created by testadmin' "$tmp/admin"
 csrf=$(get_csrf "$tmp/admin")
+
+# Fresh databases select Phurl-ng. A theme change is admin-only, CSRF-protected,
+# and round-trips via a discovered identifier, not an arbitrary filesystem path.
+grep -q 'data-theme="phurl-ng"' "$tmp/admin"
+curl -fsS -b "$cookie" "$base/admin/site.php" > "$tmp/themes"
+for pair in 'classic-v2|Phurl Classic v2' 'default|Phurl Classic v3' 'phurl-ng|Phurl-ng'; do
+    IFS='|' read -r theme title <<< "$pair"
+    grep -q "$title</option>" "$tmp/themes"
+    equal "$(status -b "$cookie" -d "form=theme_path&data=$theme" "$base/admin/site.php")" 403
+    equal "$(status -b "$cookie" --data-urlencode "csrf=$csrf" -d "form=theme_path&data=$theme" "$base/admin/site.php")" 200
+    grep -q "data-theme=\"$theme\"" "$tmp/body"
+    curl -fsS "$base/" > "$tmp/theme-public"
+    grep -q "data-theme=\"$theme\"" "$tmp/theme-public"
+    grep -q 'id="shorten-sign-in-link"' "$tmp/theme-public"
+    asset=$(grep -oE "/includes/themes/$theme/style\\.[a-f0-9]{64}\\.css" "$tmp/theme-public" | head -1)
+    test -n "$asset"
+    curl -fsS -D "$tmp/theme-css-headers" "$base$asset" > "$tmp/theme-css"
+    grep -qi '^Cache-Control: .*immutable' "$tmp/theme-css-headers"
+    hash=$(sha256sum "$tmp/theme-css" | cut -d' ' -f1)
+    [[ "$asset" == *".$hash.css" ]]
+    equal "$(status "$base/includes/themes/$theme/theme.json")" 404
+    equal "$(status "$base/includes/themes/$theme/header.php")" 404
+done
+for invalid in '../default' 'includes/themes/default/' 'uninstalled' '/tmp'; do
+    equal "$(status -b "$cookie" --data-urlencode "csrf=$csrf" --data-urlencode "data=$invalid" -d 'form=theme_path' "$base/admin/site.php")" 200
+    grep -q 'Select an available theme' "$tmp/body"
+    grep -q 'data-theme="phurl-ng"' "$tmp/body"
+done
+equal "$(status -d 'form=theme_path&data=default' "$base/admin/site.php")" 302
+equal "$(status "$base/includes/themes/phurl-ng/style.css")" 404
+equal "$(status "$base/includes/themes/unknown/style.$(printf '%064d' 0).css")" 404
+equal "$(status "$base/includes/theme-registry.php")" 404
+equal "$(status "$base/includes/themes/default/forms/shorten-actions.php")" 404
+echo "Theme selection and immutable CSS: all three themes, invalid and unauthorised changes passed."
 if [[ ${PHURL_TEST_RELEASE_CACHE:-} == 1 ]]; then
     # Fresh failed metadata is intentionally reused; no remote request is needed.
     for i in {1..4}; do
