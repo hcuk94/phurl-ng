@@ -13,31 +13,56 @@ export function firstPartyURL(value, origin) {
   } catch { return false; }
 }
 
-// Check the original source for inactive CSS branches as well as resources
-// actually requested by Chrome. The JS source-map comment can load a resource
-// when a user opens developer tools. Do not reject ordinary external links.
+// Conventional literal resource references, including inactive branches.
+// Real browser interception also covers dynamic expressions and CSS escapes.
+// Ordinary user-selected navigation (e.g. a destination <a href>) is not an
+// embedded resource and is deliberately not rejected.
+export function auditResourceSource(source,file) {
+  const urls=[];
+  const extension=file.split('.').at(-1).toLowerCase();
+  if(extension==='css' || extension==='php' || extension==='html'){
+    for(const match of source.matchAll(/\burl\(\s*(['"]?)(.*?)\1\s*\)/gis))urls.push(match[2]);
+    for(const match of source.matchAll(/@import\s+(['"])(.*?)\1/gis))urls.push(match[2]);
+  }
+  if(extension==='php' || extension==='html'){
+    // Match resource tags but not anchor hrefs. Include PHP blocks so
+    // attributes following a template expression can still be checked.
+    for(const tag of source.matchAll(/<(?:script|link|img|iframe|frame|embed|object|audio|video|source|track|image|use|input)\b(?:<\?[\s\S]*?\?>|(?!<\?)[^>])*?>/gi)){
+      for(const match of tag[0].matchAll(/\b(?:src|href|poster|data|srcset)\s*=\s*(["'])(.*?)\1/gis))urls.push(match[2]);
+    }
+    for(const match of source.matchAll(/<a\b[^>]*\bping\s*=\s*(["'])(.*?)\1/gi))urls.push(match[2]);
+  }
+  if(extension==='js' || extension==='php' || extension==='html'){
+    for(const match of source.matchAll(/\b(?:fetch|importScripts|import|WebSocket|EventSource|Worker|SharedWorker)\s*\(\s*(["'])(.*?)\1/gis))urls.push(match[2]);
+    for(const match of source.matchAll(/\.open\(\s*(["'])[^"'\r\n]*\1\s*,\s*(["'])(.*?)\2/gis))urls.push(match[3]);
+    for(const match of source.matchAll(/\.(?:src|poster)\s*=\s*(["'])(.*?)\1/gis))urls.push(match[2]);
+  }
+  if(extension==='css' || extension==='js'){
+    for(const match of source.matchAll(/sourceMappingURL\s*=\s*([^\s*]+)/g))urls.push(match[1]);
+  }
+  for(const url of urls){
+    const value=url.trim();
+    assert.ok(!/^(?:[a-z][a-z\d+.-]*:|\/\/)/i.test(value) || value.startsWith('data:'), 'External resource literal in '+file);
+  }
+}
+
+// Audit all shipped application sources, not just the statistics template.
 export function auditStaticResources(root) {
-  function visit(dir) {
-    for (const entry of readdirSync(dir,{withFileTypes:true})) {
-      const file=join(dir,entry.name);
-      if (entry.isDirectory()) visit(file);
-      if (!entry.isFile() || !/\.(?:css|js)$/i.test(file)) continue;
-      const source=readFileSync(file,'utf8');
-      const urls=[];
-      if (file.endsWith('.css')) {
-        // Matches conventional quoted/unquoted URL and string import forms;
-        // real browser interception also covers dynamically constructed URLs.
-        for (const match of source.matchAll(/\burl\(\s*(['"]?)(.*?)\1\s*\)/gis)) urls.push(match[2]);
-        for (const match of source.matchAll(/@import\s+(['"])(.*?)\1/gis)) urls.push(match[2]);
-      }
-      for (const match of source.matchAll(/sourceMappingURL\s*=\s*([^\s*]+)/g)) urls.push(match[1]);
-      for (const url of urls) {
-        assert.ok(!/^(?:[a-z][a-z\d+.-]*:|\/\/)/i.test(url.trim()) || url.trim().startsWith('data:'), 'External resource in '+file);
-      }
+  // Verify representative failure cases and the explicit navigation exception
+  // without ever requesting the synthetic external origin.
+  assert.throws(()=>auditResourceSource('<script src="https://cdn.example.invalid/foo.js"></script>','fixture.php'),/External resource/);
+  assert.throws(()=>auditResourceSource('body{background:url(//cdn.example.invalid/a.png)}','fixture.css'),/External resource/);
+  assert.throws(()=>auditResourceSource('fetch("https://cdn.example.invalid/a.json")','fixture.js'),/External resource/);
+  assert.doesNotThrow(()=>auditResourceSource('<a href="https://example.invalid/">Visit</a>','fixture.php'));
+  function visit(directory,recurse) {
+    for(const entry of readdirSync(directory,{withFileTypes:true})){
+      const file=join(directory,entry.name);
+      if(entry.isDirectory() && recurse)visit(file,true);
+      if(entry.isFile() && /\.(?:php|html|css|js)$/i.test(file))auditResourceSource(readFileSync(file,'utf8'),file);
     }
   }
-  visit(join(root,'includes','themes'));
-  visit(join(root,'assets'));
+  visit(root,false);
+  for(const dir of ['includes','admin','api','assets'])visit(join(root,dir),true);
 }
 
 export async function installOriginGuard(ws,call,origin) {

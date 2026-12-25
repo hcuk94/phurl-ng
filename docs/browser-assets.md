@@ -34,8 +34,8 @@ container routes if required. Preserve the existing historical notices.
 
 ## Regression checks
 
-The real HTTPS browser tests in `tests/browser.mjs` audit source CSS
-URLs/imports and JS/CSS source-map directives, intercept every page request
+The real HTTPS browser tests in `tests/browser.mjs` audit literal resource attributes in all application PHP templates, CSS
+URLs/imports, common JS network-loading calls and JS/CSS source-map directives, intercept every page request
 before it is issued, and fail on unexpected resource origins (including
 attempts blocked by the browser's Content Security Policy and markup
 connection hints). The disposable Chromium profile uses an independent
@@ -47,5 +47,7 @@ pages, administrator settings/URL/user lists, native and dynamic creation,
 all three themes and empty, populated, and public statistics. It also checks
 that the bundled geography and pie chart render and update, the fingerprinted
 CSS/JS responses match their content, and the local graphic loads in the
-supported runtime. The native and supported Alpine CI workflows provide
+supported runtime. The scan includes root PHP entry points, admin/API and shared includes/assets;
+real request interception covers dynamic URLs that literal patterns cannot.
+The native and supported Alpine CI workflows provide
 the browser and container fixtures; no real user data is required.
