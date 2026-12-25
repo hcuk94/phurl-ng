@@ -171,7 +171,18 @@ try {
     const button='#'+prefix+'-qr-toggle', canvas='#'+prefix+'-qr-image';
     await waitFor(`document.querySelector('${button}')?.hidden===false`);
     assert.equal(await evaluate("performance.getEntriesByType('resource').filter(x=>new URL(x.name).pathname.includes('/qrcode.')).length"),0,'Encoder is not loaded before consent to generate');
-    await evaluate(`document.querySelector('${button}').focus();document.querySelector('${button}').click()`);
+    if (prefix==='result') {
+      // Simulate an unavailable first-party encoder, then allow only the
+      // normal same-origin request to succeed on a manual retry.
+      await call('Network.setBlockedURLs',{urls:['http://*','https://example.org/*','https://example.net/*','*qrcode.*.js']});
+      await evaluate(`document.querySelector('${button}').click()`);
+      await waitFor("document.querySelector('#result-qr-message').textContent.includes('Unable to generate') && !document.querySelector('#result-qr-toggle').disabled");
+      assert.equal(await evaluate("document.querySelector('#result-qr-image').hidden && document.querySelector('#result-qr-toggle').getAttribute('aria-expanded')==='false' && document.querySelector('#result-short').href==='https://localhost:18443/browser-test'"),true,'Failed QR keeps the short URL usable');
+      await call('Network.setBlockedURLs',{urls:['http://*','https://example.org/*','https://example.net/*']});
+    }
+    await evaluate(`document.querySelector('${button}').focus()`);
+    await call('Input.dispatchKeyEvent',{type:'rawKeyDown',key:'Enter',code:'Enter',windowsVirtualKeyCode:13,nativeVirtualKeyCode:13});
+    await call('Input.dispatchKeyEvent',{type:'keyUp',key:'Enter',code:'Enter',windowsVirtualKeyCode:13,nativeVirtualKeyCode:13});
     await waitFor(`!document.querySelector('${canvas}').hidden`);
     const result=await evaluate(`(async()=>{const c=document.querySelector('${canvas}');const b=document.querySelector('${button}');const d=c.getContext('2d').getImageData(0,0,c.width,c.height).data;const h=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',d)),v=>v.toString(16).padStart(2,'0')).join(''); const url=new URL(document.querySelector('meta[name=phurl-qr-asset]').content,location.origin);const r=await fetch(url);const bytes=await r.arrayBuffer();const fingerprint=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),v=>v.toString(16).padStart(2,'0')).join('');return {width:c.width,height:c.height,hash:h,expanded:b.getAttribute('aria-expanded'),label:c.getAttribute('aria-label'),asset:r.ok&&url.origin===location.origin&&url.pathname.includes('.'+fingerprint+'.')&&r.headers.get('cache-control').includes('immutable')};})()`);
     assert.deepEqual(result,{width:148,height:148,hash:'649e7b3a1f58a840e1c4d6b369dea9e6bf05646322caf482c1bfc85eec99263a',expanded:'true',label:'QR code of the short URL',asset:true},'Exact independently decoded QR matrix and first-party asset');
@@ -179,6 +190,12 @@ try {
     await waitFor('innerWidth===375');
     assert.equal(await evaluate(`document.documentElement.scrollWidth<=innerWidth && document.querySelector('${canvas}').getBoundingClientRect().right<=innerWidth`),true,'QR fits mobile');
     await themeScreenshot(prefix+'-qr-mobile');
+    await evaluate("document.querySelector('#colour-mode-toggle').click()");
+    await waitFor("document.documentElement.dataset.colourMode==='dark'");
+    assert.equal(await evaluate(`(()=>{const c=document.querySelector('${canvas}');const d=c.getContext('2d').getImageData(0,0,c.width,c.height).data; return getComputedStyle(c).backgroundColor==='rgb(255, 255, 255)'&&d[0]===255&&d[1]===255&&d[2]===255&&d[3]===255&&document.documentElement.scrollWidth<=innerWidth;})()`),true,'Dark mode retains opaque white QR quiet zone and mobile fit');
+    await themeScreenshot(prefix+'-qr-dark-mobile');
+    await evaluate("document.querySelector('#colour-mode-toggle').click()");
+    await waitFor("document.documentElement.dataset.colourMode==='light'");
     await call('Emulation.clearDeviceMetricsOverride');
     await evaluate(`document.querySelector('${button}').click()`);
     assert.equal(await evaluate(`document.querySelector('${canvas}').hidden&&document.querySelector('${button}').getAttribute('aria-expanded')==='false'`),true,'QR can be hidden');
@@ -258,6 +275,10 @@ try {
   await evaluate("document.querySelector('#custom-alias').value='browser-atomic';document.querySelector('#button').click()");
   await waitFor("document.querySelector('#url').value==='https://localhost:18443/browser-atomic'");
   assert.equal(await evaluate("document.querySelector('#create-password').value==='' && !document.body.textContent.includes('ci-browser-protection-only')"),true,'Client result does not expose password');
+  await evaluate("document.querySelector('#result-qr-toggle').click()");
+  await waitFor("!document.querySelector('#result-qr-image').hidden");
+  await evaluate("(()=>{const field=document.querySelector('#url');field.value='https://example.org/another-fixture';field.dispatchEvent(new Event('input',{bubbles:true}));})()");
+  assert.equal(await evaluate("document.querySelector('#shorten-result').hidden && document.querySelector('#result-qr-image').hidden && document.querySelector('#result-qr-image').width===0 && document.querySelector('#result-qr-toggle').getAttribute('aria-expanded')==='false'"),true,'Editing the input clears the previous QR and short result');
   await navigate('/browser-atomic',"location.pathname==='/password.php' && document.body.textContent.includes('password protected')");
   await navigate('/browser-atomic-',"location.pathname==='/browser-atomic-' && document.querySelector('#expire-date')!==null");
   assert.equal(await evaluate("document.querySelector('#expire-date').value.startsWith('2099-06-01T12:30:45')"),true,'Client creation persisted expiry with protection');
@@ -267,12 +288,27 @@ try {
   assert.equal(await evaluate("document.querySelector('#alias-long').checked && document.querySelector('#alias-long').value==='default' && document.querySelector('#surlform').method==='post'"),true,'Configured random option is explicitly selected');
   await evaluate("(()=>{document.querySelector('#shorten-options').open=true;document.querySelector('#url').value='https://example.org/nojs-browser';document.querySelector('#alias-custom').checked=true;document.querySelector('#custom-alias').value='nojs-browser-fixture';document.querySelector('#button').click();})()");
   await waitFor("location.pathname==='/api/create.php' && document.querySelector('#server-short-link')!==null");
-  assert.equal(await evaluate("document.querySelector('#server-short-link').href==='https://localhost:18443/nojs-browser-fixture'"),true,'Native POST works without theme JavaScript');
+  assert.equal(await evaluate("document.querySelector('#server-short-link').href==='https://localhost:18443/nojs-browser-fixture' && document.querySelector('#server-qr-toggle').hidden && document.querySelector('#server-qr-image').hidden"),true,'Native POST works without theme JavaScript; unusable QR controls stay hidden');
   await navigate('/?no-js-protected=1',"location.pathname==='/' && document.querySelector('#surlform') !== null && document.readyState==='complete'");
   await evaluate("(()=>{document.querySelector('#shorten-options').open=true;document.querySelector('#url').value='https://example.org/nojs-protected';document.querySelector('#alias-custom').checked=true;document.querySelector('#custom-alias').value='nojs-protected';document.querySelector('#create-expiry').value='2099-06-01T12:30';document.querySelector('#create-password').value='ci-native-browser-protection';document.querySelector('#button').click();})()");
   await waitFor("location.pathname==='/api/create.php' && document.querySelector('#server-short-link')!==null");
   assert.equal(await evaluate("document.querySelector('#server-short-link').href==='https://localhost:18443/nojs-protected' && !document.body.textContent.includes('ci-native-browser-protection')"),true,'Native creation applies protection without echoing password');
   await navigate('/nojs-protected',"location.pathname==='/password.php' && document.body.textContent.includes('password protected')");
+  await call('Network.setBlockedURLs',{urls:['http://*','https://example.org/*','https://example.net/*']});
+  await navigate('/?server-qr-fixture=1',"location.pathname==='/' && document.querySelector('#surlform') !== null && document.readyState==='complete'");
+  // Native form POST in a JavaScript-capable browser exercises the server
+  // result independently from the progressive-enhancement JSON path.
+  await evaluate("(()=>{const form=document.querySelector('#surlform');document.querySelector('#shorten-options').open=true;document.querySelector('#url').value='https://example.org/server-qr-fixture';document.querySelector('#alias-custom').click();document.querySelector('#custom-alias').value='server-qr-fixture';form.submit();})()");
+  await waitFor("location.pathname==='/api/create.php' && document.querySelector('#server-qr-toggle')?.hidden===false");
+  assert.equal(await evaluate("document.querySelector('#server-short-link').href==='https://localhost:18443/server-qr-fixture' && performance.getEntriesByType('resource').filter(x=>new URL(x.name).pathname.includes('/qrcode.')).length===0"),true,'Server result defers local QR asset too');
+  await evaluate("document.querySelector('#server-qr-toggle').click()");
+  await waitFor("!document.querySelector('#server-qr-image').hidden");
+  const serverQrHash=await evaluate("(async()=>{const c=document.querySelector('#server-qr-image');const h=await crypto.subtle.digest('SHA-256',c.getContext('2d').getImageData(0,0,c.width,c.height).data);return Array.from(new Uint8Array(h),v=>v.toString(16).padStart(2,'0')).join('');})()");
+  await navigate('/server-qr-fixture-',"location.pathname==='/server-qr-fixture-' && document.querySelector('#stats-qr-toggle')?.hidden===false");
+  await evaluate("document.querySelector('#stats-qr-toggle').click()");
+  await waitFor("!document.querySelector('#stats-qr-image').hidden");
+  const serverStatsHash=await evaluate("(async()=>{const c=document.querySelector('#stats-qr-image');const h=await crypto.subtle.digest('SHA-256',c.getContext('2d').getImageData(0,0,c.width,c.height).data);return Array.from(new Uint8Array(h),v=>v.toString(16).padStart(2,'0')).join('');})()");
+  assert.equal(serverQrHash,serverStatsHash,'Server and stats encode the same short URL');
   assert.deepEqual(errors,[]);
   console.log('Real HTTPS browser: original theme, login, bookmarklet prefill, shortening/result, structured live stats, redirect, search and confirmation deletion passed.');
 } finally {
