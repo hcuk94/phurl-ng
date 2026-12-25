@@ -94,8 +94,9 @@ authorized to moderate.
   personal tokens, documents with private share tokens, or internal systems.
   Do not include such data in bug reports.
 - New clicks default to Unknown; optional [offline country attribution](country-attribution.md)
-  accepts a coarse code only from explicitly trusted ingress peers. No raw
-  visitor IP is retained or forwarded for analytics; third-party charts are
+  looks up a coarse country locally, using the transport address by default
+  or a standard client IP header from exact trusted proxy peers. No raw
+  visitor IP is stored in analytics or sent to an external lookup service; third-party charts are
   not used. Historical country aggregates may be displayed if already present. Counts are visits, not unique people;
   GET-based crawlers and link testers can increment them, while HEAD
   redirects do not. Referer policy is no-referrer.
