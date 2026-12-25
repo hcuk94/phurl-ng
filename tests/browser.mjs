@@ -105,6 +105,9 @@ try {
     await navigate('/admin/',"location.pathname==='/admin/' && document.querySelector('#url_list')!==null");
     await waitFor("document.documentElement.dataset.colourMode==='dark'");
     assert.equal(await evaluate("getComputedStyle(document.querySelector('#url_list th')).color==='rgb(237, 242, 247)' && document.querySelector('#colour-mode-toggle').getAttribute('aria-pressed')==='true'"),true,'Dark preference survives navigation and applies to admin UI');
+    await call('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});
+    await waitFor("innerWidth===1280 && document.readyState==='complete'");
+    await themeScreenshot(theme+'-dark-admin-desktop');
     await evaluate("document.querySelector('#colour-mode-toggle').click()");
     await waitFor("document.documentElement.dataset.colourMode==='light'");
     await call('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});
@@ -175,6 +178,15 @@ try {
   execFileSync('docker',[...fixtureExec,'php','-r', `require "/var/www/html/includes/config.php"; require "/var/www/html/includes/functions.php"; db_connect(); if(get_phurl_option("site_url")!=="https://localhost:18443") exit(1); $link=db_fetch_assoc(db_query("SELECT u.code FROM ".DB_PREFIX."urls u JOIN ".DB_PREFIX."users a ON u.api=a.apiKey WHERE BINARY u.alias=? AND u.url=? AND a.uname=? AND a.email=?",["browser-test","https://example.org/browser-fixture","testadmin","admin@example.invalid"])); if(!$link) exit(1); foreach(["GB"=>5,"FR"=>3,"US"=>2,"DE"=>2,"ES"=>1,"IT"=>1] as $country=>$clicks) db_query("INSERT INTO ".DB_PREFIX."stats (alias,country,clicks) VALUES (?,?,?)",[$link["code"],$country,$clicks]);`],{stdio:'ignore'});
   await waitFor("document.querySelector('#stats-world-map [data-country=GB]').classList.contains('stats-map-5') && document.querySelector('#stats-world-map [data-country=FR]').classList.contains('stats-map-3') && document.querySelector('#stats-countries').textContent.includes('GB') && document.querySelector('#stats-pie-legend').textContent.includes('FR')");
   assert.equal(await evaluate("!document.querySelector('#stats-map-empty').hidden"),false,'Known synthetic location highlights map');
+  await evaluate("document.querySelector('#colour-mode-toggle').click()");
+  await waitFor("document.documentElement.dataset.colourMode==='dark'");
+  assert.deepEqual(await evaluate("({high:getComputedStyle(document.querySelector('#stats-world-map [data-country=GB]')).fill, middle:getComputedStyle(document.querySelector('#stats-world-map [data-country=FR]')).fill})"),{high:'rgb(213, 242, 255)',middle:'rgb(106, 174, 207)'},'Dark map retains distinct ordered highlighting');
+  await call('Emulation.setDeviceMetricsOverride',{width:1280,height:1100,deviceScaleFactor:1,mobile:false});
+  await waitFor("innerWidth===1280 && document.readyState==='complete'");
+  await themeScreenshot('dark-stats-desktop');
+  await evaluate("document.querySelector('#colour-mode-toggle').click()");
+  await waitFor("document.documentElement.dataset.colourMode==='light'");
+  await call('Emulation.clearDeviceMetricsOverride');
   const geographyScopes=await evaluate("Promise.all([fetch('/includes/dynstats.php?alias=browser-test',{credentials:'omit'}).then(r=>r.json()),fetch('/includes/dynstats.php?alias=browser-test').then(r=>r.json())]).then(([pub,owner])=>[pub.countryScope,pub.countries.length,owner.countryScope,owner.countries.length])");
   assert.equal(geographyScopes[0],'listed'); assert.ok(geographyScopes[1]<=5); assert.equal(geographyScopes[2],'all'); assert.equal(geographyScopes[3],6);
   await navigate('/admin/',"location.pathname==='/admin/' && document.querySelector('#search_alias') !== null");
