@@ -292,7 +292,7 @@ try {
   assert.equal(await evaluate("document.querySelector('#server-short-link').href==='https://localhost:18443/nojs-protected' && !document.body.textContent.includes('ci-native-browser-protection')"),true,'Native creation applies protection without echoing password');
   await navigate('/nojs-protected',"location.pathname==='/password.php' && document.body.textContent.includes('password protected')");
   assert.deepEqual(errors,[]);
-  originGuard.check();
+  originGuard.checkCoverage();
   console.log('Real HTTPS browser: first-party-only resources, all three themes, empty/populated and public statistics, login, bookmarking, protected creation, search and deletion passed.');
 } finally {
   ws?.close();

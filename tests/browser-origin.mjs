@@ -41,7 +41,7 @@ export function auditStaticResources(root) {
 }
 
 export async function installOriginGuard(ws,call,origin) {
-  const violations=new Set(), errors=[];
+  const violations=new Set(), interceptedPaths=new Set(), errors=[];
   function record(source,url) {
     if (!firstPartyURL(url,origin)) {
       // The fixture uses synthetic data, but avoid recording path or query
@@ -58,7 +58,7 @@ export async function installOriginGuard(ws,call,origin) {
   assert.equal(firstPartyURL('https://cdn.example.invalid/font.woff2',origin),false);
   assert.equal(firstPartyURL('https://localhost:18444/map',origin),false);
   assert.equal(firstPartyURL('http://localhost:18443/script.js',origin),false);
-  assert.equal(firstPartyURL('https://localhost:18443.example.invalid/',origin),false);
+  assert.equal(firstPartyURL('https://localhost.example.invalid:18443/',origin),false);
 
   ws.addEventListener('message',event=>{
     const m=JSON.parse(event.data);
@@ -66,6 +66,7 @@ export async function installOriginGuard(ws,call,origin) {
       const {requestId,request}=m.params;
       const allowed=firstPartyURL(request.url,origin);
       if(!allowed) record('intercepted',request.url);
+      else if(new URL(request.url).origin===origin)interceptedPaths.add(new URL(request.url).pathname);
       void call(allowed?'Fetch.continueRequest':'Fetch.failRequest',allowed?{requestId}:{requestId,errorReason:'BlockedByClient'}).catch(error=>errors.push(error.message));
     } else if(m.method==='Network.requestWillBeSent'){
       record('requested',m.params.request.url);
@@ -103,6 +104,13 @@ export async function installOriginGuard(ws,call,origin) {
       })()`);
       for(const url of urls)record(label,url);
       this.check();
+    },
+    checkCoverage(){
+      this.check();
+      const paths=[...interceptedPaths];
+      assert.ok(paths.some(path=>path.endsWith('.css')),'Intercepted first-party stylesheet');
+      assert.ok(paths.some(path=>path.endsWith('.js')),'Intercepted first-party script');
+      assert.ok(paths.includes('/includes/dynstats.php'),'Intercepted first-party dynamic stats refresh');
     },
     check(){
       assert.deepEqual(errors,[],'CDP origin interceptor completed');
