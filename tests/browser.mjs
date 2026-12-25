@@ -232,6 +232,17 @@ try {
   assert.equal(errors.filter(e=>e==='This alias is already reserved.').length,1,'Expected one alias conflict dialog');
   errors.splice(errors.indexOf('This alias is already reserved.'),1);
   assert.equal(await evaluate("document.querySelector('#create-password').value==='ci-browser-protection-only' && document.querySelector('#create-expiry').value.startsWith('2099-06-01T12:30:45')"),true,'Failed creation retains password and expiry for safe retry');
+  // Exercise a synthetic temporary allocation failure without forcing exhaustion
+  // or modifying the database. Both current and older response envelopes should
+  // leave the form ready for a deliberate retry with protection retained.
+  for (const code of ['17','06']) {
+    await evaluate(`(()=>{const original=window.fetch;window.fetch=(input,options)=>{if(input==='/api/create.php'){window.fetch=original;return Promise.resolve(new Response(JSON.stringify({code:'503',error:[${JSON.stringify(code)}]}),{status:503,headers:{'Content-Type':'application/json'}}));}return original(input,options);};document.querySelector('#button').click();})()`);
+    await waitFor("!document.querySelector('#button').disabled && !document.querySelector('#create-password').disabled");
+    const message='Unable to allocate a short URL at the moment. Please try again later.';
+    assert.equal(errors.filter(e=>e===message).length,1,'Temporary allocation failure is not an alias conflict');
+    errors.splice(errors.indexOf(message),1);
+    assert.equal(await evaluate("document.querySelector('#create-password').value==='ci-browser-protection-only' && document.querySelector('#create-expiry').value.startsWith('2099-06-01T12:30:45')"),true,'Temporary failure retains protection');
+  }
   await evaluate("document.querySelector('#custom-alias').value='browser-atomic';document.querySelector('#button').click()");
   await waitFor("document.querySelector('#url').value==='https://localhost:18443/browser-atomic'");
   assert.equal(await evaluate("document.querySelector('#create-password').value==='' && !document.body.textContent.includes('ci-browser-protection-only')"),true,'Client result does not expose password');

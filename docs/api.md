@@ -254,7 +254,7 @@ for example:
 | 405 | `07` for create | Wrong method; stats uses GET and returns 405 without a structured body. |
 | 409 | `06` | Alias already reserved (create). |
 | 429 | `11` | Account, guest-source, guest-global or instance quota exhausted. App quota errors include Retry-After seconds; independent proxy limits may differ. |
-| 503 | `06` for exhausted allocation | Allocation could not produce an available identifier; other DB/config outages can return plain errors. |
+| 503 | `17` for exhausted allocation | Allocation could not produce an available identifier; other DB/config outages can return plain errors. Older previews used `06` with HTTP 503; clients should accept either code with that status. HTTP 409 with `06` remains an alias conflict. |
 
 Malformed form/query field types and low-level failures may return plain
 400/503 text rather than the compatibility error envelope. For text create

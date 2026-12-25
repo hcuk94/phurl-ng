@@ -16,6 +16,7 @@ function respond_create($error, $url = null, $status = 400) {
         $messages=['01'=>'Enter a web address.','02'=>'Enter a supported destination address.','04'=>'You cannot shorten an address from this site.','05'=>'Choose a valid shortening format and alias.','06'=>'This alias is already reserved.','07'=>'Use the shortening form.','08'=>'Sign in to shorten a URL.','11'=>'Shortening limit reached. Please try again later.'];
         $messages['12']='Destination unavailable under the site safety policy.';
         $messages['13']='Link safety checks unavailable. Please try again later.';
+        $messages['17']='Unable to allocate a short URL at the moment. Please try again later.';
         ?>
         <section class="stats-panel" id="server-shorten-result">
         <?php if ($url===null): ?>
@@ -121,7 +122,7 @@ for ($attempt = 0; $attempt < 100; $attempt++) {
     if (valid_alias($code) && !code_exists($code) && !alias_exists($code) && $code !== $alias) { break; }
     $code = null;
 }
-if ($code === null) { $pdo->rollBack(); respond_create('06', null, 503); }
+if ($code === null) { $pdo->rollBack(); respond_create('17', null, 503); }
 insert_url($url, $code, $alias, $apiKey, $expiry, $passwordHash);
 $pdo->commit();
 respond_create(null, rtrim(get_phurl_option('site_url'), '/').'/'.($alias !== '' ? $alias : $code));
