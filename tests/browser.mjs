@@ -180,10 +180,19 @@ try {
       assert.equal(await evaluate("document.querySelector('#result-qr-image').hidden && document.querySelector('#result-qr-toggle').getAttribute('aria-expanded')==='false' && document.querySelector('#result-short').href==='https://localhost:18443/browser-test'"),true,'Failed QR keeps the short URL usable');
       await call('Network.setBlockedURLs',{urls:['http://*','https://example.org/*','https://example.net/*']});
     }
-    await evaluate(`document.querySelector('${button}').focus()`);
-    await call('Input.dispatchKeyEvent',{type:'rawKeyDown',key:'Enter',code:'Enter',windowsVirtualKeyCode:13,nativeVirtualKeyCode:13});
+    await evaluate(`(()=>{const b=document.querySelector('${button}');b.focus();window.qrKeyboardClicks=0;b.addEventListener('click',event=>{if(event.isTrusted)window.qrKeyboardClicks++;},{once:true});})()`);
+    assert.equal(await evaluate(`document.activeElement===document.querySelector('${button}')`),true,'QR button accepts keyboard focus');
+    // Enter is a character-producing key. Send the full CDP keyDown event,
+    // including its text, so Chrome executes the native button activation.
+    await call('Input.dispatchKeyEvent',{type:'keyDown',key:'Enter',code:'Enter',text:'\r',unmodifiedText:'\r',windowsVirtualKeyCode:13,nativeVirtualKeyCode:13});
     await call('Input.dispatchKeyEvent',{type:'keyUp',key:'Enter',code:'Enter',windowsVirtualKeyCode:13,nativeVirtualKeyCode:13});
-    await waitFor(`!document.querySelector('${canvas}').hidden`);
+    await waitFor('window.qrKeyboardClicks===1');
+    try {
+      await waitFor(`!document.querySelector('${canvas}').hidden`);
+    } catch (error) {
+      throw new Error('QR keyboard activation did not render: '+await evaluate(`document.querySelector('#${prefix}-qr-message').textContent`),{cause:error});
+    }
+    await evaluate('delete window.qrKeyboardClicks');
     const result=await evaluate(`(async()=>{const c=document.querySelector('${canvas}');const b=document.querySelector('${button}');const d=c.getContext('2d').getImageData(0,0,c.width,c.height).data;const h=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',d)),v=>v.toString(16).padStart(2,'0')).join(''); const url=new URL(document.querySelector('meta[name=phurl-qr-asset]').content,location.origin);const r=await fetch(url);const bytes=await r.arrayBuffer();const fingerprint=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),v=>v.toString(16).padStart(2,'0')).join('');return {width:c.width,height:c.height,hash:h,expanded:b.getAttribute('aria-expanded'),label:c.getAttribute('aria-label'),asset:r.ok&&url.origin===location.origin&&url.pathname.includes('.'+fingerprint+'.')&&r.headers.get('cache-control').includes('immutable')};})()`);
     assert.deepEqual(result,{width:148,height:148,hash:'649e7b3a1f58a840e1c4d6b369dea9e6bf05646322caf482c1bfc85eec99263a',expanded:'true',label:'QR code of the short URL',asset:true},'Exact independently decoded QR matrix and first-party asset');
     await call('Emulation.setDeviceMetricsOverride',{width:375,height:812,deviceScaleFactor:1,mobile:true});
