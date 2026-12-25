@@ -235,8 +235,18 @@ try {
   // Exercise a synthetic temporary allocation failure without forcing exhaustion
   // or modifying the database. Both current and older response envelopes should
   // leave the form ready for a deliberate retry with protection retained.
-  for (const code of ['17','06']) {
-    await evaluate(`(()=>{const original=window.fetch;window.fetch=(input,options)=>{if(input==='/api/create.php'){window.fetch=original;return Promise.resolve(new Response(JSON.stringify({code:'503',error:[${JSON.stringify(code)}]}),{status:503,headers:{'Content-Type':'application/json'}}));}return original(input,options);};document.querySelector('#button').click();})()`);
+  await evaluate(`(()=>{
+    const original=window.fetch;
+    const codes=['17','06'];
+    window.fetch=(input,options)=>{
+      if(input!=='/api/create.php') return original(input,options);
+      const code=codes.shift();
+      if(codes.length===0) window.fetch=original;
+      return Promise.resolve(new Response(JSON.stringify({code:'503',error:[code]}),{status:503,headers:{'Content-Type':'application/json'}}));
+    };
+  })()`);
+  for (let attempt=0;attempt<2;attempt++) {
+    await evaluate("document.querySelector('#button').click()");
     await waitFor("!document.querySelector('#button').disabled && !document.querySelector('#create-password').disabled");
     const message='Unable to allocate a short URL at the moment. Please try again later.';
     assert.equal(errors.filter(e=>e===message).length,1,'Temporary allocation failure is not an alias conflict');
