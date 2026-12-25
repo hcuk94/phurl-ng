@@ -2,11 +2,15 @@
 // All credentials and links are disposable CI fixtures.
 import assert from 'node:assert/strict';
 import {createServer} from 'node:https';
-import {request} from 'node:http';
+import {request,createServer as createHttpServer} from 'node:http';
 import {readFileSync,mkdtempSync,rmSync,mkdirSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {spawn,execFileSync} from 'node:child_process';
+import {fileURLToPath} from 'node:url';
+import {auditStaticResources,installOriginGuard} from './browser-origin.mjs';
+
+auditStaticResources(fileURLToPath(new URL('..',import.meta.url)));
 
 const origin='https://localhost:18443';
 const dir=mkdtempSync(join(tmpdir(),'phurl-browser-'));
@@ -22,10 +26,16 @@ const proxy=createServer({key:readFileSync(key),cert:readFileSync(cert)},(req,re
   upstream.on('error',()=>{res.writeHead(502);res.end();}); req.pipe(upstream);
 });
 await new Promise(r=>proxy.listen(18443,'127.0.0.1',r));
+// Independent fail-closed network boundary. The browser may contact only the
+// loopback fixture directly; proxy requests and TLS tunnels are rejected
+// locally rather than ever forwarded to another host.
+const denyProxy=createHttpServer((_req,res)=>{res.writeHead(403,{'Connection':'close'});res.end();});
+denyProxy.on('connect',(_req,socket)=>socket.destroy());
 let chrome,ws;
 let chromeLog='';
 try {
-  chrome=spawn(process.env.CHROME_PATH||'google-chrome',['--headless','--no-sandbox','--disable-dev-shm-usage','--disable-background-networking','--no-first-run','--remote-debugging-port=0','--remote-debugging-address=127.0.0.1','--ignore-certificate-errors-spki-list='+digest,'--user-data-dir='+join(dir,'profile'),'about:blank'],{stdio:['ignore','ignore','pipe'],detached:process.platform!=='win32'});
+  await new Promise(resolve=>denyProxy.listen(0,'127.0.0.1',resolve));
+  chrome=spawn(process.env.CHROME_PATH||'google-chrome',['--headless','--no-sandbox','--disable-dev-shm-usage','--disable-background-networking','--proxy-server=http://127.0.0.1:'+denyProxy.address().port,'--proxy-bypass-list=localhost:18443','--no-first-run','--remote-debugging-port=0','--remote-debugging-address=127.0.0.1','--ignore-certificate-errors-spki-list='+digest,'--user-data-dir='+join(dir,'profile'),'about:blank'],{stdio:['ignore','ignore','pipe'],detached:process.platform!=='win32'});
   chrome.stderr.on('data',data=>{chromeLog=(chromeLog+data.toString()).slice(-3000);});
   const sleep=ms=>new Promise(r=>setTimeout(r,ms));
   let target;
@@ -38,17 +48,18 @@ try {
   function call(method,params={}) {return new Promise((resolve,reject)=>{const i=++id;pending.set(i,{resolve,reject});ws.send(JSON.stringify({id:i,method,params}));setTimeout(()=>{if(pending.delete(i))reject(Error('CDP timeout '+method));},10000).unref();});}
   async function evaluate(expression){const r=await call('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true});if(r.exceptionDetails)throw Error(r.exceptionDetails.text);return r.result.value;}
   async function waitFor(expr){for(let i=0;i<75;i++){try{if(await evaluate(expr))return;}catch{}await sleep(200);}throw Error('Browser condition failed: '+expr);}
-  async function navigate(path,condition){await call('Page.navigate',{url:origin+path});await waitFor(condition);}
+  async function navigate(path,condition){await call('Page.navigate',{url:origin+path});await waitFor(condition);await waitFor("document.readyState==='complete'");await originGuard.checkPage(evaluate,path);}
   await call('Page.enable');await call('Runtime.enable');
-  // Block external network in the browser and allow local fixture URLs only.
-  await call('Network.enable');
-  await call('Network.setBlockedURLs',{urls:['http://*','https://example.org/*','https://example.net/*']});
+  // Request interception catches attempts to load resources before egress,
+  // including requests that would otherwise be silently blocked by CSP.
+  const originGuard=await installOriginGuard(ws,call,origin);
   await navigate('/',"document.querySelector('#shorten-sign-in-link') !== null");
   assert.equal(await evaluate("!document.querySelector('#surlform') && !document.querySelector('#bookmarklets') && document.querySelector('#shorten-sign-in-link').pathname==='/admin/login.php'"),true,'Guest-disabled homepage offers sign-in rather than an unusable form');
   await waitFor("document.querySelector('#colour-mode-toggle')?.hidden===false");
   assert.equal(await evaluate("document.querySelector('#colour-mode-toggle').getAttribute('aria-pressed')"),'false','Light theme remains the default');
   await evaluate("document.querySelector('#colour-mode-toggle').click()");
   await waitFor("document.documentElement.dataset.colourMode==='dark' && document.querySelector('#colour-mode-toggle').getAttribute('aria-pressed')==='true'");
+  await navigate('/password_reset.php',"document.querySelector('input[name=email]')!==null");
   await navigate('/admin/login.php','document.querySelector("input[value=Login]") !== null');
   await waitFor("document.documentElement.dataset.colourMode==='dark'");
   await evaluate("document.querySelector('#colour-mode-toggle').click()");
@@ -129,6 +140,8 @@ try {
     await waitFor("!document.querySelector('#release-check-form button').disabled && document.querySelector('#release-status').textContent.includes('Unable to check GitHub')");
     assert.equal(await evaluate("location.pathname==='/admin/site.php' && document.querySelector('#release-status').textContent.includes('Update available: 99.0.0')"),true,'Manual refresh does not navigate to a blank error page');
   }
+  await navigate('/admin/account.php',"document.querySelector('input[name=curPassword]')!==null");
+  await navigate('/admin/api.php',"document.querySelector('input[name=form][value=rotate_token]')!==null");
   // Start at a different document, as a real external bookmarklet does.
   await navigate('/admin/',"location.pathname==='/admin/' && document.querySelector('#url_list')!==null");
   await navigate('/#phurl-url=https%3A%2F%2Fexample.org%2Fbrowser-fixture&phurl-custom=1', "location.pathname==='/' && document.querySelector('#surlform') !== null && document.readyState==='complete'");
@@ -170,6 +183,23 @@ try {
   await verifyShortCopy('#stats-copy-short','#stats-copy-url','#stats-copy-message');
   assert.equal(await evaluate("Number(document.querySelector('#stats-total').textContent)===0 && !document.querySelector('#stats-empty').hidden && document.querySelector('#stats-regions tbody')!==null"),true);
   assert.equal(await evaluate("document.querySelectorAll('#stats-world-map path').length===177 && !document.querySelector('#stats-map-empty').hidden && !document.querySelector('#stats-pie-empty').hidden"),true,'Local map and honest zero state');
+  // Check every built-in presentation for both empty and known-country data.
+  // Switching with the real administrator form also keeps the normal asset
+  // loading path (fingerprinted styles/scripts), rather than constructing HTML.
+  async function verifyStatsThemes(populated) {
+    for(const theme of ['classic-v2','default','phurl-ng']){
+      await navigate('/admin/site.php',"document.querySelector('#theme-select')!==null");
+      const select=await call('Runtime.evaluate',{expression:"document.querySelector('#theme-select')",returnByValue:false});
+      assert.ok(select.result.objectId);
+      await call('Runtime.callFunctionOn',{objectId:select.result.objectId,functionDeclaration:"function(theme){this.value=theme;this.form.querySelector('input[type=submit]').click();}",arguments:[{value:theme}],returnByValue:true});
+      await waitFor("document.body.dataset.theme==="+JSON.stringify(theme)+" && document.querySelector('#theme-select').value==="+JSON.stringify(theme));
+      await navigate('/browser-test-',"location.pathname==='/browser-test-' && document.body.dataset.theme==="+JSON.stringify(theme)+" && document.querySelector('#stats-world-map')!==null");
+      await waitFor("performance.getEntriesByType('resource').some(entry=>new URL(entry.name).pathname==='/includes/dynstats.php')");
+      assert.equal(await evaluate("document.querySelectorAll('#stats-world-map path').length===177 && "+(populated?"document.querySelector('#stats-world-map [data-country=GB]').classList.contains('stats-map-5') && document.querySelectorAll('#stats-pie .stats-pie-slice').length>0 && document.querySelector('#stats-map-empty').hidden":"Number(document.querySelector('#stats-total').textContent)===0 && !document.querySelector('#stats-map-empty').hidden && !document.querySelector('#stats-pie-empty').hidden")),true,'Bundled SVG geography and charts in '+theme+' ('+(populated?'populated':'empty')+')');
+      await originGuard.checkPage(evaluate,'stats '+theme);
+    }
+  }
+  await verifyStatsThemes(false);
   await call('Emulation.setDeviceMetricsOverride',{width:375,height:812,deviceScaleFactor:1,mobile:true});
   await waitFor("innerWidth===375");
   assert.equal(await evaluate("document.documentElement.scrollWidth<=innerWidth && document.querySelector('#stats-world-map').getBoundingClientRect().right<=innerWidth && document.querySelector('#stats-copy-url').getBoundingClientRect().right<=innerWidth && document.querySelector('#stats-copy-short').getBoundingClientRect().right<=innerWidth"),true,'Responsive local map and copy controls');
@@ -195,6 +225,7 @@ try {
   execFileSync('docker',[...fixtureExec,'php','-r', `require "/var/www/html/includes/config.php"; require "/var/www/html/includes/functions.php"; db_connect(); if(get_phurl_option("site_url")!=="https://localhost:18443") exit(1); $link=db_fetch_assoc(db_query("SELECT u.code FROM ".DB_PREFIX."urls u JOIN ".DB_PREFIX."users a ON u.api=a.apiKey WHERE BINARY u.alias=? AND u.url=? AND a.uname=? AND a.email=?",["browser-test","https://example.org/browser-fixture","testadmin","admin@example.invalid"])); if(!$link) exit(1); foreach(["GB"=>5,"FR"=>3,"US"=>2,"DE"=>2,"ES"=>1,"IT"=>1] as $country=>$clicks) db_query("INSERT INTO ".DB_PREFIX."stats (alias,country,clicks) VALUES (?,?,?)",[$link["code"],$country,$clicks]);`],{stdio:'ignore'});
   await waitFor("document.querySelector('#stats-world-map [data-country=GB]').classList.contains('stats-map-5') && document.querySelector('#stats-world-map [data-country=FR]').classList.contains('stats-map-3') && document.querySelector('#stats-countries').textContent.includes('GB') && document.querySelector('#stats-pie-legend').textContent.includes('FR')");
   assert.equal(await evaluate("!document.querySelector('#stats-map-empty').hidden"),false,'Known synthetic location highlights map');
+  await verifyStatsThemes(true);
   await evaluate("document.querySelector('#colour-mode-toggle').click()");
   await waitFor("document.documentElement.dataset.colourMode==='dark'");
   assert.deepEqual(await evaluate("({high:getComputedStyle(document.querySelector('#stats-world-map [data-country=GB]')).fill, middle:getComputedStyle(document.querySelector('#stats-world-map [data-country=FR]')).fill})"),{high:'rgb(213, 242, 255)',middle:'rgb(106, 174, 207)'},'Dark map retains distinct ordered highlighting');
@@ -212,6 +243,16 @@ try {
   await call('Emulation.clearDeviceMetricsOverride');
   const geographyScopes=await evaluate("Promise.all([fetch('/includes/dynstats.php?alias=browser-test',{credentials:'omit'}).then(r=>r.json()),fetch('/includes/dynstats.php?alias=browser-test').then(r=>r.json())]).then(([pub,owner])=>[pub.countryScope,pub.countries.length,owner.countryScope,owner.countries.length])");
   assert.equal(geographyScopes[0],'listed'); assert.ok(geographyScopes[1]<=5); assert.equal(geographyScopes[2],'all'); assert.equal(geographyScopes[3],6);
+  // Public stats also render without an owner session or third-party fetches.
+  await evaluate("document.querySelector('form[action=\"/admin/logout.php\"] button').click()");
+  await waitFor("location.pathname==='/' && document.querySelector('#shorten-sign-in-link')!==null");
+  await navigate('/browser-test-',"document.querySelector('#stats-world-map')!==null");
+  await waitFor("performance.getEntriesByType('resource').some(entry=>new URL(entry.name).pathname==='/includes/dynstats.php')");
+  assert.equal(await evaluate("document.querySelectorAll('#stats-world-map path').length===177 && !document.querySelector('#stats-country-details') && document.querySelectorAll('#stats-pie .stats-pie-slice').length>0"),true,'Public regional statistics still use local data');
+  await originGuard.checkPage(evaluate,'public stats');
+  await navigate('/admin/login.php','document.querySelector("input[value=Login]") !== null');
+  await evaluate(`(()=>{const f=document.querySelector('input[name=form][value=login]').form;f.elements.uname.value='testadmin';f.elements.password.value='ci-strong-test-password-only';f.querySelector('input[type=submit]').click();})()`);
+  await waitFor("location.pathname==='/admin/' && document.body.textContent.includes('Listing urls created by testadmin')");
   await navigate('/admin/',"location.pathname==='/admin/' && document.querySelector('#search_alias') !== null");
   await call('Emulation.setDeviceMetricsOverride',{width:375,height:812,deviceScaleFactor:1,mobile:true});
   await waitFor("innerWidth===375 && document.readyState==='complete'");
@@ -239,7 +280,7 @@ try {
   await navigate('/browser-atomic-',"location.pathname==='/browser-atomic-' && document.querySelector('#expire-date')!==null");
   assert.equal(await evaluate("document.querySelector('#expire-date').value.startsWith('2099-06-01T12:30:45')"),true,'Client creation persisted expiry with protection');
   await call('Network.setCacheDisabled',{cacheDisabled:true});
-  await call('Network.setBlockedURLs',{urls:['http://*','https://example.org/*','https://example.net/*','*phurl.*.js']});
+  await call('Network.setBlockedURLs',{urls:['*phurl.*.js']});
   await navigate('/?no-js-fixture=1',"document.querySelector('#surlform') !== null && document.readyState==='complete'");
   assert.equal(await evaluate("document.querySelector('#alias-long').checked && document.querySelector('#alias-long').value==='default' && document.querySelector('#surlform').method==='post'"),true,'Configured random option is explicitly selected');
   await evaluate("(()=>{document.querySelector('#shorten-options').open=true;document.querySelector('#url').value='https://example.org/nojs-browser';document.querySelector('#alias-custom').checked=true;document.querySelector('#custom-alias').value='nojs-browser-fixture';document.querySelector('#button').click();})()");
@@ -251,7 +292,8 @@ try {
   assert.equal(await evaluate("document.querySelector('#server-short-link').href==='https://localhost:18443/nojs-protected' && !document.body.textContent.includes('ci-native-browser-protection')"),true,'Native creation applies protection without echoing password');
   await navigate('/nojs-protected',"location.pathname==='/password.php' && document.body.textContent.includes('password protected')");
   assert.deepEqual(errors,[]);
-  console.log('Real HTTPS browser: original theme, login, bookmarklet prefill, shortening/result, structured live stats, redirect, search and confirmation deletion passed.');
+  originGuard.check();
+  console.log('Real HTTPS browser: first-party-only resources, all three themes, empty/populated and public statistics, login, bookmarking, protected creation, search and deletion passed.');
 } finally {
   ws?.close();
   // Chromium's profile can still be written while its child process is exiting.
@@ -293,7 +335,9 @@ try {
   } finally {
     const closed = new Promise(resolve => proxy.close(resolve));
     proxy.closeAllConnections();
-    await closed;
+    const deniedClosed = new Promise(resolve => denyProxy.close(resolve));
+    denyProxy.closeAllConnections();
+    await Promise.all([closed,deniedClosed]);
     // Chromium's descendants can briefly release files after the main process.
     rmSync(dir,{force:true,recursive:true,maxRetries:10,retryDelay:200});
   }
