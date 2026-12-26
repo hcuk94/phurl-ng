@@ -84,7 +84,7 @@ try {
 }
 include __DIR__.'/../includes/themes/default/header.php';
 ?>
-<div id="panel">
+<div id="panel" class="site-settings-panel">
 <h3>Site admin</h3>
 <h4>Phurl-ng version <?php echo htmlspecialchars(phurl_ng_version(), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?></h4>
 <p><a href="https://github.com/hcuk94/phurl-ng/releases">GitHub Releases</a></p>
@@ -105,19 +105,19 @@ if ($settingNotice !== null) {
 }
 ?>
 <form method="post" action="admin/site.php"><input type="hidden" name="csrf" value="<?php echo h(csrf_token()); ?>">
-Site title: <input type="text" name="data" value="<?php echo htmlspecialchars((string)$options['site_title'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>" size="32"><br />
+<label for="site-title">Site title:</label> <input id="site-title" type="text" name="data" value="<?php echo htmlspecialchars((string)$options['site_title'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>" size="32"><br />
 <input type="submit" name="submit" value="Update">
 <input type="hidden" name="form" value="site_title">
 </form>
 <br />
 <form method="post" action="admin/site.php"><input type="hidden" name="csrf" value="<?php echo h(csrf_token()); ?>">
-Site slogan: <input type="text" name="data" value="<?php echo htmlspecialchars((string)$options['site_slogan'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>" size="32"><br />
+<label for="site-slogan">Site slogan:</label> <input id="site-slogan" type="text" name="data" value="<?php echo htmlspecialchars((string)$options['site_slogan'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>" size="32"><br />
 <input type="submit" name="submit" value="Update">
 <input type="hidden" name="form" value="site_slogan">
 </form>
 <br />
 <form method="post" action="admin/site.php"><input type="hidden" name="csrf" value="<?php echo h(csrf_token()); ?>">
-Site url: <input type="text" name="data" value="<?php echo htmlspecialchars((string)$options['site_url'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>" size="32"><br />
+<label for="site-url">Site url:</label> <input id="site-url" type="text" name="data" value="<?php echo htmlspecialchars((string)$options['site_url'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>" size="32"><br />
 <input type="submit" name="submit" value="Update">
 <input type="hidden" name="form" value="site_url">
 </form>
@@ -137,8 +137,8 @@ Site url: <input type="text" name="data" value="<?php echo htmlspecialchars((str
 </form>
 <br />
 <form method="post" action="admin/site.php"><input type="hidden" name="csrf" value="<?php echo h(csrf_token()); ?>">
-Short url type: 
-<select name="data">
+<label for="site-shortcode-type">Short URL type:</label>
+<select id="site-shortcode-type" name="data">
 <?php
 foreach ($shortCodeType as $value => $name) {
 	$selected = "";
@@ -154,15 +154,15 @@ foreach ($shortCodeType as $value => $name) {
 </form>
 <br />
 <form method="post" action="admin/site.php"><input type="hidden" name="csrf" value="<?php echo h(csrf_token()); ?>">
-API Hourly limit: <input type="text" name="data" value="<?php echo htmlspecialchars((string)$options['api_limit'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>" size="32"><br />
+<label for="site-api-limit">API Hourly limit:</label> <input id="site-api-limit" aria-describedby="site-api-limit-help" type="text" name="data" value="<?php echo htmlspecialchars((string)$options['api_limit'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>" size="32"><br />
 <input type="submit" name="submit" value="Update">
 <input type="hidden" name="form" value="api_limit">
-<small>Set an hourly limit between 1 and 10000.</small>
+<small id="site-api-limit-help">Set an hourly limit between 1 and 10000.</small>
 </form>
 <br />
 
 <form method="post" action="admin/site.php"><input type="hidden" name="csrf" value="<?php echo h(csrf_token()); ?>">
-Password reset From email: <input type="text" name="data" value="<?php echo htmlspecialchars((string)$options['pr_email'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>" size="32"><br />
+<label for="site-reset-email">Password reset From email:</label> <input id="site-reset-email" aria-describedby="site-reset-email-help" type="text" name="data" value="<?php echo htmlspecialchars((string)$options['pr_email'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>" size="32"><br />
 <input type="submit" name="submit" value="Update">
 <input type="hidden" name="form" value="pr_email">
 <?php
@@ -170,13 +170,13 @@ $site_host = $options['site_url'];
 $site_host = str_replace("http://", "", $site_host);
 $site_host = str_replace("https://", "", $site_host);
 ?>
-<small>Password reset requires an explicitly configured sender, e.g. no-reply@<?php echo htmlspecialchars((string)$site_host, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?></small>
+<small id="site-reset-email-help">Password reset requires an explicitly configured sender, e.g. no-reply@<?php echo htmlspecialchars((string)$site_host, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?></small>
 </form>
 <br />
 
 <form method="post" action="admin/site.php"><input type="hidden" name="csrf" value="<?php echo h(csrf_token()); ?>">
-User settings: 
-<select name="data">
+<label for="site-user-settings">User settings:</label>
+<select id="site-user-settings" name="data">
 <?php
 $userSett = array(
 '11'=>'User sign up and public api enabled',
