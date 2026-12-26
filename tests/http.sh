@@ -38,7 +38,7 @@ for pair in 'style css' 'phurl js'; do
 done
 test "$(curl -sS -o /dev/null -w '%{http_code}' "$base/includes/theme-assets.php")" = 404
 test "$(curl -sS -o /dev/null -w '%{http_code}' "$base/includes/UrlPolicy.php")" = 404
-for private_path in scripts/migrate.php scripts/schema/runner.php scripts/schema/migrations/0001-baseline-phurl-ng.php; do
+for private_path in scripts/migrate.php scripts/schema/runner.php scripts/schema/migrations/0001-baseline-phurl-ng.php scripts/schema/migrations/0002-link-moderation-events.php scripts/schema/migrations/0003-abuse-report-queue.php scripts/report-retention.php; do
   test "$(curl -sS -o /dev/null -w '%{http_code}' "$base/$private_path")" = 404
 done
 get_csrf() { sed -n 's/.*name="csrf-token" content="\([^"]*\)".*/\1/p' "$1" | head -1; }

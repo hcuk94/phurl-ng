@@ -14,7 +14,7 @@ COPY --chmod=0644 docker/php.ini /usr/local/etc/php/conf.d/phurl.ini
 COPY --from=country-deps /build/vendor /opt/phurl/vendor
 COPY --chmod=0444 composer.lock /opt/phurl/composer.lock
 WORKDIR /var/www/html
-COPY index.php go.php password.php password_reset.php update_url.php ./
+COPY index.php go.php password.php password_reset.php update_url.php report.php ./
 COPY --chmod=0444 VERSION ./VERSION
 COPY admin/ admin/
 COPY api/ api/
@@ -27,12 +27,15 @@ COPY scripts/create-admin.php /opt/phurl/create-admin.php
 COPY scripts/migrate.php /opt/phurl/migrate.php
 COPY scripts/schema/ /opt/phurl/schema/
 COPY scripts/check-releases.php /opt/phurl/check-releases.php
+COPY scripts/report-retention.php /opt/phurl/report-retention.php
 # Keep the initializer outside the HTTP document root.
-RUN sed -i "s|__DIR__.'/../includes/|'/var/www/html/includes/|g" /opt/phurl/create-admin.php /opt/phurl/migrate.php /opt/phurl/check-releases.php \
+RUN sed -i "s|__DIR__.'/../includes/|'/var/www/html/includes/|g" /opt/phurl/create-admin.php /opt/phurl/migrate.php /opt/phurl/check-releases.php /opt/phurl/report-retention.php \
     && chmod -R a=rX /var/www/html /opt/phurl
 COPY --chown=0:0 --chmod=0444 docs/Phurl-2.4.2-LICENSE.txt /usr/share/doc/phurl-ng/Phurl-2.4.2-LICENSE.txt
 ENV APACHE_RUN_DIR=/tmp APACHE_LOCK_DIR=/tmp APACHE_PID_FILE=/tmp/apache2.pid
 EXPOSE 8080
 USER www-data
 HEALTHCHECK --interval=10s --timeout=3s --retries=6 CMD ["php","-r","$s=@fsockopen('127.0.0.1',8080,$errno,$errstr,2); exit($s ? 0 : 1);"]
-CMD ["apache2-foreground"]
+# The v3 runtime must never serve a database with absent or inconsistent
+# moderation/report history. Operator CLI commands may override CMD for explicit migration.
+CMD ["sh","-ec","php /opt/phurl/migrate.php --check && exec apache2-foreground"]

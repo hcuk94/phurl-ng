@@ -66,7 +66,7 @@ root_dump() {
     "${base_comp[@]}" exec -T db sh -ec 'export MYSQL_PWD="$(cat /run/secrets/database_root_password)"; exec mariadb-dump -uroot "$@"' -- "$@"
 }
 # Explicit separate credentials for the synthetic migration fixture only.
-# These are narrowly scoped to the fixture database and the baseline step.
+# These are narrowly scoped to the fixture database and additive v1/v2/v3 steps.
 "${base_comp[@]}" up -d --build --wait
 printf '%s\n' 'ci-strong-test-password-only' | "${base_comp[@]}" exec -T app php /opt/phurl/create-admin.php
 "${base_comp[@]}" exec -T app php -r 'require "/var/www/html/includes/config.php"; require "/var/www/html/includes/functions.php"; db_connect(); db_query("INSERT INTO ".DB_PREFIX."users (uname,email,fname,lname,password,apiKey,type,suspended,salt) VALUES (?,?,?,?,?,?,?,?,?)",["plain-user","plain@example.invalid","Plain","Fixture",hashPassword("ci-inert-plain-user-only"),apiKeyGen(32),"n","0",""]);'
@@ -83,18 +83,34 @@ csrf=$(normal_csrf "$tmp/normal-login")
 test -n "$csrf"
 test "$(curl -sS -b "$cookie" -c "$cookie" -o /dev/null -w '%{http_code}' --data-urlencode "csrf=$csrf" -d 'form=login&uname=testadmin&password=ci-strong-test-password-only' "$normal/admin/login.php")" = 302
 curl -fsS -b "$cookie" "$normal/admin/site.php" > "$tmp/normal-admin"
-grep -q 'Database schema version 1 is current' "$tmp/normal-admin"
+grep -q 'Database schema version 3 is current' "$tmp/normal-admin"
 test "$(curl -sS -o /dev/null -w '%{http_code}' "$normal/opt/phurl/migration-ui.php")" = 404
 
 # Simulate a retained modern pre-versioned database with normal writers stopped.
 "${base_comp[@]}" stop web app
-root_sql phurl3 -e 'DROP TABLE phurl_schema_migrations'
+root_sql phurl3 -e 'DROP TABLE phurl_abuse_reports,phurl_link_moderation,phurl_schema_migrations'
 root_sql -N -B phurl3 -e "SELECT SHA2(CONCAT_WS('|',id,uname,email,password,apiKey,type,suspended),256) FROM phurl_users ORDER BY id" > "$tmp/users-before"
-root_dump --single-transaction --skip-comments phurl3 > "$tmp/before.sql"
-root_sql -e 'CREATE DATABASE phurl_migration_restore'
-root_sql phurl_migration_restore < "$tmp/before.sql"
-test "$(root_sql -N -B phurl_migration_restore -e "SELECT url FROM phurl_urls WHERE code='testcode'")" = 'https://synthetic.example.invalid/'
-test "$(root_sql -N -B phurl_migration_restore -e "SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA='phurl_migration_restore' AND TABLE_NAME='phurl_schema_migrations'")" = 0
+# Restore each source version to a newly created independent disposable
+# database, and compare full deterministic dumps before approving the UI.
+verify_backup() {
+    local version=$1 database="phurl_migration_restore_$1"
+    [[ "$version" =~ ^[0-3]$ ]]
+    candidate_project_is_owned "$project" "$owner"
+    root_dump --single-transaction --skip-comments phurl3 > "$tmp/before-$version.sql"
+    root_sql -e "CREATE DATABASE $database"
+    root_sql "$database" < "$tmp/before-$version.sql"
+    root_dump --single-transaction --skip-comments "$database" > "$tmp/restored-$version.sql"
+    cmp "$tmp/before-$version.sql" "$tmp/restored-$version.sql"
+    test "$(root_sql -N -B "$database" -e "SELECT url FROM phurl_urls WHERE code='testcode'")" = 'https://synthetic.example.invalid/'
+    test "$(root_sql -N -B "$database" -e "SELECT clicks FROM phurl_stats WHERE alias='testcode'")" = 3
+    if [[ "$version" = 0 ]]; then
+        test "$(root_sql -N -B "$database" -e "SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA='$database' AND TABLE_NAME='phurl_schema_migrations'")" = 0
+    else
+        test "$(root_sql -N -B "$database" -e 'SELECT MAX(version) FROM phurl_schema_migrations')" = "$version"
+    fi
+    echo "Independent version $version backup and restore: exact schema and rows match."
+}
+verify_backup 0
 # Normal FPM must refuse to start against this known pending schema (not migrate it).
 "${base_comp[@]}" up -d --no-deps --no-build app
 found=0
@@ -176,24 +192,25 @@ grep -q 'Administrator sign-in' "$tmp/body"
 ! grep -q 'version 0 needs an upgrade' "$tmp/body"
 csrf=$(csrf_get)
 test -n "$csrf"
-for path in /admin/ /api/create.php /testalias /opt/phurl/migration-ui.php /includes/config.php; do
+for path in /admin/ /api/create.php /testalias /report.php /admin/moderation.php /admin/reports.php /opt/phurl/migration-ui.php /includes/config.php; do
     check "$(status "$base$path")" 503
 done
 check "$(status -H 'Host: external.example.invalid' "$base/")" 421
 check "$(status -H 'Origin: https://external.example.invalid' "$base/")" 403
 check "$(status -d 'action=login&uname=testadmin&password=ci-strong-test-password-only' "$base/")" 403
-check "$(status --data-urlencode "csrf=$csrf" -d 'action=apply&password=ci-strong-test-password-only&backup=yes&offline=yes&adopt=yes&current_version=0&target_version=1' "$base/")" 403
+check "$(status --data-urlencode "csrf=$csrf" -d 'action=apply&password=ci-strong-test-password-only&backup=yes&offline=yes&adopt=yes&current_version=0&target_version=3' "$base/")" 403
 check "$(status --data-urlencode "csrf=$csrf" -d 'action=login&uname=plain-user&password=ci-inert-plain-user-only' "$base/")" 403
 check "$(status "$base/")" 200
 csrf=$(csrf_get)
 check "$(status --data-urlencode "csrf=$csrf" -d 'action=login&uname=testadmin&password=ci-strong-test-password-only' "$base/")" 303
 check "$(status "$base/")" 200
 csrf=$(csrf_get)
-grep -q 'version 0 needs an upgrade to 1' "$tmp/body"
+grep -q 'version 0 needs an upgrade to 3' "$tmp/body"
 grep -q 'Run pending migrations' "$tmp/body"
-apply='action=apply&backup=yes&offline=yes&adopt=yes&current_version=0&target_version=1'
+apply='action=apply&backup=yes&offline=yes&adopt=yes&current_version=0&target_version=3'
 check "$(status -d "$apply&password=ci-strong-test-password-only" "$base/")" 403
-check "$(status --data-urlencode "csrf=$csrf" -d 'action=apply&offline=yes&adopt=yes&current_version=0&target_version=1&password=ci-strong-test-password-only' "$base/")" 400
+check "$(status --data-urlencode "csrf=$csrf" -d 'action=apply&offline=yes&adopt=yes&current_version=0&target_version=3&password=ci-strong-test-password-only' "$base/")" 400
+check "$(status --data-urlencode "csrf=$csrf" -d 'action=apply&backup=yes&offline=yes&current_version=0&target_version=3&password=ci-strong-test-password-only' "$base/")" 400
 check "$(status --data-urlencode "csrf=$csrf" -d "$apply&password=incorrect-password" "$base/")" 403
 # Stale target version must not authorize a migration.
 check "$(status --data-urlencode "csrf=$csrf" -d 'action=apply&backup=yes&offline=yes&adopt=yes&current_version=0&target_version=2&password=ci-strong-test-password-only' "$base/")" 409
@@ -202,21 +219,91 @@ test "$(root_sql -N -B phurl3 -e "SELECT COUNT(*) FROM information_schema.TABLES
 check "$(status --data-urlencode "csrf=$csrf" -d "$apply&password=ci-strong-test-password-only" "$base/")" 303
 check "$(status "$base/")" 200
 grep -q 'Migration completed and the schema check passed' "$tmp/body"
-grep -q 'Database schema version 1 is current' "$tmp/body"
+grep -q 'Database schema version 3 is current' "$tmp/body"
 ! grep -q 'Run pending migrations' "$tmp/body"
 csrf=$(csrf_get)
 check "$(status --data-urlencode "csrf=$csrf" -d "$apply&password=ci-strong-test-password-only" "$base/")" 409
-test "$(root_sql -N -B phurl3 -e 'SELECT CONCAT(version,":",name) FROM phurl_schema_migrations')" = '1:baseline-phurl-ng'
+history() { root_sql -N -B phurl3 -e "SELECT GROUP_CONCAT(CONCAT(version,':',name) ORDER BY version) FROM phurl_schema_migrations"; }
+target_history='1:baseline-phurl-ng,2:link-moderation-events,3:abuse-report-queue'
+test "$(history)" = "$target_history"
+test "$(root_sql -N -B phurl3 -e 'SELECT COUNT(*) FROM phurl_link_moderation')" = 0
+test "$(root_sql -N -B phurl3 -e 'SELECT COUNT(*) FROM phurl_abuse_reports')" = 0
+echo 'Explicit private UI v0 to v3 completed; exact history and empty additive tables verified.'
 root_sql -N -B phurl3 -e "SELECT SHA2(CONCAT_WS('|',id,uname,email,password,apiKey,type,suspended),256) FROM phurl_users ORDER BY id" > "$tmp/users-after"
 cmp "$tmp/users-before" "$tmp/users-after"
 test "$(root_sql -N -B phurl3 -e "SELECT url FROM phurl_urls WHERE code='testcode'")" = 'https://synthetic.example.invalid/'
 test "$(root_sql -N -B phurl3 -e "SELECT clicks FROM phurl_stats WHERE alias='testcode'")" = 3
+# Exercise independent, recognized v1 and v2 historical databases through the
+# same real HTTP entry point (normal writers remain stopped). Only the
+# disposable fixture is rewound; no live operator schema is ever changed.
+candidate_project_is_owned "$project" "$owner"
+root_sql phurl3 -e 'DROP TABLE phurl_abuse_reports,phurl_link_moderation; DELETE FROM phurl_schema_migrations WHERE version>=2'
+verify_backup 1
+check "$(status "$base/")" 200
+grep -q 'version 1 needs an upgrade to 3' "$tmp/body"
+! grep -q 'name="adopt"' "$tmp/body"
+csrf=$(csrf_get)
+apply='action=apply&backup=yes&offline=yes&current_version=1&target_version=3'
+check "$(status --data-urlencode "csrf=$csrf" -d "$apply&password=ci-strong-test-password-only" "$base/")" 303
+check "$(status "$base/")" 200
+grep -q 'Database schema version 3 is current' "$tmp/body"
+test "$(history)" = "$target_history"
+test "$(root_sql -N -B phurl3 -e 'SELECT COUNT(*) FROM phurl_link_moderation')" = 0
+test "$(root_sql -N -B phurl3 -e 'SELECT COUNT(*) FROM phurl_abuse_reports')" = 0
+echo 'Explicit private UI v1 to v3 completed.'
+# v2 contains real historical moderation evidence; v3 has not yet been created.
+root_sql phurl3 <<'SQL'
+INSERT INTO phurl_link_moderation (link_id,actor_id,action,reason,occurred_at)
+SELECT u.id,a.id,'quarantine','maintenance-v2-quarantine','2025-01-02 03:04:05'
+FROM phurl_urls u CROSS JOIN phurl_users a WHERE u.code='testcode' AND a.uname='testadmin';
+DROP TABLE phurl_abuse_reports;
+DELETE FROM phurl_schema_migrations WHERE version=3;
+SQL
+test "$(root_sql -N -B phurl3 -e 'SELECT COUNT(*) FROM phurl_link_moderation')" = 1
+root_sql -N -B phurl3 -e 'SELECT * FROM phurl_link_moderation ORDER BY event_id' > "$tmp/moderation-before"
+verify_backup 2
+check "$(status "$base/")" 200
+grep -q 'version 2 needs an upgrade to 3' "$tmp/body"
+csrf=$(csrf_get)
+apply='action=apply&backup=yes&offline=yes&current_version=2&target_version=3'
+check "$(status --data-urlencode "csrf=$csrf" -d "$apply&password=ci-strong-test-password-only" "$base/")" 303
+check "$(status "$base/")" 200
+grep -q 'Database schema version 3 is current' "$tmp/body"
+test "$(history)" = "$target_history"
+root_sql -N -B phurl3 -e 'SELECT * FROM phurl_link_moderation ORDER BY event_id' > "$tmp/moderation-after"
+cmp "$tmp/moderation-before" "$tmp/moderation-after"
+test "$(root_sql -N -B phurl3 -e 'SELECT COUNT(*) FROM phurl_abuse_reports')" = 0
+echo 'Explicit private UI v2 to v3 completed; existing moderation evidence unchanged.'
+# Reports exist only after v3. Verify current-state idempotence and restore
+# preserves full report review/resolution and original moderation evidence.
+root_sql phurl3 <<'SQL'
+INSERT INTO phurl_abuse_reports (link_id,category,details,created_at,status,reviewed_by,reviewed_at,review_reason,resolved_by,resolved_at,resolve_reason)
+SELECT u.id,'other','maintenance-v3-report','2025-01-03 03:04:05','resolved',a.id,'2025-01-04 03:04:05','fixture review',a.id,'2025-01-05 03:04:05','fixture resolution'
+FROM phurl_urls u CROSS JOIN phurl_users a WHERE u.code='testcode' AND a.uname='testadmin';
+SQL
+test "$(root_sql -N -B phurl3 -e 'SELECT COUNT(*) FROM phurl_abuse_reports')" = 1
+root_sql -N -B phurl3 -e 'SELECT * FROM phurl_abuse_reports ORDER BY report_id' > "$tmp/report-before"
+verify_backup 3
+root_sql -N -B phurl_migration_restore_3 -e 'SELECT * FROM phurl_link_moderation ORDER BY event_id' > "$tmp/moderation-restored"
+root_sql -N -B phurl_migration_restore_3 -e 'SELECT * FROM phurl_abuse_reports ORDER BY report_id' > "$tmp/report-restored"
+cmp "$tmp/moderation-before" "$tmp/moderation-restored"
+cmp "$tmp/report-before" "$tmp/report-restored"
+csrf=$(csrf_get)
+check "$(status --data-urlencode "csrf=$csrf" -d "$apply&password=ci-strong-test-password-only" "$base/")" 409
+# Nonempty unstamped v3 history is a refusal, not silently adopted.
+root_sql phurl3 -e 'DELETE FROM phurl_schema_migrations WHERE version=3'
+check "$(status "$base/")" 503
+grep -q 'Schema check refused' "$tmp/body"
+test "$(root_sql -N -B phurl3 -e 'SELECT MAX(version) FROM phurl_schema_migrations')" = 2
+root_sql -N -B phurl3 -e 'SELECT * FROM phurl_abuse_reports ORDER BY report_id' > "$tmp/report-after"
+cmp "$tmp/report-before" "$tmp/report-after"
+root_sql phurl3 -e "INSERT INTO phurl_schema_migrations (version,name) VALUES (3,'abuse-report-queue')"
 # Unfamiliar history and drift are refused before rendering the UI.
-root_sql phurl3 -e 'UPDATE phurl_schema_migrations SET version=99'
+root_sql phurl3 -e 'UPDATE phurl_schema_migrations SET version=99 WHERE version=3'
 check "$(status "$base/")" 503
 grep -q 'Schema check refused' "$tmp/body"
 ! grep -q '99' "$tmp/body"
-root_sql phurl3 -e 'UPDATE phurl_schema_migrations SET version=1'
+root_sql phurl3 -e 'UPDATE phurl_schema_migrations SET version=3 WHERE version=99'
 root_sql phurl3 -e 'ALTER TABLE phurl_urls ADD COLUMN fixture_drift INT NULL'
 check "$(status "$base/")" 503
 grep -q 'Schema check refused' "$tmp/body"
@@ -234,4 +321,17 @@ root_sql -e "DROP USER 'phurl_upgrade_fixture'@'%'"
 "${base_comp[@]}" exec -T app php /opt/phurl/migrate.php --check
 curl -fsS "$normal/" > "$tmp/normal-home"
 grep -q 'Shorten' "$tmp/normal-home"
-echo 'Maintenance UI: blocked normal FPM/routes, admin+fresh auth and CSRF, backup/provenance confirmation, unknown/drift refusal, retained data and return to normal runtime passed.'
+test "$(curl -sS -o /dev/null -w '%{http_code}' "$normal/testalias")" = 404
+curl -fsS -c "$tmp/normal-post-cookie" "$normal/admin/login.php" > "$tmp/normal-post-login"
+csrf=$(normal_csrf "$tmp/normal-post-login")
+test -n "$csrf"
+test "$(curl -sS -b "$tmp/normal-post-cookie" -c "$tmp/normal-post-cookie" -o /dev/null -w '%{http_code}' --data-urlencode "csrf=$csrf" -d 'form=login&uname=testadmin&password=ci-strong-test-password-only' "$normal/admin/login.php")" = 302
+curl -fsS -b "$tmp/normal-post-cookie" "$normal/admin/reports.php?status=resolved" > "$tmp/normal-post-reports"
+grep -q 'maintenance-v3-report' "$tmp/normal-post-reports"
+grep -q 'fixture review' "$tmp/normal-post-reports"
+grep -q 'fixture resolution' "$tmp/normal-post-reports"
+root_sql -N -B phurl3 -e 'SELECT * FROM phurl_link_moderation ORDER BY event_id' > "$tmp/moderation-final"
+root_sql -N -B phurl3 -e 'SELECT * FROM phurl_abuse_reports ORDER BY report_id' > "$tmp/report-final"
+cmp "$tmp/moderation-before" "$tmp/moderation-final"
+cmp "$tmp/report-before" "$tmp/report-final"
+echo 'Maintenance UI: blocked normal FPM/routes, admin+fresh auth and CSRF, backup/provenance confirmation, v0/v1/v2 to v3, nonempty partial/unknown/drift refusal, full audit restore and return to normal runtime passed.'
