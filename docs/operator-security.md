@@ -95,6 +95,54 @@ don't use it as a temporary quarantine. Suspending the responsible account
 alone does not stop its existing redirects. Moderation history is retained after permanent deletion; document any additional decision context privately without disclosing report contents or destination credentials. Only perform permanent actions on links you are
 authorized to moderate.
 
+## Setting up an abuse contact and review process
+
+Before a supported public deployment, publish a monitored, instance-specific
+abuse contact on a page that visitors can reach independently of a short
+link. Make that contact easy to find from the service homepage or operator
+website. Explain how urgent reports and appeals are handled, including
+realistic response expectations, without promising round-the-clock coverage
+unless you actually provide it. The project vulnerability contact in
+`security.txt` is not the operator's abuse mailbox. The built-in report
+form does not collect contact details, issue a public report identifier,
+send an acknowledgement email, or provide a public status lookup.
+
+For an ordinary report, ask for the short code or custom alias, category
+and a brief factual explanation. Do not solicit the destination URL,
+password, credentials, personal information or contact details in the
+report form. For urgent matters or when intake is unavailable or at
+capacity, direct visitors to the separately published operator contact.
+For an appeal, use that same contact and ask for the affected short code
+and concise reasons for reconsideration. Do not ask for credentials or
+send the reporter private details about an account, destination or another
+reporter. If a reply is needed, handle correspondence outside Phurl-ng
+under the operator's own access and retention policy.
+
+In **Site Administration → Abuse reports**, review pending reports regularly.
+Treat allegations as unverified; inspect the stored destination as text
+without visiting or fetching it. Mark the report reviewed with a short
+reason. If action is appropriate, use **Link moderation** separately to
+quarantine the exact link, record a minimal decision reason, and then
+resolve the report when the investigation is complete. A resolved report
+does not itself quarantine, reactivate or delete anything. For an appeal,
+reconsider the evidence and, if appropriate, reactivate the link through
+Link moderation with a new audit reason. A reactivated link must still
+satisfy the ordinary password, expiry and destination-policy requirements.
+Deleted links cannot be reinstated. The application has no built-in appeal
+queue or notification system.
+
+Document who can review reports, approve permanent removal, reconsider
+decisions and access the retained records and backups. Set an operator-owned
+retention interval, monitor the queue count and schedule a regular review
+of resolved records. Use the explicit [archive/prune procedure](abuse-report-maintenance.md)
+only after a verified backup and rehearsal; unresolved cases are kept,
+and pruning eligible resolved reports does not remove moderation history.
+Archives and backups can contain sensitive submitted text even after the
+working queue is pruned. Restrict access, protect them at rest and apply
+your own documented retention policy to those copies too. A restore can
+reintroduce previously pruned data; assess that against your policy before
+resuming service.
+
 ## Privacy and retention
 
 - Short links store the destination, including any path/query/fragment, as
