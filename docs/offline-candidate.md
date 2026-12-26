@@ -22,7 +22,9 @@ Each kit contains:
 - A gzip-compressed Docker image save archive containing only the three
   versioned candidate tags. The workflow verifies that the archive manifest
   contains those tags, config digests match the previously tested image IDs,
-  source-revision labels and platforms match, and referenced layers exist.
+  source-revision labels and platforms match, and each referenced layer's
+  uncompressed SHA-256 matches its image config diff ID. Shared members are
+  hashed once without extraction (raw tar or gzip; other formats fail closed).
 - The exact source Compose definition and an offline candidate override
   using those local tags with pull policy never. The merged configuration is
   checked before archiving. Nothing is built or pulled when starting with the

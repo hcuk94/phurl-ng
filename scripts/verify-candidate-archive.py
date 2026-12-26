@@ -3,11 +3,13 @@
 
 Read only; never extract the archive or load untrusted layers.
 """
+import gzip
 import hashlib
 import json
 import re
 import sys
 import tarfile
+import zlib
 
 
 def require(condition, message):
@@ -53,6 +55,7 @@ def verify(archive, manifest):
         _, entries = read_small_json("manifest.json")
         require(isinstance(entries, list) and len(entries) == 3, "unexpected Docker manifest image set")
         seen = set()
+        wanted_layers = {}
         for entry in entries:
             tags = entry.get("RepoTags")
             require(isinstance(tags, list) and len(tags) == 1 and tags[0] in expected and tags[0] not in seen,
@@ -73,14 +76,46 @@ def verify(archive, manifest):
             diff_ids = config.get("rootfs", {}).get("diff_ids")
             require(isinstance(layers, list) and isinstance(diff_ids, list) and len(layers) == len(diff_ids) > 0,
                     "image layer count mismatch")
-            require(all(isinstance(layer, str) and layer in members and members[layer].isfile() for layer in layers),
-                    "missing or non-file layer")
+            for layer, diff_id in zip(layers, diff_ids):
+                require(isinstance(layer, str) and layer in members and members[layer].isfile(),
+                        "missing or non-file layer")
+                require(isinstance(diff_id, str) and re.fullmatch(r"sha256:[0-9a-f]{64}", diff_id),
+                        "invalid layer diff ID")
+                if layer in wanted_layers:
+                    require(wanted_layers[layer] == diff_id, "shared layer has conflicting diff IDs")
+                else:
+                    wanted_layers[layer] = diff_id
         require(seen == set(expected), "missing candidate image")
+
+        # Docker save may use raw tar members (classic format) or gzip blobs
+        # (OCI layout). The config's rootfs.diff_ids are hashes of uncompressed
+        # layer bytes. Hash each referenced member once in archive offset order
+        # so shared layers do not repeat work or rewind the outer gzip stream.
+        formats = {"raw": 0, "gzip": 0}
+        for name in sorted(wanted_layers, key=lambda key: members[key].offset_data):
+            with contents.extractfile(members[name]) as source:
+                magic = source.peek(4)[:4]
+                if magic[:2] == b"\x1f\x8b":
+                    formats["gzip"] += 1
+                    try:
+                        with gzip.GzipFile(fileobj=source) as uncompressed:
+                            digest = hashlib.file_digest(uncompressed, "sha256").hexdigest()
+                    except (OSError, EOFError, zlib.error) as error:
+                        raise ValueError("invalid gzip candidate layer") from error
+                else:
+                    require(magic != b"\x28\xb5\x2f\xfd" and
+                            not (len(magic) == 4 and (magic[0] & 0xf0) == 0x50 and magic[1:] == b"\x2a\x4d\x18"),
+                            "unsupported zstd candidate layer")
+                    formats["raw"] += 1
+                    digest = hashlib.file_digest(source, "sha256").hexdigest()
+            require("sha256:" + digest == wanted_layers[name], "layer bytes do not match config diff ID")
+        return formats
 
 
 if __name__ == "__main__":
     if len(sys.argv) != 3:
         raise SystemExit("Usage: verify-candidate-archive.py ARCHIVE MANIFEST")
     with open(sys.argv[1], "rb") as archive, open(sys.argv[2], encoding="utf-8") as manifest_file:
-        verify(archive, json.load(manifest_file))
-    print("Verified exactly three versioned supported image tags, config identities and layer references.")
+        formats = verify(archive, json.load(manifest_file))
+    print("Verified exactly three versioned supported image tags, config identities and uncompressed layer digests.")
+    print(f"Distinct verified layers: {formats['raw']} raw, {formats['gzip']} gzip.")
