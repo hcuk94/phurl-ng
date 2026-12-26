@@ -140,7 +140,8 @@ or screenshots captured in the same successful rehearsal, identify the
 revision shown, and clearly label any fallback. If necessary, present the
 current test evidence and roadmap instead of a broken demonstration.
 
-Pending features should be described as planned until merged and verified:
+The following features are outside the reviewed snapshot above; do not
+include them in this walkthrough unless a newer exact revision is qualified:
 [local QR generation](https://github.com/hcuk94/phurl-ng/pull/143),
 [automatic reputation checks](https://github.com/hcuk94/phurl-ng/issues/30),
 [further public escalation and appeals improvements](https://github.com/hcuk94/phurl-ng/issues/32),
