@@ -156,13 +156,13 @@ document.addEventListener('DOMContentLoaded', () => {
         };
         let active = true;
         const refresh = async () => {
-            if (!active || document.hidden || !totalText || !regions) return;
+            if (!active || document.hidden || !totalText) return;
             try {
                 const response = await fetch('/includes/dynstats.php?alias=' + encodeURIComponent(statsBox.dataset.alias), {credentials:'same-origin',headers:{Accept:'application/json'}});
                 if (response.status === 404) {
                     active = false;
                     totalText.textContent = 'Unavailable';
-                    regions.replaceChildren();
+                    if (regions) regions.replaceChildren();
                     if (mapPanel) { mapPanel.hidden=true; mapPanel.replaceChildren(); }
                     if (piePanel) { piePanel.hidden=true; piePanel.replaceChildren(); }
                     if (empty) empty.hidden = true;
@@ -171,6 +171,11 @@ document.addEventListener('DOMContentLoaded', () => {
                 if (!response.ok) return;
                 const data = await response.json();
                 if (!Number.isSafeInteger(data.clicks) || data.clicks < 0 || !Array.isArray(data.regions) || data.regions.length > 5) return;
+                if (!regions) {
+                    totalText.textContent = String(data.clicks);
+                    if (empty) empty.hidden = data.clicks > 0;
+                    return;
+                }
                 const rows = [];
                 for (const region of data.regions) {
                     if (typeof region.country !== 'string' || !Number.isSafeInteger(region.clicks) || region.clicks < 0) return;
