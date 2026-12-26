@@ -138,6 +138,8 @@ try {
     await waitFor("innerWidth===375");
     assert.equal(await evaluate("document.documentElement.scrollWidth<=innerWidth && document.querySelector('.user-table-scroll').scrollWidth>=document.querySelector('.user-table-scroll').clientWidth"),true,'User table scrolls inside page at mobile widths');
     await call('Emulation.clearDeviceMetricsOverride');
+    await navigate('/admin/account.php',"location.pathname==='/admin/account.php' && document.querySelector('input[name=form][value=passwordChange]')!==null");
+    assert.equal(await evaluate("(()=>{const f=document.querySelector('input[name=form][value=passwordChange]').form;return f.action===location.origin+'/admin/account.php' && f.method==='post' && Boolean(f.elements.csrf.value);})()"),true,'Password change submits to the correct same-origin POST route with CSRF in '+theme);
   }
   await navigate('/admin/site.php',"document.querySelector('#powered-by-select')!==null");
   await setFooterCredit('1');
