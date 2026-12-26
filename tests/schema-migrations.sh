@@ -105,3 +105,10 @@ test "$(db --batch --skip-column-names -e 'SELECT version FROM phurl_schema_migr
 printf '%s\n' 'ci-strong-test-password-only' | php scripts/create-admin.php
 test "$(db --batch --skip-column-names -e "SELECT COUNT(*) FROM phurl_users WHERE uname='testadmin'")" = 1
 echo 'Synthetic retained and fresh schema migration, refusal and restart tests passed.'
+
+# Exercise future version files on a separate, synthetic prefix in the same
+# disposable DB. This fixture stays at v1 independently of future releases.
+before_multi=$(snapshot)
+sed 's/phurl_/runner_fixture_/g' tests/fixtures/schema-v0.sql | db
+php tests/schema-runner-multi-step.php
+test "$(snapshot)" = "$before_multi"
