@@ -174,8 +174,9 @@ function bench_phase(string $alias, int $samples, int $concurrency): array
     return bench_summary($results, (hrtime(true) - $start) / 1e9, $concurrency);
 }
 
-function bench_run(string $alias, callable $phase = 'bench_phase'): array
+function bench_run(string $alias, ?callable $phase = null): array
 {
+    $phase ??= 'bench_phase';
     $warmup = $phase($alias, BENCH_WARMUP, 1);
     $phases = [];
     if ($warmup['errors'] === 0) {
