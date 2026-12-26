@@ -140,7 +140,6 @@ try {
     assert.equal(await evaluate("(()=>{const f=document.querySelector('input[name=form][value=passwordChange]').form;return f.action===location.origin+'/admin/account.php' && f.method==='post' && Boolean(f.elements.csrf.value);})()"),true,'Password change submits to the correct same-origin POST route with CSRF in '+theme);
   }
   // Update only the disposable account's display name using the ordinary profile form.
-  const originalProfile=await evaluate("({first:document.querySelector('#profile-first').value,last:document.querySelector('#profile-last').value})");
   assert.equal(await evaluate("document.querySelector('#profile-first').labels.length===1 && document.querySelector('#profile-last').labels.length===1 && document.querySelector('#profile-password').autocomplete==='current-password'"),true,'Profile form has labelled fields');
   async function saveProfile(first,last) {
     const form=await call('Runtime.evaluate',{expression:"document.querySelector('#profile-form')",returnByValue:false});
@@ -152,7 +151,8 @@ try {
     assert.equal(await evaluate("document.querySelector('#profile-password').value==='' && document.body.textContent.includes('testadmin') && document.body.textContent.includes('admin@example.invalid')"),true,'Password, username and recovery address remain unchanged');
   }
   await saveProfile('Synthetic','Profile editing');
-  await saveProfile(originalProfile.first,originalProfile.last);
+  // The installation fixture may start with empty names; use a second valid name.
+  await saveProfile('Synthetic','Updated profile');
   if (process.env.PHURL_TEST_RELEASE_CACHE==='1') {
     await navigate('/admin/site.php',"location.pathname==='/admin/site.php' && document.querySelector('#release-check-form')!==null");
     assert.equal(await evaluate("document.querySelector('#release-status').classList.contains('release-available') && !document.querySelector('#release-notice').hidden && document.querySelector('#release-status').textContent.includes('Unable to check GitHub')"),true,'Known update stays visible on failed check');
