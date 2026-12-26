@@ -4,6 +4,11 @@ on:
     branches: [master]
   pull_request:
   workflow_dispatch:
+    inputs:
+      export_candidate:
+        description: Retain the qualified offline development-preview kit (no publication)
+        type: boolean
+        default: false
 
 # Build/test public candidates only. No registry, deployment or signing credentials.
 permissions:
@@ -47,6 +52,20 @@ jobs:
       - name: Enforce exact supported image vulnerability gates
         if: always() && !cancelled()
         run: bash scripts/experimental-alpine-candidates.sh gate
+      - name: Test offline archive identity verification
+        run: python3 tests/candidate-archive.py
+      - name: Verify exact supported offline candidate package
+        id: offline
+        run: bash scripts/package-alpine-candidate.sh
+      - name: Retain requested offline development-preview kit
+        if: success() && github.event_name == 'workflow_dispatch' && inputs.export_candidate
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: ${{ steps.offline.outputs.artifact_name }}
+          path: ${{ runner.temp }}/phurl-offline-candidate/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
       - name: Retain per-architecture candidate evidence
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
