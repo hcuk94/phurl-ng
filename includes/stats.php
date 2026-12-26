@@ -40,7 +40,7 @@ $shortUrl=rtrim(get_phurl_option('site_url'),'/').$shortPath;
 </div>
 <div class="stats-card">
 <h4>Regional statistics</h4>
-<p class="stats-note"><?php if (phurl_country_attribution_enabled()): ?>New clicks may include a coarse country estimate from an explicitly trusted local proxy; unavailable locations remain Unknown.<?php else: ?>Location is not recorded for new clicks. Historical region data, when present, is shown below.<?php endif; ?> No third-party chart services are used.</p>
+<p class="stats-note"><?php if (phurl_country_attribution_enabled()): ?>New clicks may include a coarse country estimate from a local country database (or explicitly configured compatible ingress); unavailable locations remain Unknown.<?php else: ?>Country lookup is not enabled or its database is unavailable. New clicks still count; their country will be Unknown. Historical region data, when present, is shown below.<?php endif; ?> No third-party chart services are used.</p>
 <p class="stats-note">Optional offline country datasets: <a href="https://db-ip.com/" rel="noreferrer">IP geolocation by DB-IP</a> and <a href="https://www.maxmind.com/" rel="noreferrer">GeoLite2 data created by MaxMind</a>. Estimates do not identify a person or precise location.</p>
 <?php if ($mapGeometry): ?>
 <figure id="stats-map-panel" class="stats-figure">

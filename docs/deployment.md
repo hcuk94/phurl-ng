@@ -3,7 +3,7 @@
 Scope: the Phurl-ng 0.1.0 development series using the supplied
 [Compose stack](../compose.yml). Do **not** make a preview public, import
 historical/user data into it, or treat the following as a production support
-statement. Start with the [README](../README).
+statement. Start with the [README](../README.md).
 
 ## Expanded local quickstart
 
@@ -198,7 +198,9 @@ changing environment variables.
 | `PHURL_RATE_GLOBAL_LIMIT` | `10000` | Combined instance API and shortening quota per UTC hour. |
 | `PHURL_RATE_GUEST_GLOBAL_LIMIT` | `1000` | Guest quota per UTC hour; strictly below instance limit. |
 | `PHURL_RATE_GUEST_SOURCE_LIMIT` | `20` | Per-source guest quota, capped by `api_limit`. |
-| `PHURL_COUNTRY_SOURCE` | unset | Optional `offline_proxy` mode; see [country attribution](country-attribution.md). |
+| `PHURL_COUNTRY_SOURCE` | unset | Optional `local_mmdb` (recommended) or compatibility `offline_proxy` mode; see [country attribution](country-attribution.md). |
+| `PHURL_COUNTRY_DB` | unset | Absolute local country MMDB path (mount read-only in container). |
+| `PHURL_COUNTRY_CLIENT_HEADER` | x-forwarded-for | Standard trusted proxy IP header; ignored without trusted peers. |
 | `PHURL_COUNTRY_TRUSTED_PEERS` | unset | Exact trusted ingress transport addresses only; no CIDRs. |
 | `PHURL_REPUTATION_DENY_HOSTS` | unset | Optional bounded comma-separated ASCII DNS host list, including subdomains; [local policy](local-reputation.md). |
 | `PHURL_DB_PREFIX` | `phurl_` | Native config table-prefix override. The provided schema and Compose stack use phurl_; custom schema preparation is not part of quickstart. |
@@ -374,15 +376,12 @@ Rehearse a schema-changing upgrade independently. After this transition,
 prefer an earlier qualified Alpine image pair for rollback rather than
 the unsupported vulnerable Apache comparison image.
 
-Fresh installations record schema version 1. The explicit [schema lifecycle CLI](schema-migrations.md)
+Fresh installations record schema versions 1–3 (moderation and abuse reporting). The explicit [schema lifecycle CLI](schema-migrations.md)
 checks modern Phurl-ng databases and can adopt only the recognized preceding
 unversioned hardened schema. Stop traffic and other writers, build the candidate
 image and rehearse with a verified backup on an isolated restored copy. Run
 `docker compose run --rm --no-deps app php /opt/phurl/migrate.php --check`.
-Exit 0 means current schema, 2 means explicit adoption needed and 1 means
-refusal/error. Only after verifying backup and provenance, use
-`--apply --adopt-unversioned` and repeat the check. The v1 migration adds
-metadata, not a historic data conversion. No startup automatic migration.
+Exit 0 means current schema, 2 means recognized upgrade/adoption needed and 1 means refusal/error. Only after verifying backup and provenance, use `--apply` for a recognized versioned schema or `--apply --adopt-unversioned` for recognized unversioned modern schema and repeat the check. Version 1 adds metadata; version 2 adds moderation history and version 3 adds public abuse reporting; these are not a historic data conversion. No startup automatic migration. The v3 app startup performs a read-only schema check and refuses to serve until it passes. Perform explicit upgrade under maintenance first. Do not downgrade to old code that ignores quarantine.
 
 The separate [historical 2.4.2 data-only importer](import-legacy-242.md)
 supports bounded NDJSON (1–10,000 links per batch, up to 32 MiB), explicit
@@ -417,7 +416,7 @@ migrated volume blindly.
   discard PHP session files in `/tmp`. Sign in again.
 - 429: account quota, authentication limit, or proxy limit may have been
   reached. Do not circumvent the restriction.
-- Unexpected 404: check link spelling, expiry, protection and ownership; some
+- Unexpected 404: check link spelling, expiry, quarantine, protection and ownership; some
   private statistics deliberately return the same response as missing links.
 
 The repository [CI workflow](../.github/workflows/ci.yml) uses a fresh DB and
