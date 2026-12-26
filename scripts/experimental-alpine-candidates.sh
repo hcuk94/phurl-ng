@@ -289,7 +289,12 @@ YAML
     test "$(curl --noproxy '*' -sS -o /dev/null -w '%{http_code}' "$BASE_URL/native-atomic-")" = 404
     local stats_html
     stats_html=$(curl --noproxy '*' -fsS "$BASE_URL/alpine-allowed-")
-    grep -q 'stats-world-map' <<< "$stats_html"
+    # The same default-off presentation must survive both runtime transitions.
+    grep -q 'id="stats-total"' <<< "$stats_html"
+    if grep -q 'id="stats-geography"' <<< "$stats_html"; then
+      echo 'Unexpected empty geographic dashboard after runtime transition.' >&2
+      return 1
+    fi
   }
   exact_volume=$(volume_name "$("${comp[@]}" ps -q db)")
   test -n "$exact_volume"
