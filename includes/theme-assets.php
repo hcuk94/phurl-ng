@@ -10,10 +10,10 @@ function phurl_theme_asset(string $name, string $id = 'default'): ?array {
         $type = 'text/css; charset=UTF-8';
         $stem = 'style';
         $extension = 'css';
-    } elseif ($name === 'script' && $id === 'default') {
-        $file = __DIR__.'/themes/default/phurl.js';
+    } elseif (in_array($name, ['script', 'qr'], true) && $id === 'default') {
+        $stem = $name === 'qr' ? 'qrcode' : 'phurl';
+        $file = __DIR__.'/themes/default/'.$stem.'.js';
         $type = 'text/javascript; charset=UTF-8';
-        $stem = 'phurl';
         $extension = 'js';
         if (is_link($file) || !is_file($file) || !is_readable($file)) return null;
     } else {

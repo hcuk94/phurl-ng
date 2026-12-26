@@ -25,6 +25,8 @@ function respond_create($error, $url = null, $status = 400) {
         <h3>Short URL has been created!</h3>
         <p>Original address: <?php echo htmlspecialchars($submittedDestination,ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8'); ?> (<?php echo htmlspecialchars((string)(preg_match_all('/./us',$submittedDestination) ?: strlen($submittedDestination)),ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8'); ?> characters)</p>
         <p>Short URL: <a id="server-short-link" href="<?php echo htmlspecialchars($url,ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8'); ?>"><?php echo htmlspecialchars($url,ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8'); ?></a> (<?php echo htmlspecialchars((string)(preg_match_all('/./us',$url) ?: strlen($url)),ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8'); ?> characters)</p>
+        <div class="short-qr"><button type="button" id="server-qr-toggle" class="short-qr-toggle" aria-expanded="false" aria-controls="server-qr-image" hidden>Show QR code</button>
+<canvas id="server-qr-image" role="img" aria-label="QR code of the short URL" hidden></canvas><span id="server-qr-message" role="status"></span></div>
         <p><a href="<?php echo htmlspecialchars((string)parse_url($url,PHP_URL_PATH).'-',ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8'); ?>">View statistics</a></p>
         <?php endif; ?>
         <p><a href="/">Shorten another URL</a></p>
