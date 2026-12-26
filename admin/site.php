@@ -104,25 +104,25 @@ if ($settingNotice !== null) {
     echo '<p id="setting-notice" class="setting-notice '.h($settingNoticeClass).'" role="status">'.h($settingNotice).'</p>';
 }
 ?>
-<form method="post" action="admin/site.php"><input type="hidden" name="csrf" value="<?php echo h(csrf_token()); ?>">
+<form method="post" action="/admin/site.php"><input type="hidden" name="csrf" value="<?php echo h(csrf_token()); ?>">
 Site title: <input type="text" name="data" value="<?php echo htmlspecialchars((string)$options['site_title'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>" size="32"><br />
 <input type="submit" name="submit" value="Update">
 <input type="hidden" name="form" value="site_title">
 </form>
 <br />
-<form method="post" action="admin/site.php"><input type="hidden" name="csrf" value="<?php echo h(csrf_token()); ?>">
+<form method="post" action="/admin/site.php"><input type="hidden" name="csrf" value="<?php echo h(csrf_token()); ?>">
 Site slogan: <input type="text" name="data" value="<?php echo htmlspecialchars((string)$options['site_slogan'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>" size="32"><br />
 <input type="submit" name="submit" value="Update">
 <input type="hidden" name="form" value="site_slogan">
 </form>
 <br />
-<form method="post" action="admin/site.php"><input type="hidden" name="csrf" value="<?php echo h(csrf_token()); ?>">
+<form method="post" action="/admin/site.php"><input type="hidden" name="csrf" value="<?php echo h(csrf_token()); ?>">
 Site url: <input type="text" name="data" value="<?php echo htmlspecialchars((string)$options['site_url'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>" size="32"><br />
 <input type="submit" name="submit" value="Update">
 <input type="hidden" name="form" value="site_url">
 </form>
 <br />
-<form method="post" action="admin/site.php"><input type="hidden" name="csrf" value="<?php echo h(csrf_token()); ?>">
+<form method="post" action="/admin/site.php"><input type="hidden" name="csrf" value="<?php echo h(csrf_token()); ?>">
 <label for="theme-select">Theme:</label>
 <select id="theme-select" name="data">
 <?php foreach ($availableThemes as $id => $theme): ?>
@@ -136,7 +136,7 @@ Site url: <input type="text" name="data" value="<?php echo htmlspecialchars((str
 <input type="hidden" name="form" value="theme_path">
 </form>
 <br />
-<form method="post" action="admin/site.php"><input type="hidden" name="csrf" value="<?php echo h(csrf_token()); ?>">
+<form method="post" action="/admin/site.php"><input type="hidden" name="csrf" value="<?php echo h(csrf_token()); ?>">
 Short url type: 
 <select name="data">
 <?php
@@ -153,7 +153,7 @@ foreach ($shortCodeType as $value => $name) {
 <input type="hidden" name="form" value="shortcode_type">
 </form>
 <br />
-<form method="post" action="admin/site.php"><input type="hidden" name="csrf" value="<?php echo h(csrf_token()); ?>">
+<form method="post" action="/admin/site.php"><input type="hidden" name="csrf" value="<?php echo h(csrf_token()); ?>">
 API Hourly limit: <input type="text" name="data" value="<?php echo htmlspecialchars((string)$options['api_limit'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>" size="32"><br />
 <input type="submit" name="submit" value="Update">
 <input type="hidden" name="form" value="api_limit">
@@ -161,7 +161,7 @@ API Hourly limit: <input type="text" name="data" value="<?php echo htmlspecialch
 </form>
 <br />
 
-<form method="post" action="admin/site.php"><input type="hidden" name="csrf" value="<?php echo h(csrf_token()); ?>">
+<form method="post" action="/admin/site.php"><input type="hidden" name="csrf" value="<?php echo h(csrf_token()); ?>">
 Password reset From email: <input type="text" name="data" value="<?php echo htmlspecialchars((string)$options['pr_email'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>" size="32"><br />
 <input type="submit" name="submit" value="Update">
 <input type="hidden" name="form" value="pr_email">
@@ -174,7 +174,7 @@ $site_host = str_replace("https://", "", $site_host);
 </form>
 <br />
 
-<form method="post" action="admin/site.php"><input type="hidden" name="csrf" value="<?php echo h(csrf_token()); ?>">
+<form method="post" action="/admin/site.php"><input type="hidden" name="csrf" value="<?php echo h(csrf_token()); ?>">
 User settings: 
 <select name="data">
 <?php
