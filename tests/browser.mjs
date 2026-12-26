@@ -105,11 +105,11 @@ try {
     if (theme==='phurl-ng') {
       await call('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});
       await waitFor("innerWidth===1280");
-      assert.equal(await evaluate("(()=>{const fields=Array.from(document.querySelectorAll('.site-settings-panel form [name=data]'));return fields.every(input=>{const l=input.labels[0].getBoundingClientRect(), f=input.getBoundingClientRect(), b=input.form.querySelector('input[type=submit]').getBoundingClientRect();return getComputedStyle(input.form).display==='grid'&&l.right<=f.left&&f.right<=b.left&&Math.abs(f.top-b.top)<2;})()"),true,'Modern settings align labels, controls and update buttons');
+      assert.equal(await evaluate("(()=>{const fields=Array.from(document.querySelectorAll('.site-settings-panel form [name=data]'));return fields.every(input=>{const l=input.labels[0].getBoundingClientRect(), f=input.getBoundingClientRect(), b=input.form.querySelector('input[type=submit]').getBoundingClientRect();return getComputedStyle(input.form).display==='grid'&&l.right<=f.left&&f.right<=b.left&&Math.abs((f.top+f.bottom)/2-(b.top+b.bottom)/2)<2;});})()"),true,'Modern settings align labels, controls and update buttons');
       await themeScreenshot('phurl-ng-settings-desktop');
       await call('Emulation.setDeviceMetricsOverride',{width:375,height:812,deviceScaleFactor:1,mobile:true});
       await waitFor("innerWidth===375");
-      assert.equal(await evaluate("(()=>{const fields=Array.from(document.querySelectorAll('.site-settings-panel form [name=data]'));return document.documentElement.scrollWidth<=innerWidth&&fields.every(input=>{const l=input.labels[0].getBoundingClientRect(),f=input.getBoundingClientRect(),b=input.form.querySelector('input[type=submit]').getBoundingClientRect();return l.bottom<=f.top&&f.bottom<=b.top&&f.right<=innerWidth&&b.right<=innerWidth;})()"),true,'Modern settings stack without horizontal overflow');
+      assert.equal(await evaluate("(()=>{const fields=Array.from(document.querySelectorAll('.site-settings-panel form [name=data]'));return document.documentElement.scrollWidth<=innerWidth&&fields.every(input=>{const l=input.labels[0].getBoundingClientRect(),f=input.getBoundingClientRect(),b=input.form.querySelector('input[type=submit]').getBoundingClientRect();return l.bottom<=f.top&&f.bottom<=b.top&&f.right<=innerWidth&&b.right<=innerWidth;});})()"),true,'Modern settings stack without horizontal overflow');
       await themeScreenshot('phurl-ng-settings-mobile');
       await evaluate("document.querySelector('#colour-mode-toggle').click()");
       await waitFor("document.documentElement.dataset.colourMode==='dark'");
