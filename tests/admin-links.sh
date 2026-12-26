@@ -52,7 +52,7 @@ other="$tmp/other"
 curl -fsS -c "$other" "$base/admin/login.php" > "$tmp/register"
 othercsrf=$(get_csrf "$tmp/register")
 equal "$(status -b "$other" --data-urlencode "csrf=$othercsrf" -d 'form=register&uname=testnormal&email=other@example.invalid&fname=Test&lname=Normal&password=ci-normal-password-only' "$base/admin/login.php")" 200
-grep -q 'Your account has been created' "$tmp/body"
+grep -Fq 'If your registration details were available, your account has been created. Try signing in or use password recovery if needed.' "$tmp/body"
 login "$other" testnormal ci-normal-password-only
 othercsrf=$(get_csrf "$tmp/list")
 equal "$(status -b "$other" "$base/admin/?list=all&search_alias=page-target-01")" 200

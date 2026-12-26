@@ -27,7 +27,7 @@ shortener's reputation depends on its operators as well as the code.
   the web server’s source address, not guessed forwarded headers. See
   [rate limits](rate-limits.md) for the fixed UTC window and peer/privacy rules.
 - A normal account lists/manages its own links. Administrators can list
-  site-wide links and permanently delete an unwanted link. Administrators
+  site-wide links, quarantine or reactivate an individual link with an audit reason, and permanently delete an unwanted link. Administrators
   can create privileged accounts, promote or demote other eligible accounts
   with password reauthentication, and suspend eligible users. Self-modification
   through user administration and changes to the reserved anonymous account
@@ -46,7 +46,7 @@ shortener's reputation depends on its operators as well as the code.
   deceptive, compromised or malicious.
 - The redirect is temporary (HTTP 302, no-store), not a permanent redirect
   cache. Keep caches and intermediate proxies from bypassing expiration or
-  password changes. Unknown/deleted/expired links return 404; private
+  password changes or moderation. Unknown/deleted/expired/quarantined links return 404; private
   statistics also deliberately return a non-disclosing 404.
 - Password-protected link destinations and statistics require special care:
   the redirect password gates access to the destination, and its statistics
@@ -59,12 +59,23 @@ shortener's reputation depends on its operators as well as the code.
 
 Use synthetic reports and links only. Do not click or contact a suspected
 malicious destination to investigate it. Inspect the stored destination and
-its hostname in the Site URLs list as text, and record the short-link
-identifier. The optional [local DNS host denylist](local-reputation.md) blocks matching
-DNS hosts and subdomains at creation and resolution. It does not fetch or
-resolve destinations; literal IPs and allowed non-web schemes are outside this
-list. Malformed nonempty policy fails closed. There is no remote reputation
-service, public abuse intake, per-link quarantine or moderator case history.
+its hostname as text in **Site Administration → Link moderation** by exact
+short code/alias. Enter a reason and confirm quarantine or reactivation.
+Quarantine blocks redirects, protected access and stats while preserving
+the owner, destination, expiry, password and click count. Reactivation
+remains subject to ordinary eligibility; it never resurrects expired or
+deleted links. Default reuse of a quarantined unprotected matching link
+returns HTTP 403/code 12. This is a per-link policy, not a destination-wide
+ban. The latest 100 audit events show UTC, actor and reason. Do not include
+personal details in reasons.
+
+The independent optional [local DNS host denylist](local-reputation.md)
+blocks matching DNS hosts/subdomains during creation and resolution, without
+fetching or resolving destinations. Literal IPs and allowed non-web schemes
+are outside that list; malformed nonempty policy fails closed. There is no
+remote reputation service yet. The public report form accepts an exact short code/alias, category and optional bounded details. Missing/deleted identifiers receive neutral confirmation; reports do not automatically affect links. Administrators review then resolve reports with actor, UTC and reason; quarantine/reactivation remain separate actions. Limits are five valid submissions per normalized direct source and 100 instance-wide per fixed UTC 15-minute window; a source denial does not consume instance budget. The 10,000 retained-report cap refuses all further reports until operators free capacity. Publish a separate urgent local abuse contact. See [report maintenance](abuse-report-maintenance.md) for explicit archive/prune procedures (no automatic purge), and [schema
+lifecycle](schema-migrations.md) for the required v3 upgrade before serving
+this release and the quarantine-preserving rollback boundary.
 
 For a link that should simply expire, the owner can set an expiry (UTC) from
 its stats page. Owners can recover expired, undeleted links through Edit
@@ -81,9 +92,7 @@ the destination and action. Deletion clears the destination, owner,
 password and click records and deliberately reserves the code and optional
 alias so they cannot be reassigned. It is irreversible through the app;
 don't use it as a temporary quarantine. Suspending the responsible account
-alone does not stop its existing redirects. Document the decision in a
-separate private operator record, without disclosing report contents or
-destination credentials. Only perform permanent actions on links you are
+alone does not stop its existing redirects. Moderation history is retained after permanent deletion; document any additional decision context privately without disclosing report contents or destination credentials. Only perform permanent actions on links you are
 authorized to moderate.
 
 ## Privacy and retention
@@ -124,7 +133,7 @@ it, and how deletion/restore affect it before using real data.
 | Work | Goal |
 | --- | --- |
 | [#30 URL reputation](https://github.com/hcuk94/phurl-ng/issues/30) | Extend the optional local host denylist with privacy-conscious configurable screening, periodic rechecks and outage behavior; no direct untrusted destination fetching. |
-| [#32 Abuse/moderation](https://github.com/hcuk94/phurl-ng/issues/32) | Report intake, reversible quarantine and moderation audit trail. |
+| [#32 Abuse/moderation](https://github.com/hcuk94/phurl-ng/issues/32) | Public escalation and appeals workflow improvements (report intake, reversible quarantine, audits and explicit retention maintenance implemented). |
 | [#33 Abuse limits](https://github.com/hcuk94/phurl-ng/issues/33) | Risk-triggered challenge and broader abuse controls beyond the implemented fair quotas. |
 | [#36 Private stats/preview](https://github.com/hcuk94/phurl-ng/issues/36) | Separate access to statistics from redirect protection, safe destination preview. |
 | [#20 Modular auth](https://github.com/hcuk94/phurl-ng/issues/20) | Replace built-in account authentication with configurable providers. |

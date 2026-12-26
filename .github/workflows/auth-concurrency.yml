@@ -35,6 +35,8 @@ jobs:
           printf '%s\n' ci-strong-test-password-only | docker compose exec -T app php /opt/phurl/create-admin.php
       - name: Run bounded authentication concurrency regressions
         run: bash tests/auth-concurrency.sh
+      - name: Exercise private registration outcomes in the same isolated instance
+        run: bash tests/registration-http.sh
       - name: Diagnostic app and database logs
         if: failure()
         run: docker compose logs --tail 100 app web db

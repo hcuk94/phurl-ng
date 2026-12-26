@@ -77,6 +77,10 @@ jobs:
           PHURL_TEST_RELEASE_CACHE=1 php tests/release-cache-fixture.php
           PHURL_TEST_RELEASE_CACHE=1 bash tests/http.sh
           bash tests/admin-links.sh
+          bash tests/moderation.sh
+          bash tests/reports.sh
+          php tests/report-counter-check.php
+          php tests/report-retention.php
           php tests/admin-users-fixture.php
           bash tests/admin-users.sh
           bash tests/reset.sh
@@ -88,6 +92,7 @@ jobs:
         if: failure()
         run: tail -100 /tmp/phurl-server.log || true
   container:
+    name: Supported container lifecycle and HTTPS browser
     runs-on: ubuntu-latest
     env:
       PHURL_ADMIN_USER: testadmin
@@ -114,6 +119,10 @@ jobs:
           docker compose exec -T -e PHURL_TEST_RELEASE_CACHE=1 app php < tests/release-cache-fixture.php
           PHURL_TEST_RELEASE_CACHE=1 BASE_URL=http://localhost:18080 bash tests/http.sh
           BASE_URL=http://localhost:18080 bash tests/admin-links.sh
+          BASE_URL=http://localhost:18080 bash tests/moderation.sh
+          BASE_URL=http://localhost:18080 bash tests/reports.sh
+          docker compose exec -T app php < tests/report-counter-check.php
+          docker compose exec -T app php < tests/report-retention.php
           docker compose exec -T app php < tests/admin-users-fixture.php
           BASE_URL=http://localhost:18080 bash tests/admin-users.sh
           PHURL_CONCURRENCY_TEST=1 BASE_URL=http://localhost:18080 bash tests/concurrency.sh
