@@ -198,7 +198,9 @@ changing environment variables.
 | `PHURL_RATE_GLOBAL_LIMIT` | `10000` | Combined instance API and shortening quota per UTC hour. |
 | `PHURL_RATE_GUEST_GLOBAL_LIMIT` | `1000` | Guest quota per UTC hour; strictly below instance limit. |
 | `PHURL_RATE_GUEST_SOURCE_LIMIT` | `20` | Per-source guest quota, capped by `api_limit`. |
-| `PHURL_COUNTRY_SOURCE` | unset | Optional `offline_proxy` mode; see [country attribution](country-attribution.md). |
+| `PHURL_COUNTRY_SOURCE` | unset | Optional `local_mmdb` (recommended) or compatibility `offline_proxy` mode; see [country attribution](country-attribution.md). |
+| `PHURL_COUNTRY_DB` | unset | Absolute local country MMDB path (mount read-only in container). |
+| `PHURL_COUNTRY_CLIENT_HEADER` | x-forwarded-for | Standard trusted proxy IP header; ignored without trusted peers. |
 | `PHURL_COUNTRY_TRUSTED_PEERS` | unset | Exact trusted ingress transport addresses only; no CIDRs. |
 | `PHURL_REPUTATION_DENY_HOSTS` | unset | Optional bounded comma-separated ASCII DNS host list, including subdomains; [local policy](local-reputation.md). |
 | `PHURL_DB_PREFIX` | `phurl_` | Native config table-prefix override. The provided schema and Compose stack use phurl_; custom schema preparation is not part of quickstart. |
@@ -222,7 +224,7 @@ Settings are changed using authenticated CSRF-protected forms.
 | `shortcode_type` | `r` (random) | Default short-code selection; `c` for consecutive. |
 | `api_limit` | 250 | Account-level shared request quota per hour for create and authenticated API stats; allowed integer 1–10000. Guest browser creation, if enabled, has separate global/source ceilings and the source ceiling is also capped by this option. See [rate limits](rate-limits.md). |
 | `user_sett` | `00` | Two flags: sign-up and anonymous browser creation. `10` sign-up only, `01` anonymous only, `11` both. Keep `00` for private evaluation. |
-| `theme_path` | `includes/themes/default/` | Fixed supported theme. Do not change in the DB. |
+| `theme_path` | `includes/themes/phurl-ng/` | Selected using Site Settings; existing Classic v3 paths are retained on upgrade. |
 | `pr_email` | empty | Valid password-reset From address, when configured with a working mail transport. |
 
 The GitHub update check in Site Settings is automatic, cached and informational. It
@@ -427,3 +429,32 @@ Nginx and these manual backup commands are not themselves CI scripts.
 For a supported release, independently verify the complete proxy, policy,
 mail (if enabled), backup/restore and upgrade workflow on the exact deployed
 environment. Never point regression scripts at an existing or live instance.
+
+
+### Themes
+
+Phurl-ng has three bundled choices in Site Settings: **Phurl Classic v3**
+(the simpler transitional 2011 Phurl presentation, with current functionality), **Phurl Classic v2**
+(the compact, left-aligned historical 2.4.2 presentation adapted to all current
+features), and **Phurl-ng** (the simple modern default for fresh databases).
+Existing installations keep their stored theme. Removing a theme falls back
+to Classic v3 without changing the database; choose an installed theme to
+save a new setting.
+
+To add a trusted local theme, create a directory in `includes/themes/`, with
+a lower-case identifier beginning with a letter (letters, digits and hyphens,
+at most 40 characters), a regular `theme.json` file containing a display
+name (for example `{"name":"Local theme"}`), and a regular `style.css`.
+Build the application image with these files, or include them at installation
+for the native deployment. The dropdown discovers valid directories; symlinks
+and arbitrary configured paths are excluded. CSS is loaded after the
+maintained Classic v3 base; its URL is fingerprinted by exact bytes. Themes
+share the same PHP markup, form handling and local JavaScript. Do not place
+PHP, credentials or other private files in a theme; PHP templates in additional
+themes are not executed. Keep theme files operator-controlled and read-only.
+There is no web upload or theme-code editor.
+
+Classic v2 is based on the verified Phurl 2.4.2 release and uses its
+[historical licence notice](Phurl-2.4.2-LICENSE.txt). Current functionality,
+responsive controls and security requirements take precedence over recreating
+unsafe legacy form actions or inaccessible behaviour.

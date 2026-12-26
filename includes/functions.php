@@ -2,6 +2,8 @@
 require_once __DIR__.'/UrlPolicy.php';
 require_once __DIR__.'/country-attribution.php';
 require_once __DIR__.'/DestinationReputation.php';
+require_once __DIR__.'/ClickBudget.php';
+require_once __DIR__.'/theme-registry.php';
 // Session defaults apply before any HTML is sent.
 ini_set('display_errors', '0');
 ini_set('session.use_strict_mode', '1');
@@ -111,9 +113,6 @@ function get_phurl_option($option) {
 		$db_result	=	db_query("SELECT `value` FROM `".DB_PREFIX."options` WHERE `option` = ?", [$option]) or db_die(__FILE__, __LINE__, db_error());
 		$db_row		=	db_fetch_row($db_result);
 		$value = $db_row[0] ?? '';
-        if ($option === 'theme_path' && $value !== 'includes/themes/default/') {
-            http_response_code(503); exit('Unsupported theme configuration.');
-        }
         if ($option === 'site_url' && !valid_site_origin($value)) {
             http_response_code(503); exit('Configure an HTTPS site URL.');
         }
@@ -310,10 +309,22 @@ function destination_reputation(string $destination): \Phurl\Security\Reputation
     return $policy->evaluate($destination);
 }
 function record_click($code) {
-    // Only store a coarse country code from an explicitly trusted offline proxy,
-    // or Unknown. Never store visitor addresses or forward them for analytics.
-    $country=phurl_click_country($_SERVER);
-    db_query("INSERT INTO ".DB_PREFIX."stats (alias,country,clicks) SELECT code, ?, 1 FROM ".DB_PREFIX."urls WHERE BINARY code=? AND url<>'' ON DUPLICATE KEY UPDATE clicks=clicks+1", [$country,$code]);
+    // Best-effort analytics must not block an otherwise valid redirect. The
+    // local budget contains no visitor identities and bounds write attempts.
+    global $pdo;
+    $limit=\Phurl\Analytics\ClickBudget::limit(getenv('PHURL_ANALYTICS_WRITES_PER_SECOND'));
+    $directory=sys_get_temp_dir().'/phurl-ng-clicks-'.hash('sha256',__DIR__."\0".DB_HOSTNAME."\0".DB_NAME."\0".DB_PREFIX);
+    try {
+        if (!\Phurl\Analytics\ClickBudget::admit($directory,$limit)) { return; }
+        $country=phurl_click_country($_SERVER);
+        // code uses the binary collation and UNIQUE index in the qualified
+        // schema. No scan of unrelated links is needed for a click.
+        $statement=$pdo->prepare("SET STATEMENT max_statement_time=0.25, innodb_lock_wait_timeout=1 FOR INSERT INTO ".DB_PREFIX."stats (alias,country,clicks) SELECT code, ?, 1 FROM ".DB_PREFIX."urls WHERE code=? AND url<>'' ON DUPLICATE KEY UPDATE clicks=clicks+1");
+        $statement->execute([$country,$code]);
+    } catch (\Throwable) {
+        // A full budget, temporary I/O or database failure drops the estimate
+        // without retrying, logging request data, or changing link eligibility.
+    }
 }
 function phurl_click_summary(string $code): array {
     $rows=db_query("SELECT country,SUM(clicks) AS clicks,SUM(SUM(clicks)) OVER () AS total FROM ".DB_PREFIX."stats WHERE BINARY alias=? GROUP BY country ORDER BY clicks DESC,country ASC LIMIT 5", [$code]);
@@ -421,31 +432,6 @@ function apiKeyGen($len = 32) {
     return substr(bin2hex(random_bytes((int)ceil($len / 2))), 0, $len);
 }
 
-
-if ($_ENABLE_GEO == true) {
-if (!file_exists("includes/geoip/geo-ipv6.dat"))  {
-	if (is_admin()) {
-		die('Warning, The geoip database does not exist. Please open '.get_phurl_option('site_url').'/includes/geoip/download.php');
-	} else {
-		die('There was an error while gathering geoip information, please inform the site admin.');
-	}
-}
-function maxmind_geoip($ipaddr) {
-	if (filter_var($ipaddr, FILTER_VALIDATE_IP)) {
-		$gi = geoip_open("includes/geoip/geo-ipv6.dat",GEOIP_STANDARD);
-		if (filter_var($ipaddr, FILTER_FLAG_IPV4)) {
-			$ipaddr = "::".$ipaddr;
-		}
-		$cc = geoip_country_code_by_addr_v6($gi, $ipaddr);
-		if ($cc == '') {
-			$cc = "Unknown";
-		}
-		return $cc;
-	}
-}
-}
-function check_url($url) { /* Obsolete external content hook removed. */ }
-function generate_salt($len) { return apiKeyGen($len); }
 
 function user_sett($type) {
 	$setting = get_phurl_option('user_sett');

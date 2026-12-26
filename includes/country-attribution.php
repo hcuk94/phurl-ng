@@ -1,8 +1,8 @@
 <?php
 declare(strict_types=1);
 
-// Accept only the exact transport peer supplied by the web server. No
-// forwarded IP/address header is read and no visitor IP is retained here.
+// Canonicalize an IP address for exact comparisons (including mapped IPv4).
+// This helper never stores the address.
 function phurl_country_peer(mixed $value): ?string {
     if (!is_string($value) || strlen($value)>45 || filter_var($value,FILTER_VALIDATE_IP)===false) { return null; }
     $packed=inet_pton($value);
@@ -13,7 +13,7 @@ function phurl_country_peer(mixed $value): ?string {
 }
 
 function phurl_country_proxy_peers(string $mode, string $configuration): array {
-    if ($mode!=='offline_proxy' || $configuration==='' || strlen($configuration)>1024) { return []; }
+    if (!in_array($mode,['offline_proxy','local_mmdb'],true) || $configuration==='' || strlen($configuration)>1024) { return []; }
     $entries=explode(',',$configuration);
     if (count($entries)>16) { return []; }
     $peers=[];
@@ -35,16 +35,94 @@ function phurl_country_code(mixed $value): ?string {
 }
 
 function phurl_proxy_country(array $server, string $mode, string $configuration): string {
-    $peers=phurl_country_proxy_peers($mode,$configuration);
+    $peers=$mode==='offline_proxy' ? phurl_country_proxy_peers($mode,$configuration) : [];
     $source=phurl_country_peer($server['REMOTE_ADDR']??null);
     if ($source===null || !in_array($source,$peers,true)) { return 'Unknown'; }
     return phurl_country_code($server['HTTP_X_PHURL_COUNTRY']??null)??'Unknown';
 }
 
+// Resolve only the immediate transport IP unless exact proxy peers are opted in.
+// A trusted proxy must append/replace X-Forwarded-For, or overwrite the chosen
+// single-IP header. All other client-supplied forwarding headers are ignored.
+function phurl_country_client_ip(array $server, string $configuration, string $header): ?string {
+    $remote=phurl_country_peer($server['REMOTE_ADDR']??null);
+    if ($remote===null) { return null; }
+    $peers=phurl_country_proxy_peers('local_mmdb',$configuration);
+    if ($configuration!=='' && $peers===[]) { return null; }
+    if (!in_array($remote,$peers,true)) { return inet_ntop(hex2bin($remote))?:null; }
+    if (!in_array($header,['x-forwarded-for','x-real-ip','cf-connecting-ip'],true)) { return null; }
+    $key='HTTP_'.strtoupper(str_replace('-','_',$header));
+    $value=$server[$key]??null;
+    if (!is_string($value) || $value==='' || strlen($value)>1024) { return null; }
+    $parts=explode(',',$value);
+    if (count($parts)>16 || ($header!=='x-forwarded-for' && count($parts)!==1)) { return null; }
+    $addresses=[];
+    foreach ($parts as $part) {
+        $address=phurl_country_peer(trim($part,' '));
+        if ($address===null) { return null; }
+        $addresses[]=$address;
+    }
+    foreach (array_reverse($addresses) as $address) {
+        if (!in_array($address,$peers,true)) { return inet_ntop(hex2bin($address))?:null; }
+    }
+    return null;
+}
+
+function phurl_country_database_path(string $path): ?string {
+    // Configuration is operator controlled; only ordinary local files are allowed.
+    if ($path==='' || strlen($path)>4096 || str_contains($path,"://") || str_contains($path,"\0")) { return null; }
+    if (!str_starts_with($path,'/') && !preg_match('~^[A-Za-z]:[\\\\/]~D',$path)) { return null; }
+    $real=realpath($path);
+    if ($real===false || !is_file($real) || !is_readable($real)) { return null; }
+    $size=filesize($real);
+    return $size!==false && $size>0 && $size<=256*1024*1024 ? $real : null;
+}
+
+function phurl_country_reader_available(): bool {
+    if (!class_exists(\MaxMind\Db\Reader::class)) {
+        foreach (['/opt/phurl/vendor/autoload.php',dirname(__DIR__).'/vendor/autoload.php'] as $autoload) {
+            if (is_file($autoload)) { require_once $autoload; break; }
+        }
+    }
+    return class_exists(\MaxMind\Db\Reader::class);
+}
+
+function phurl_local_country(array $server, string $database, string $peers, string $header='x-forwarded-for'): string {
+    $ip=phurl_country_client_ip($server,$peers,$header);
+    if ($ip===null || filter_var($ip,FILTER_VALIDATE_IP,FILTER_FLAG_GLOBAL_RANGE)===false) { return 'Unknown'; }
+    try {
+        $path=phurl_country_database_path($database);
+        if ($path===null || !phurl_country_reader_available()) { return 'Unknown'; }
+        $reader=new \MaxMind\Db\Reader($path);
+        try {
+            $record=$reader->get($ip);
+            if (!is_array($record)) { return 'Unknown'; }
+            return phurl_country_code($record['country']['iso_code']??null)??'Unknown';
+        } finally { $reader->close(); }
+    } catch (\Throwable) {
+        // Keep redirects available. Do not log visitor addresses, records or paths.
+        return 'Unknown';
+    }
+}
+
 function phurl_country_attribution_enabled(): bool {
-    return phurl_country_proxy_peers(getenv('PHURL_COUNTRY_SOURCE')?:'',getenv('PHURL_COUNTRY_TRUSTED_PEERS')?:'')!==[];
+    $mode=getenv('PHURL_COUNTRY_SOURCE')?:'';
+    $peers=getenv('PHURL_COUNTRY_TRUSTED_PEERS')?:'';
+    if ($mode==='local_mmdb') {
+        try {
+            return ($peers==='' || phurl_country_proxy_peers($mode,$peers)!==[])
+                && phurl_country_database_path(getenv('PHURL_COUNTRY_DB')?:'')!==null
+                && phurl_country_reader_available();
+        } catch (\Throwable) { return false; }
+    }
+    return phurl_country_proxy_peers($mode,$peers)!==[];
 }
 
 function phurl_click_country(array $server): string {
-    return phurl_proxy_country($server,getenv('PHURL_COUNTRY_SOURCE')?:'',getenv('PHURL_COUNTRY_TRUSTED_PEERS')?:'');
+    $mode=getenv('PHURL_COUNTRY_SOURCE')?:'';
+    $peers=getenv('PHURL_COUNTRY_TRUSTED_PEERS')?:'';
+    if ($mode==='local_mmdb') {
+        return phurl_local_country($server,getenv('PHURL_COUNTRY_DB')?:'',$peers,getenv('PHURL_COUNTRY_CLIENT_HEADER')?:'x-forwarded-for');
+    }
+    return phurl_proxy_country($server,$mode,$peers);
 }

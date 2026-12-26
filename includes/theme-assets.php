@@ -1,19 +1,29 @@
 <?php
-// Only built-in, publicly served theme resources are eligible for fingerprinting.
-function phurl_theme_asset(string $name): array {
-    $assets = [
-        'style' => ['style.css', 'text/css; charset=UTF-8'],
-        'script' => ['phurl.js', 'text/javascript; charset=UTF-8'],
-    ];
-    if (!isset($assets[$name])) throw new InvalidArgumentException('Unknown theme asset.');
-    [$filename, $type] = $assets[$name];
-    $file = __DIR__.'/themes/default/'.$filename;
+require_once __DIR__.'/theme-registry.php';
+
+// The selected theme supplies CSS only. Shared script and markup remain invariant.
+function phurl_theme_asset(string $name, string $id = 'default'): ?array {
+    if ($name === 'style') {
+        $themes = phurl_themes();
+        if (!isset($themes[$id])) return null;
+        $file = $themes[$id]['style'];
+        $type = 'text/css; charset=UTF-8';
+        $stem = 'style';
+        $extension = 'css';
+    } elseif ($name === 'script' && $id === 'default') {
+        $file = __DIR__.'/themes/default/phurl.js';
+        $type = 'text/javascript; charset=UTF-8';
+        $stem = 'phurl';
+        $extension = 'js';
+        if (is_link($file) || !is_file($file) || !is_readable($file)) return null;
+    } else {
+        return null;
+    }
     $hash = hash_file('sha256', $file);
-    if ($hash === false) throw new RuntimeException('Missing built-in theme asset.');
-    [$stem, $extension] = explode('.', $filename, 2);
+    if ($hash === false) return null;
     return [
         'file' => $file,
         'type' => $type,
-        'url' => '/includes/themes/default/'.$stem.'.'.$hash.'.'.$extension,
+        'url' => '/includes/themes/'.$id.'/'.$stem.'.'.$hash.'.'.$extension,
     ];
 }

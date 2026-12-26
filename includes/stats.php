@@ -22,6 +22,12 @@ $shortUrl=rtrim(get_phurl_option('site_url'),'/').$shortPath;
 ?>
 <section class="stats-panel" aria-labelledby="stats-title">
 <h3 id="stats-title">Statistics for <a href="<?php echo htmlspecialchars($shortPath,ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8'); ?>"><?php echo htmlspecialchars($shortUrl,ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8'); ?></a></h3>
+<div class="stats-copy">
+<label for="stats-copy-url">Short URL:</label>
+<input id="stats-copy-url" type="text" readonly value="<?php echo htmlspecialchars($shortUrl,ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8'); ?>">
+<button id="stats-copy-short" type="button" hidden>Copy short URL</button>
+<span id="stats-copy-message" role="status"></span>
+</div>
 <?php if ($link['password'] !== ''): ?><p class="stats-note">This URL is password protected. Only its owner can view statistics.</p><?php endif; ?>
 <p class="stats-destination"><strong>Long URL:</strong> <?php if (valid_destination($link['url'])): ?><a href="<?php echo htmlspecialchars($link['url'],ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8'); ?>" rel="noreferrer noopener"><?php echo htmlspecialchars($link['url'],ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8'); ?></a><?php else: ?><?php echo htmlspecialchars($link['url'],ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8'); ?><?php endif; ?></p>
 <div id="dynamicdiv" data-alias="<?php echo htmlspecialchars($alias,ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8'); ?>">
@@ -32,7 +38,7 @@ $shortUrl=rtrim(get_phurl_option('site_url'),'/').$shortPath;
 </div>
 <div class="stats-card">
 <h4>Regional statistics</h4>
-<p class="stats-note"><?php if (phurl_country_attribution_enabled()): ?>New clicks may include a coarse country estimate from an explicitly trusted local proxy; unavailable locations remain Unknown.<?php else: ?>Location is not recorded for new clicks. Historical region data, when present, is shown below.<?php endif; ?> No third-party chart services are used.</p>
+<p class="stats-note"><?php if (phurl_country_attribution_enabled()): ?>New clicks may include a coarse country estimate from a local country database (or explicitly configured compatible ingress); unavailable locations remain Unknown.<?php else: ?>Country lookup is not enabled or its database is unavailable. New clicks still count; their country will be Unknown. Historical region data, when present, is shown below.<?php endif; ?> No third-party chart services are used.</p>
 <p class="stats-note">Optional offline country datasets: <a href="https://db-ip.com/" rel="noreferrer">IP geolocation by DB-IP</a> and <a href="https://www.maxmind.com/" rel="noreferrer">GeoLite2 data created by MaxMind</a>. Estimates do not identify a person or precise location.</p>
 <?php if ($mapGeometry): ?>
 <figure id="stats-map-panel" class="stats-figure">

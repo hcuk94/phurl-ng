@@ -1,0 +1,38 @@
+/*
+ * Phurl Classic v2: the simple, left-aligned 750px layout from Phurl 2.4.2.
+ * Adapted from assets/default.css and assets/admin.css in that release;
+ * historical BSD notice: docs/Phurl-2.4.2-LICENSE.txt.
+ * Preserve modern authentication, CSRF, form semantics and later features.
+ */
+body { font: 13px "Trebuchet MS", sans-serif; color: #000; background: #fff; text-align: center; margin: 8px; }
+#container { width: 750px; max-width: 100%; margin: 0 auto; text-align: left; }
+#header { border: 0; margin: 0 0 12px; }
+#header #logo { float: none; margin: 0; }
+#header #logo h1 { font: bold 30px "Trebuchet MS", sans-serif; letter-spacing: 1px; padding: 0; margin: 0 0 10px; }
+#header #logo a { color: #000; }
+#header #slogan { display: block; float: none; margin: 0 0 8px; }
+#menu { display: flex; flex-wrap: wrap; gap: 2px; float: none; list-style: none; margin: 0; padding: 0; }
+#menu a, #menu > li > form > button { background: #eee; color: #000; }
+#menu a:hover, #menu > li > form > button:hover { background: #000; color: #fff; }
+#menu ul { z-index: 5; }
+#content { padding: 0; margin: 0; text-align: left; }
+h2 { font: bold 17px "Trebuchet MS", sans-serif; letter-spacing: 1px; padding: 0 0 2px; margin: 0 0 10px; border-bottom: 1px dotted #999; }
+#shorten { padding: 0; margin: 0 0 18px; text-align: left; }
+#shorten img { display: none; }
+.theme-shorten-heading, .theme-url-label { display: block; }
+.theme-url-label { font-weight: bold; margin-bottom: 3px; }
+#shorten #url-box { max-width: 100%; width: auto; margin: 0; border: 0; border-radius: 0; display: flex; align-items: center; gap: 4px; }
+#shorten #url-box #input { float: none; flex: 0 1 205px; min-width: 0; }
+#shorten #url-box #input input { box-sizing: border-box; width: 100%; height: auto; border: 1px solid #777; padding: 3px; margin: 0; font: inherit; }
+#shorten #url-box #button, #shorten #url-box #hbutton { float: none; flex: 0 0 auto; width: auto; border: 1px solid #777; border-radius: 0; padding: 3px 7px; font: inherit; }
+#shorten #url-box .clear { display: none; }
+#shorten #shorten-options { max-width: none; margin: 12px 0; }
+.shorten-choices, .entry-card, .stats-card, #shorten-result { border-radius: 0; border-color: #999; }
+#shorten-result { margin: 12px 0; background: #eee; max-width: 100%; }
+#bookmarklets { max-width: none; margin: 16px 0; padding: 5px; background: #eee; }
+#bookmarklets h3 { margin: 0 0 4px; }
+#panel, .user-admin { font: 14px Arial, sans-serif; margin: 0; }
+#url_list th, #url_list td, #user-list th, #user-list td { padding: 3px; background: #eee; border: 1px solid #fff; color: #000; }
+#url_list, #user-list { min-width: 620px; }
+#url_list th { font-weight: bold; }
+#footer { border: 0; margin-top: 16px; }

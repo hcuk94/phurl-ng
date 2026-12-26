@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 base=${BASE_URL:-http://localhost:8080}
-[[ "$base" = http://localhost:8080 || "$base" = http://localhost:18080 ]]
+[[ "$base" = http://localhost:8080 || "$base" = http://localhost:18080 || "$base" = http://127.0.0.1:18080 ]]
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 get_csrf() { sed -n 's/.*name="csrf-token" content="\([^"]*\)".*/\1/p' "$1" | head -1; }

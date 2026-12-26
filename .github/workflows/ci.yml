@@ -31,18 +31,27 @@ jobs:
       PHURL_ALLOW_MAILTO: "1"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: shivammathur/setup-php@db91e1a0e48e84637d325a7ee4d2677e146ceec4 # 2.36.0
+      - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
         with:
           php-version: ${{ matrix.php }}
           extensions: pdo_mysql, mbstring
           coverage: none
+      - name: Install and audit locked PHP dependencies
+        run: |
+          composer validate --no-check-publish
+          composer install --no-dev --no-interaction --no-scripts --no-plugins --prefer-dist
+          composer audit --locked
       - name: PHP syntax and JS syntax
         run: |
-          find . -type f \( -name '*.php' -o -name '*.inc' \) -print0 | xargs -0 -n1 php -l
+          find . -path ./vendor -prune -o -type f \( -name '*.php' -o -name '*.inc' \) -print0 | xargs -0 -n1 php -l
           node --check includes/themes/default/phurl.js
           test -z "$(git ls-files | grep -i -E '(^|/)jquery[^/]*\.js$' || true)"
           php tests/version.php
+          test -z "$(git ls-files admin/old.index.php includes/saltgen.php includes/geoip/ includes/check_url.txt includes/isoregion.php includes/style.css)"
           php tests/country-proxy.php
+          php tests/country-local.php
+          php tests/click-budget.php
+          php tests/theme-registry.php
           if [[ "$GITHUB_REF_TYPE" == tag ]]; then test "$GITHUB_REF_NAME" = "v$(tr -d '\n' < VERSION)"; fi
       - name: Initialize database and run security smoke
         run: |
@@ -59,6 +68,9 @@ jobs:
           for i in {1..10}; do curl -fsS http://127.0.0.1:8080/ > /tmp/phurl-home && break || sleep 1; done
           grep -q 'Shorten' /tmp/phurl-home
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/phurl3db.sql)" = 404
+          for path in admin/old.index.php includes/saltgen.php includes/geoip/download.php includes/geoip/geoip.inc includes/check_url.txt includes/isoregion.php includes/style.css images/form_bg.jpg; do
+            test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/$path)" = 404
+          done
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/api/create.php)" = 405
           test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:8080/api/create.php)" = 403
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/missing)" = 404
@@ -73,7 +85,9 @@ jobs:
           bash tests/admin-users.sh
           bash tests/reset.sh
       - name: Trusted local country attribution (synthetic loopback peers)
-        run: bash tests/country-proxy-http.sh
+        run: |
+          bash tests/country-proxy-http.sh
+          bash tests/country-local-http.sh
       - name: Server error log
         if: failure()
         run: tail -100 /tmp/phurl-server.log || true
@@ -112,6 +126,9 @@ jobs:
           BASE_URL=http://localhost:18080 bash tests/admin-users.sh
           PHURL_CONCURRENCY_TEST=1 BASE_URL=http://localhost:18080 bash tests/concurrency.sh
           test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:18080/phurl3db.sql)" = 404
+          for path in admin/old.index.php includes/saltgen.php includes/geoip/download.php includes/geoip/geoip.inc includes/check_url.txt includes/isoregion.php includes/style.css images/form_bg.jpg; do
+            test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:18080/$path)" = 404
+          done
           test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:18080/includes/config.php)" = 404
           test "$(docker compose exec -T app id -u)" != 0
           test "$(docker inspect -f '{{.HostConfig.ReadonlyRootfs}}' "$(docker compose ps -q app)")" = true
@@ -120,11 +137,22 @@ jobs:
           test -z "$(docker port "$(docker compose ps -q app)")"
           test -z "$(docker port "$(docker compose ps -q db)")"
           test "$(docker port "$(docker compose ps -q web)" 8080/tcp)" = 127.0.0.1:18080
+      - name: Local country lookup through supported Nginx/PHP-FPM
+        run: bash tests/country-local-container.sh
+      - name: Bound analytics under concurrent traffic and database contention
+        run: bash tests/click-budget-http.sh
       - name: Real browser over isolated HTTPS
         run: |
           docker compose exec -T -e PHURL_TEST_RELEASE_CACHE=1 app php < tests/release-cache-fixture.php
           docker compose exec -T app php -r 'require "/var/www/html/includes/config.php"; require "/var/www/html/includes/functions.php"; db_connect(); db_query("UPDATE ".DB_PREFIX."options SET value=? WHERE `option`=?", ["https://localhost:18443","site_url"]);'
-          PHURL_TEST_RELEASE_CACHE=1 node tests/browser.mjs
+          PHURL_TEST_RELEASE_CACHE=1 PHURL_THEME_SCREENSHOTS="$RUNNER_TEMP/theme-screenshots" node tests/browser.mjs
+      - name: Upload synthetic theme screenshots for visual review
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: synthetic-theme-screenshots
+          path: ${{ runner.temp }}/theme-screenshots
+          retention-days: 7
+          if-no-files-found: error
       - name: Enforce local reputation policy in isolated containers
         run: PHURL_REPUTATION_TEST=1 BASE_URL=http://localhost:18080 bash tests/reputation-http.sh
       - name: Isolated application diagnostics

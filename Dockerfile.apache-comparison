@@ -1,3 +1,8 @@
+FROM composer:2@sha256:e9b7acaf51666397cca0df2e570b7e1bf01a3bb8154737244025b6e215baaa0e AS country-deps
+WORKDIR /build
+COPY composer.json composer.lock ./
+RUN composer install --no-dev --no-interaction --no-scripts --no-plugins --prefer-dist --classmap-authoritative
+
 FROM php:8.4-apache-trixie@sha256:1811802e779f3f1926156ff8d1b299437cc161cd8272c2db0144bb79273fcff9
 RUN apt-get update && apt-get upgrade -y --no-install-recommends && \
     docker-php-ext-install -j2 pdo_mysql && \
@@ -6,19 +11,21 @@ RUN apt-get update && apt-get upgrade -y --no-install-recommends && \
     sed -i 's/^Listen 80$/Listen 8080/' /etc/apache2/ports.conf
 COPY --chmod=0644 docker/phurl.conf /etc/apache2/sites-available/000-default.conf
 COPY --chmod=0644 docker/php.ini /usr/local/etc/php/conf.d/phurl.ini
+COPY --from=country-deps /build/vendor /opt/phurl/vendor
+COPY --chmod=0444 composer.lock /opt/phurl/composer.lock
 WORKDIR /var/www/html
 COPY index.php go.php password.php password_reset.php update_url.php report.php ./
 COPY --chmod=0444 VERSION ./VERSION
 COPY admin/ admin/
 COPY api/ api/
-COPY includes/config.php includes/UrlPolicy.php includes/country-attribution.php includes/DestinationReputation.php includes/functions.php includes/version.php includes/stats.php includes/stats-geography.php includes/dynstats.php includes/theme-assets.php includes/theme-asset.php includes/
+COPY includes/config.php includes/UrlPolicy.php includes/country-attribution.php includes/DestinationReputation.php includes/ClickBudget.php includes/functions.php includes/version.php includes/stats.php includes/stats-geography.php includes/dynstats.php includes/theme-registry.php includes/theme-assets.php includes/theme-asset.php includes/
 COPY includes/data/world-countries.json includes/data/world-countries.json
-COPY includes/themes/default/header.php includes/themes/default/footer.php includes/themes/default/phurl.js includes/themes/default/style.css includes/themes/default/enter-url-here.png includes/themes/default/
-COPY includes/themes/default/forms/shorten.php includes/themes/default/forms/
+COPY includes/themes/ includes/themes/
 COPY images/ images/
 COPY --chmod=0444 .well-known/security.txt .well-known/security.txt
 COPY scripts/create-admin.php /opt/phurl/create-admin.php
 COPY scripts/migrate.php /opt/phurl/migrate.php
+COPY scripts/schema/ /opt/phurl/schema/
 COPY scripts/check-releases.php /opt/phurl/check-releases.php
 COPY scripts/report-retention.php /opt/phurl/report-retention.php
 # Keep the initializer outside the HTTP document root.
