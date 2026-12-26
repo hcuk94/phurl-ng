@@ -1,0 +1,115 @@
+# Private development-preview walkthrough
+
+Use this rehearsal to demonstrate a reviewed Phurl-ng development preview, not
+a live customer service. [Production release sign-off](https://github.com/hcuk94/phurl-ng/issues/57)
+is separate. Do not expose a preview publicly or use real customer URLs,
+credentials, analytics, historic databases or mail/reputation services.
+
+## Prepare and rehearse
+
+- Pick a specific commit or preview tag whose **exact** CI and security results
+  have been reviewed. Record `git rev-parse HEAD`, `cat VERSION`, the
+  [Actions run links](https://github.com/hcuk94/phurl-ng/actions), and the
+  image IDs used in the rehearsal. Do not pull newer code in the middle of a
+  demonstration. A green PR is not proof that a different merged revision
+  is green.
+- Follow the [expanded local quickstart](deployment.md#expanded-local-quickstart)
+  on a trusted test machine. Use a fresh checkout, independent secrets and a
+  distinct Compose project. For example, set
+  `demo_project="phurl-preview-$(date +%s)"` in Bash, ensure that name has no
+  existing containers or volumes, and add `-p "$demo_project"` to **every**
+  Compose command in the quickstart and this rehearsal. Use an unused local
+  port, private TLS proxy and trusted local hostname; keep both listeners
+  loopback-only. Confirm the browser's TLS chain, not a certificate-warning
+  bypass. Do not reuse or remove another project's volumes.
+- Keep anonymous shortening and registration disabled (the default) and
+  leave optional mail, country attribution and destination reputation off
+  unless intentionally rehearsing them. For an offline-friendly review,
+  set `PHURL_RELEASE_CHECK=0` before building/starting the app; this disables
+  the optional outbound release check. Images and locked dependencies must
+  already have been built/obtained as described in the deployment guide.
+- Bootstrap a disposable administrator as in the quickstart. Sign in before
+  screen sharing; do not display credentials, tokens, configuration secrets
+  or private browser sessions. Use a separate clean/incognito browser
+  profile for the signed-out visitor.
+- Check `docker compose -p "$demo_project" ps`, verify the private HTTPS
+  homepage, and rehearse every step below against this exact stack. A
+  separate synthetic landing page on another trusted local HTTPS origin can
+  be used as the destination for a live browser redirect, if already set up
+  and verified; otherwise use the reserved example hostname below and inspect
+  the redirect without following it.
+
+## Six-minute product walkthrough
+
+| Step | Action | What to verify/show |
+| --- | --- | --- |
+| 1. Access | In the signed-out browser, open the shortener; return to the already signed-in account. | Guests can follow active links, but cannot create links under the default policy. The account sees the shortening form. |
+| 2. Shorten | Enter `https://destination.example.invalid/preview`, expand **Shortening options**, select a custom alias such as `walkthrough-public`, then **Shorten**. Choose a new alias if repeating. | The result displays both URLs and a character-count comparison; **Copy** copies the short URL or selects it if clipboard access is denied. |
+| 3. Redirect and analytics | Use the local-only curl commands below, then open **View Stats** or add a trailing `-` to the short path. Refresh stats after the requests. | HTTP 302 to the exact destination; the HEAD adds no clicks, three successful GETs add three. The local chart and map render, and Unknown is expected for clicks while country attribution is disabled. |
+| 4. Protected link | Create a different synthetic link, `walkthrough-protected`, with a new 12–512-byte private test password and future UTC expiry in **Optional link protection** before shortening. Open its short URL and stats path signed out, without entering the password. Show owner stats and its expiry from the signed-in profile. | Visitor gets a password challenge; protected stats are owner-only. The owner can change or remove expiry and protection. An expired, undeleted link can be recovered with Edit expiry in My URLs. Never imply protection encrypts the stored destination. |
+| 5. Appearance and administration | Toggle dark mode and switch to a narrow browser window. In **My Account → My URLs**, find the test alias, inspect its stats and demonstrate deletion only if using a sacrificial alias. Show the site's administrator-only management pages from the disposable administrator profile. | Search and responsive UI; deletion is confirmed and the deleted alias remains reserved. The administrative URL listing can expose protected link destinations to administrators. Do not change live roles or data. |
+| 6. Abuse and integrations | Explain the optional local DNS-host denylist and account/guest/instance rate limits. If rehearsed, use a separately configured synthetic denied host to show a rejected creation. Show the **Developer** page and [API guide](api.md) without generating or displaying a secret during screen sharing. | Local policy blocks configured DNS hosts, not arbitrary malicious content. Bearer API supports creating a link and reading stats; it does not yet offer a full CRUD API. |
+
+### Deterministic click example
+
+Use a freshly created, unprotected alias and the trusted private HTTPS origin
+from your test deployment. Configure curl's CA trust as in the deployment
+guide, including `--cacert /path/to/test-ca.pem` if required. Do **not**
+follow the redirects or use `-k`.
+
+```bash
+origin='https://short.example.invalid'
+alias='walkthrough-public'
+# First check the owner's initial count; it should be zero on a fresh link.
+curl -q --noproxy '*' --silent --show-error --head "$origin/$alias"
+for _ in 1 2 3; do
+  curl -q --noproxy '*' --silent --show-error --output /dev/null \
+    --write-out '%{http_code} %{redirect_url}\n' "$origin/$alias"
+done
+```
+
+Expect HEAD and all three GETs to return 302 and the chosen synthetic
+destination, without making a request to that destination. The count should
+increase by three, assuming no other requests and an unsaturated analytics
+write budget. Counts are aggregates, not unique visitors; do not label them
+as people. If geography is enabled, follow the
+[offline country attribution guide](country-attribution.md) and explain
+that the data is an estimate, not a live visitor location. Do not pretend
+a synthetic map is real analytics.
+
+See [API and browser behavior](api.md), [rate limits](rate-limits.md) and
+[local destination policy](local-reputation.md) for exact boundaries and
+configuration. Do not open external link destinations from a review screen.
+
+## Go/no-go and fallback
+
+Before the walkthrough, confirm the exact candidate has green relevant
+PHP, HTTP/browser, migration, backup/restore, concurrency and supported
+container security checks. Inspect actual findings rather than treating
+a successful upload as a clean scan. Confirm local login, shortening,
+the public redirect, password challenge, copy, stats and signed-out
+restrictions. Rehearse optional functionality independently and omit it
+if not verified.
+
+If any core step fails, do not improvise a code update, expose the test site
+or relax security controls. Use a previously verified isolated candidate
+or screenshots captured in the same successful rehearsal, identify the
+revision shown, and clearly label any fallback. If necessary, present the
+current test evidence and roadmap instead of a broken demonstration.
+
+Pending features should be described as planned until merged and verified:
+[local QR generation](https://github.com/hcuk94/phurl-ng/pull/143),
+[automatic reputation checks](https://github.com/hcuk94/phurl-ng/issues/30),
+[moderation and abuse reporting](https://github.com/hcuk94/phurl-ng/issues/32),
+[independent analytics privacy](https://github.com/hcuk94/phurl-ng/issues/36),
+[expanded link-management API](https://github.com/hcuk94/phurl-ng/issues/107),
+and [registry distribution](https://github.com/hcuk94/phurl-ng/issues/39).
+A demo alone is not production qualification: governance, release artifact
+integrity, migrations, backup/restore and supported deployment sign-off still
+require the review described in [release readiness](https://github.com/hcuk94/phurl-ng/issues/57).
+
+When finished, stop only the confirmed disposable demo project with
+`docker compose -p "$demo_project" down` (without `-v`), remove its
+temporary browser profiles and revoke/discard its disposable credentials
+appropriately; retain the exact-revision rehearsal record without secrets. Never use live accounts
+or share the preview on a public hostname.
