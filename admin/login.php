@@ -89,30 +89,23 @@ if (isset($_POST['form']) && $_POST['form'] == "login") {
 			$_ERROR[] = "Please complete the whole form.<br />";
 		}
 	} else {
-		//$_ERROR[]
-		// Check if the username or email is already know to us
-		$db_result = db_query("SELECT id,uname,email FROM ".DB_PREFIX."users WHERE `uname`=? OR `email`=?;", [$uname, $email]);
-		if ($db_result != false && db_num_rows($db_result) != 0) {
-			while ($db_row = db_fetch_assoc($db_result)) {
-				$takenUname = $db_row['uname'];
-				$takenEmail = $db_row['email'];
-				if ($takenUname === $uname) {
-					$_ERROR[] = "The selected username is already taken, plase choose another one.<br />";
-				}
-				if ($takenEmail == $email) {
-					$_ERROR[] = "The selected email address is already in our database, please choose another one.<br />";
-				}
-			}
-		} else {
-			$customSalt = '';
-			$passwordNew = hashPassword($password, $customSalt);
-//			echo $password."-".$passwordNew."\n";
-			$apiKey = apiKeyGen(32);
-			$db_result = db_query("INSERT INTO ".DB_PREFIX."users (uname, fname, lname, email, password, apikey, salt) VALUES (?, ?, ?, ?, ?, ?, ?)", [$uname, $fname, $lname, $email, $passwordNew, $apiKey, $customSalt]) or db_die(__FILE__, __LINE__, db_error());
-			$_ERROR[] = "Your account has been created, you can now login.";
-?>
-<?php
-		}
+        // Keep the public response and password hashing the same for all
+        // valid submissions. Let the database enforce uniqueness atomically.
+        $passwordNew = hashPassword($password);
+        $apiKey = apiKeyGen(32);
+        try {
+            $registration = $pdo->prepare("INSERT INTO ".DB_PREFIX."users (uname, fname, lname, email, password, apikey, salt) VALUES (?, ?, ?, ?, ?, ?, ?)");
+            $registration->execute([$uname, $fname, $lname, $email, $passwordNew, $apiKey, '']);
+        } catch (PDOException $e) {
+            // MariaDB unique-key conflicts include concurrent registrations.
+            // Never disclose SQL messages, identifiers or submitted values.
+            if (($e->errorInfo[0] ?? '') !== '23000' || (int)($e->errorInfo[1] ?? 0) !== 1062) {
+                error_log('Phurl registration database error SQLSTATE '.(string)$e->getCode());
+                db_die(__FILE__, __LINE__, '');
+            }
+            error_log('Phurl registration not created: uniqueness constraint.');
+        }
+        $_ERROR[] = "If your registration details were available, your account has been created. Try signing in or use password recovery if needed.";
 	}
 } 
 ?>
