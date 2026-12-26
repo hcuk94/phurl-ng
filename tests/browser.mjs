@@ -187,8 +187,8 @@ try {
   await waitFor("location.pathname==='/browser-test-' && document.body.textContent.includes('Statistics for')");
   assert.equal(await evaluate("document.querySelector('#stats-copy-url').readOnly && document.querySelector('#stats-copy-url').labels.length===1"),true,'Statistics has a labelled, manually copyable short URL');
   await verifyShortCopy('#stats-copy-short','#stats-copy-url','#stats-copy-message');
-  assert.equal(await evaluate("Number(document.querySelector('#stats-total').textContent)===0 && !document.querySelector('#stats-empty').hidden && document.querySelector('#stats-regions tbody')!==null"),true);
-  assert.equal(await evaluate("document.querySelectorAll('#stats-world-map path').length===177 && !document.querySelector('#stats-map-empty').hidden && !document.querySelector('#stats-pie-empty').hidden"),true,'Local map and honest zero state');
+  assert.equal(await evaluate("Number(document.querySelector('#stats-total').textContent)===0 && !document.querySelector('#stats-empty').hidden && document.querySelector('#stats-geography')===null"),true);
+  assert.equal(await evaluate("!document.querySelector('#stats-world-map') && !document.querySelector('#stats-pie-panel') && !document.querySelector('#stats-regions') && !document.body.textContent.includes('Optional offline country datasets')"),true,'Default-off geography is absent, not an empty dashboard');
   // Check every built-in presentation for both empty and known-country data.
   // Switching with the real administrator form also keeps the normal asset
   // loading path (fingerprinted styles/scripts), rather than constructing HTML.
@@ -199,22 +199,22 @@ try {
       assert.ok(select.result.objectId);
       await call('Runtime.callFunctionOn',{objectId:select.result.objectId,functionDeclaration:"function(theme){this.value=theme;this.form.querySelector('input[type=submit]').click();}",arguments:[{value:theme}],returnByValue:true});
       await waitFor("document.body.dataset.theme==="+JSON.stringify(theme)+" && document.querySelector('#theme-select').value==="+JSON.stringify(theme));
-      await navigate('/browser-test-',"location.pathname==='/browser-test-' && document.body.dataset.theme==="+JSON.stringify(theme)+" && document.querySelector('#stats-world-map')!==null");
+      await navigate('/browser-test-',"location.pathname==='/browser-test-' && document.body.dataset.theme==="+JSON.stringify(theme)+" && document.querySelector('#stats-total')!==null");
       await waitFor("performance.getEntriesByType('resource').some(entry=>new URL(entry.name).pathname==='/includes/dynstats.php')");
-      assert.equal(await evaluate("document.querySelectorAll('#stats-world-map path').length===177 && "+(populated?"document.querySelector('#stats-world-map [data-country=GB]').classList.contains('stats-map-5') && document.querySelectorAll('#stats-pie .stats-pie-slice').length>0 && document.querySelector('#stats-map-empty').hidden":"Number(document.querySelector('#stats-total').textContent)===0 && !document.querySelector('#stats-map-empty').hidden && !document.querySelector('#stats-pie-empty').hidden")),true,'Bundled SVG geography and charts in '+theme+' ('+(populated?'populated':'empty')+')');
+      assert.equal(await evaluate((populated?"document.querySelectorAll('#stats-world-map path').length===177 && document.querySelector('#stats-world-map [data-country=GB]').classList.contains('stats-map-5') && document.querySelectorAll('#stats-pie .stats-pie-slice').length>0 && document.querySelector('#stats-map-empty').hidden":"Number(document.querySelector('#stats-total').textContent)===0 && !document.querySelector('#stats-geography')")),true,'Appropriate regional presentation in '+theme+' ('+(populated?'historical data':'default-off')+')');
       await originGuard.checkPage(evaluate,'stats '+theme);
     }
   }
   await verifyStatsThemes(false);
   await call('Emulation.setDeviceMetricsOverride',{width:375,height:812,deviceScaleFactor:1,mobile:true});
   await waitFor("innerWidth===375");
-  assert.equal(await evaluate("document.documentElement.scrollWidth<=innerWidth && document.querySelector('#stats-world-map').getBoundingClientRect().right<=innerWidth && document.querySelector('#stats-copy-url').getBoundingClientRect().right<=innerWidth && document.querySelector('#stats-copy-short').getBoundingClientRect().right<=innerWidth"),true,'Responsive local map and copy controls');
+  assert.equal(await evaluate("document.documentElement.scrollWidth<=innerWidth && document.querySelector('#stats-copy-url').getBoundingClientRect().right<=innerWidth && document.querySelector('#stats-copy-short').getBoundingClientRect().right<=innerWidth"),true,'Responsive total and copy controls');
   await themeScreenshot('light-stats-mobile');
   await call('Emulation.clearDeviceMetricsOverride');
   const redirect=await originGuard.observeManualRedirect(evaluate,'/browser-test','https://example.org/browser-fixture');
   assert.equal(redirect,'opaqueredirect');
-  await waitFor("Number(document.querySelector('#stats-total').textContent)>0 && document.querySelector('#stats-regions progress') !== null && document.querySelector('#stats-regions tbody').textContent.includes('Unknown')");
-  assert.equal(await evaluate("document.querySelector('#stats-pie-legend').textContent.includes('Unknown') && !document.querySelector('#stats-map-empty').hidden"),true,'Unknown clicks contribute to pie but not map');
+  await waitFor("Number(document.querySelector('#stats-total').textContent)>0");
+  assert.equal(await evaluate("!document.querySelector('#stats-geography') && document.querySelector('#stats-empty').hidden"),true,'Total clicks still refresh when geography is absent');
   // Only the synthetic browser fixture in a disposable GitHub runner can seed country rows.
   assert.equal(process.env.GITHUB_ACTIONS,'true');
   let fixtureExec=['compose','exec','-T','app'];
@@ -229,8 +229,10 @@ try {
     fixtureExec=['exec',fixture];
   }
   execFileSync('docker',[...fixtureExec,'php','-r', `require "/var/www/html/includes/config.php"; require "/var/www/html/includes/functions.php"; db_connect(); if(get_phurl_option("site_url")!=="https://localhost:18443") exit(1); $link=db_fetch_assoc(db_query("SELECT u.code FROM ".DB_PREFIX."urls u JOIN ".DB_PREFIX."users a ON u.api=a.apiKey WHERE BINARY u.alias=? AND u.url=? AND a.uname=? AND a.email=?",["browser-test","https://example.org/browser-fixture","testadmin","admin@example.invalid"])); if(!$link) exit(1); foreach(["GB"=>5,"FR"=>3,"US"=>2,"DE"=>2,"ES"=>1,"IT"=>1] as $country=>$clicks) db_query("INSERT INTO ".DB_PREFIX."stats (alias,country,clicks) VALUES (?,?,?)",[$link["code"],$country,$clicks]);`],{stdio:'ignore'});
+  await navigate('/browser-test-',"document.querySelector('#stats-world-map')!==null");
   await waitFor("document.querySelector('#stats-world-map [data-country=GB]').classList.contains('stats-map-5') && document.querySelector('#stats-world-map [data-country=FR]').classList.contains('stats-map-3') && document.querySelector('#stats-countries').textContent.includes('GB') && document.querySelector('#stats-pie-legend').textContent.includes('FR')");
   assert.equal(await evaluate("!document.querySelector('#stats-map-empty').hidden"),false,'Known synthetic location highlights map');
+  assert.equal(await evaluate("document.querySelector('#stats-geography').textContent.includes('Recorded historical country estimates only')"),true,'Stored country aggregates remain available without misleading collection claims');
   await verifyStatsThemes(true);
   await evaluate("document.querySelector('#colour-mode-toggle').click()");
   await waitFor("document.documentElement.dataset.colourMode==='dark'");
@@ -240,7 +242,7 @@ try {
   await themeScreenshot('dark-stats-desktop');
   await call('Emulation.setDeviceMetricsOverride',{width:375,height:812,deviceScaleFactor:1,mobile:true});
   await waitFor("innerWidth===375 && document.readyState==='complete'");
-  assert.equal(await evaluate("document.documentElement.scrollWidth<=innerWidth && document.querySelector('#stats-copy-short').getBoundingClientRect().right<=innerWidth"),true,'Dark statistics copy controls fit mobile');
+  assert.equal(await evaluate("document.documentElement.scrollWidth<=innerWidth && document.querySelector('#stats-world-map').getBoundingClientRect().right<=innerWidth && document.querySelector('#stats-copy-short').getBoundingClientRect().right<=innerWidth"),true,'Dark statistics map and copy controls fit mobile');
   await themeScreenshot('dark-stats-mobile');
   await call('Emulation.setDeviceMetricsOverride',{width:1280,height:1100,deviceScaleFactor:1,mobile:false});
   await waitFor("innerWidth===1280");
