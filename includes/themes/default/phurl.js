@@ -262,6 +262,9 @@ document.addEventListener('DOMContentLoaded', () => {
                 const messages = {'01':'Enter a web address.','02':'Enter a supported destination URL.','04':'You cannot shorten an address from this site.','05':'Choose a valid shortening option and alias.','06':'This alias is already reserved.','08':'Sign in to shorten a URL; anonymous creation may be disabled.','11':'Shortening limit reached. Please try again later.'};
                 messages['12']='Destination unavailable under the site safety policy.';
                 messages['13']='Link safety checks unavailable. Please try again later.';
+                messages['17']='Unable to allocate a short URL at the moment. Please try again later.';
+                // An older server may use 06 for this operational failure.
+                if (reply.status===503 && result.error?.[0]==='06') throw new Error(messages['17']);
                 throw new Error(settingsMessages[result.error?.[0]] || messages[result.error?.[0]] || (reply.status===403 ? 'Request expired. Reload the page and try again.' : 'Unable to shorten URL. Please try again.'));
             }
             const parsed = new URL(result.url);
