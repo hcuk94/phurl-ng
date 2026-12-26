@@ -185,6 +185,9 @@ YAML
   "${comp[@]}" exec -T app php /opt/phurl/check-releases.php | grep -F 'Unable to check GitHub'
   bash tests/admin-links.sh
   bash tests/moderation.sh
+  bash tests/reports.sh
+  "${comp[@]}" exec -T app php < tests/report-counter-check.php
+  "${comp[@]}" exec -T app php < tests/report-retention.php
   "${comp[@]}" exec -T app php < tests/admin-users-fixture.php
   bash tests/admin-users.sh
   PHURL_CONCURRENCY_TEST=1 bash tests/concurrency.sh
@@ -328,7 +331,7 @@ YAML
   "${comp[@]}" exec -T app php /opt/phurl/migrate.php --check
   verify_retained_behavior
   echo 'Forward rehearsal: exact FPM/web/DB, same volume, isolated back network, complete DB digest and retained protections.'
-  printf 'Native FPM/nginx HTTP, quota/concurrency, local reputation, route isolation, attribution, schema readiness, moderation, permissions, image identity and same-volume transition/reversal checks passed.\n' > "$report/smoke.txt"
+  printf 'Native FPM/nginx HTTP, quota/concurrency, local reputation, route isolation, attribution, schema readiness, moderation and report lifecycle/retention, permissions, image identity and same-volume transition/reversal checks passed.\n' > "$report/smoke.txt"
   ;;
  gate)
   # Distinct scopes; independently report every candidate even if one blocks.

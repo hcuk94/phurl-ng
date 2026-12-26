@@ -148,6 +148,19 @@ if [[ -f report.php || -f admin/reports.php ]]; then
   equal "$(status -b "$cookie" --data-urlencode "csrf=$csrf" -d "id=$report_id&action=review&confirm=yes&reason=backup-review-fixture" "$base/admin/reports.php")" 303
   equal "$(status -b "$cookie" --data-urlencode "csrf=$csrf" -d "id=$report_id&action=resolve&confirm=yes&reason=backup-resolve-fixture" "$base/admin/reports.php")" 303
   equal "$(status "$base/backup-quarantined")" 404
+  if [[ -f scripts/report-retention.php ]]; then
+    # A second, old synthetic resolved case is exported and explicitly pruned.
+    # Keep the first current resolved report to verify its database audit after restore.
+    printf "INSERT INTO phurl_abuse_reports (link_id,category,details,created_at,status,reviewed_by,reviewed_at,review_reason,resolved_by,resolved_at,resolve_reason) SELECT link_id,'other','backup-archive-fixture',UTC_TIMESTAMP()-INTERVAL 100 DAY,'resolved',reviewed_by,UTC_TIMESTAMP()-INTERVAL 100 DAY,'backup-archive-review',resolved_by,UTC_TIMESTAMP()-INTERVAL 91 DAY,'backup-archive-resolution' FROM phurl_abuse_reports WHERE report_id=%s;\n" "$report_id" | db_client src query
+    src exec -T app mkdir -m 700 /tmp/report-retention-fixture
+    src exec -T app php /opt/phurl/report-retention.php --archive 90 /tmp/report-retention-fixture/archive.json
+    src exec -T app cat /tmp/report-retention-fixture/archive.json > "$scratch/report-archive.json"
+    chmod 600 "$scratch/report-archive.json"
+    node -e 'const a=JSON.parse(require("fs").readFileSync(process.argv[1])); if(a.rows.length!==1 || a.rows[0].details!=="backup-archive-fixture" || a.rows[0].review_reason!=="backup-archive-review" || a.rows[0].resolve_reason!=="backup-archive-resolution") process.exit(1)' "$scratch/report-archive.json"
+    src exec -T app php /opt/phurl/report-retention.php --prune /tmp/report-retention-fixture/archive.json --confirm-verified-backup-and-archive
+    test "$(printf "SELECT COUNT(*) FROM phurl_abuse_reports WHERE details='backup-archive-fixture';\n" | db_client src query)" = 0
+    echo 'Resolved archive preserved full audit independently before pruning; remaining database will be restored.'
+  fi
 else
   echo 'Baseline has no public/admin abuse reporting routes; v3 fixture skipped.'
 fi

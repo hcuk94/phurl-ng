@@ -376,12 +376,12 @@ Rehearse a schema-changing upgrade independently. After this transition,
 prefer an earlier qualified Alpine image pair for rollback rather than
 the unsupported vulnerable Apache comparison image.
 
-Fresh installations record schema versions 1 and 2 (moderation history). The explicit [schema lifecycle CLI](schema-migrations.md)
+Fresh installations record schema versions 1–3 (moderation and abuse reporting). The explicit [schema lifecycle CLI](schema-migrations.md)
 checks modern Phurl-ng databases and can adopt only the recognized preceding
 unversioned hardened schema. Stop traffic and other writers, build the candidate
 image and rehearse with a verified backup on an isolated restored copy. Run
 `docker compose run --rm --no-deps app php /opt/phurl/migrate.php --check`.
-Exit 0 means current schema, 2 means recognized upgrade/adoption needed and 1 means refusal/error. Only after verifying backup and provenance, use `--apply` for a recognized versioned schema or `--apply --adopt-unversioned` for recognized unversioned modern schema and repeat the check. Version 1 adds metadata; version 2 adds moderation history, not a historic data conversion. No startup automatic migration. The v2 app startup performs a read-only schema check and refuses to serve until it passes. Perform explicit upgrade under maintenance first. Do not downgrade to old code that ignores quarantine.
+Exit 0 means current schema, 2 means recognized upgrade/adoption needed and 1 means refusal/error. Only after verifying backup and provenance, use `--apply` for a recognized versioned schema or `--apply --adopt-unversioned` for recognized unversioned modern schema and repeat the check. Version 1 adds metadata; version 2 adds moderation history and version 3 adds public abuse reporting; these are not a historic data conversion. No startup automatic migration. The v3 app startup performs a read-only schema check and refuses to serve until it passes. Perform explicit upgrade under maintenance first. Do not downgrade to old code that ignores quarantine.
 
 The separate [historical 2.4.2 data-only importer](import-legacy-242.md)
 supports bounded NDJSON (1–10,000 links per batch, up to 32 MiB), explicit

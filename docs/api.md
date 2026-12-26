@@ -71,9 +71,9 @@ do not distinguish unique people from bots.
 
 | Account | Actions |
 | --- | --- |
-| Visitor | Follow active links, enter a link password if needed, inspect unprotected stats. Browser link creation only if separately enabled; anonymous links have no normal owner-management workflow. |
+| Visitor | Follow active links, enter a link password if needed, inspect unprotected stats, and submit a public abuse report. Browser link creation only if separately enabled; anonymous links have no normal owner-management workflow. |
 | Active normal account | Create links and manage its own links/settings/deletions, including expiry recovery. Use Developer API credentials and change own account password. |
-| Site administrator | Normal account actions plus all-site URL listing and deletion, reversible link quarantine, site settings, user administration and explicit release check. Site URL listing exposes destination URLs, including protected ones. |
+| Site administrator | Normal account actions plus all-site URL listing and deletion, reversible link quarantine, abuse report review/resolution, site settings, user administration and explicit release check. Site URL listing exposes destination URLs, including protected ones. |
 
 Site administrators use **Site Administration → Site Users** for paginated
 listing, eligible normal-user suspension/reactivation, and eligible
@@ -82,7 +82,7 @@ actions require explicit confirmation and the acting admin's current
 password; new administrator passwords are at least 16 characters. Self
 role/suspension changes and changes to the reserved anonymous account are
 not offered. Account suspension disables login/API use, but is not a link
-quarantine. Sign-in can be temporarily rate limited. Normal account details
+quarantine. Public abuse reports are not link-create API requests. The report form accepts only short code/alias, category and optional bounded details; it returns a neutral confirmation. Administrators manually review then resolve reports without automatically modifying a link. See [operator security](operator-security.md). Sign-in can be temporarily rate limited. Normal account details
 other than password are currently read-only; see
 [#21](https://github.com/hcuk94/phurl-ng/issues/21) for the planned improvement.
 

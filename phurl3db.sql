@@ -196,3 +196,22 @@ CREATE TABLE phurl_link_moderation (
   KEY link_events (link_id,event_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 INSERT INTO phurl_schema_migrations (version, name) VALUES (2, 'link-moderation-events');
+
+-- Bounded public reports; reporter contact and IP are never stored here.
+CREATE TABLE phurl_abuse_reports (
+  report_id bigint unsigned NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  link_id int unsigned NOT NULL,
+  category enum('phishing','malware','spam','illegal','other') NOT NULL,
+  details varchar(500) NOT NULL,
+  created_at datetime NOT NULL,
+  status enum('pending','reviewed','resolved') NOT NULL DEFAULT 'pending',
+  reviewed_by int NULL,
+  reviewed_at datetime NULL,
+  review_reason varchar(500) NULL,
+  resolved_by int NULL,
+  resolved_at datetime NULL,
+  resolve_reason varchar(500) NULL,
+  KEY report_queue (status,report_id),
+  KEY report_link (link_id,report_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+INSERT INTO phurl_schema_migrations (version,name) VALUES (3,'abuse-report-queue');
