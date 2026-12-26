@@ -86,11 +86,11 @@ quarantine. Public abuse reports are not link-create API requests. The report fo
 other than password are currently read-only; see
 [#21](https://github.com/hcuk94/phurl-ng/issues/21) for the planned improvement.
 
-## HTTP API (form-encoded create, JSON stats)
+## HTTP API (form-encoded create, JSON stats and owner inventory)
 
 Use the configured canonical HTTPS origin and a trusted certificate. These
-are the current `/api/create.php` and `/api/stats.php` endpoints, not a
-versioned REST API. On **My Account → Developer**, use **Generate / replace
+are the current `/api/create.php`, `/api/stats.php` and `/api/links.php`
+endpoints, not a versioned REST API. On **My Account → Developer**, use **Generate / replace
 API key** and save the key securely when displayed. A new key invalidates
 the old one; a password change/reset revokes the key too. API ownership is
 independent of secret rotation: replacing the key does not remove your links.
@@ -191,8 +191,6 @@ curl --silent --show-error --fail-with-body \
   --get \
   --data-urlencode 'alias=api-example' \
   "$origin/api/stats.php"
-rm -f "$headers"
-unset headers
 ```
 
 A just-created, custom-alias link with no recorded clicks may return:
@@ -230,6 +228,65 @@ administrator status alone does not grant access to another protected
 link's stats endpoint. It does not prevent site-admin listing/database
 access.
 
+### List your own links
+
+`GET /api/links.php` requires a valid Bearer token for a non-suspended
+account; a browser cookie alone is insufficient. It lists the caller's
+own stored, non-deleted records, including protected or expired links.
+Even site administrators see only their own records. It does not list
+anonymous records and is not a test of redirect eligibility or safety
+(for example, a stored link may be expired or blocked by policy).
+
+| Query parameter | Behavior |
+| --- | --- |
+| `limit` | Optional integer 1–50 (default 20), no leading zeros. |
+| `q` | Optional case-sensitive literal code or alias prefix, 1–40 ASCII letters/digits/underscore, and hyphens after the first character; any underscore is literal. Empty or omitted lists all matching records. |
+| `cursor` | Optional generated code from the previous `next_cursor`; omit or leave empty for the first page. Keep the same `q` between requests. |
+
+```bash
+curl --silent --show-error --fail-with-body \
+  -H @"$headers" --get \
+  --data-urlencode 'q=api-' --data-urlencode 'limit=20' \
+  "$origin/api/links.php"
+# Repeat using the returned next_cursor if it is not null.
+rm -f "$headers"
+unset headers
+```
+
+Example (illustrative):
+
+```json
+{
+  "code": "200",
+  "links": [
+    {"code":"Ab4Qz","alias":"api-example","date_added":"2026-01-01 12:00:00",
+     "expire_date":null,"password_protected":false}
+  ],
+  "next_cursor": null
+}
+```
+
+Results are ordered by generated code in binary (case-sensitive) order.
+The response excludes destination URLs, owner identifiers, global row IDs,
+password hashes, API tokens and visitor metadata. `date_added` is the recorded
+creation timestamp and `expire_date` is the stored UTC expiry (null for no
+expiry, including the historical zero-date sentinel). `password_protected`
+is a Boolean. An empty page is successful with `links: []` and a null
+`next_cursor`. A non-null cursor is an exclusive lower bound, not a record
+lookup; use it to fetch the next page. The listing is a live inventory, not
+a transaction snapshot, so new links can appear or be missed if records
+change while paging. Deleted tombstones are never returned.
+
+Each authorized request consumes the same account and instance quota as
+the create and stats APIs. Invalid/unknown query fields receive
+HTTP 400, error `18`; invalid or revoked credentials and suspended accounts
+receive HTTP 401, error `08`. HTTP 429 includes Retry-After. The database
+statement is time-bounded because the current schema has no owner index;
+a temporary backend timeout or inventory query failure returns HTTP 503,
+error `19`, without database diagnostics. Earlier authentication/quota or
+connection failures may return plain text 503. This first phase performs
+no link mutations or eligibility checks and requires no migration.
+
 ### Errors and limits
 
 Check actual HTTP status first, then decode the body according to its media
@@ -248,16 +305,18 @@ for example:
 | 400 | `04` | Destination is on configured shortener hostname (create). |
 | 400 | `05` | Invalid alias or mode combination (create). |
 | 400 | `14`, `15` | Invalid/past expiry or invalid password. |
+| 400 | `18` | Invalid, malformed or unknown inventory query field. |
 | 403 | `12` | Destination blocked by the optional local DNS-host policy or matching quarantined default-reuse link. |
 | 503 | `13` | Local safety policy cannot evaluate the destination or is misconfigured. |
 | 403 | `16` | Anonymous request attempts password/expiry protection. |
 | 401 | `08` | Authentication missing/invalid or account suspended; for create also if CSRF-authenticated browser has no permitted user/anonymous access. |
 | 403 | plain response | A browser POST failed CSRF validation. Bearer clients do not need a browser CSRF token. |
 | 404 | `09` | Stats unavailable: missing, deleted, expired, quarantined or private protected link not owned by this account. |
-| 405 | `07` for create | Wrong method; stats uses GET and returns 405 without a structured body. |
+| 405 | `07` for create/inventory | Wrong method; stats uses GET and returns 405 without a structured body. |
 | 409 | `06` | Alias already reserved (create). |
 | 429 | `11` | Account, guest-source, guest-global or instance quota exhausted. App quota errors include Retry-After seconds; independent proxy limits may differ. |
 | 503 | `06` for exhausted allocation | Allocation could not produce an available identifier; other DB/config outages can return plain errors. |
+| 503 | `19` | Inventory query temporarily unavailable (including statement timeout). |
 
 Malformed form/query field types and low-level failures may return plain
 400/503 text rather than the compatibility error envelope. For text create
@@ -267,7 +326,7 @@ quota HTTP 429 responses include Retry-After; independent proxy limits may not. 
 alias conflicts from operational failures.
 
 The configured `api_limit` (initially 250, 1–10000 allowed) is shared between
-authenticated stats and creation by each registered account across token
+authenticated stats, inventory and creation by each registered account across token
 rotations. A default instance maximum of 10,000 requests, guest ceiling of
 1,000 and per-source guest maximum of 20 apply in the same fixed UTC-hour
 window; guest source is additionally capped by `api_limit`. Valid authorized
@@ -287,7 +346,7 @@ statistics, alias behavior, token rotation, protected-link handling,
 native-form fallbacks and security headers with synthetic data. The
 [admin link tests](../tests/admin-links.sh) and
 [user administration tests](../tests/admin-users.sh) cover ownership,
-deletion, paging and account administration. They are wired into the
+deletion, paging, owner API inventory and account administration. They are wired into the
 [CI workflow](../.github/workflows/ci.yml) for isolated PHP and container
 environments; the browser workflow exercises an isolated real HTTPS proxy.
 The examples in this guide use the same API fields and entry points.

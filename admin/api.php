@@ -40,5 +40,9 @@ include __DIR__.'/../includes/themes/default/header.php';
 <h3>GET /api/stats.php</h3>
 <blockquote>Query parameters: alias (required), locationLimit (optional).</blockquote>
 <pre>curl -H "Authorization: Bearer YOUR_KEY" "<?php echo h(get_phurl_option('site_url')); ?>/api/stats.php?alias=example"</pre>
+<h3>GET /api/links.php</h3>
+<p>List your own stored, non-deleted links (including expired links); this does not certify that their redirects are available. The response contains generated code, alias, creation/expiry timestamps and a password-protected flag, not destinations, password hashes or owner details.</p>
+<blockquote>Optional query parameters: limit (1–50, default 20), q (case-sensitive literal code or alias prefix), cursor (the previous response's next_cursor). Keep q unchanged between pages. A null next_cursor means no further page was found.</blockquote>
+<pre>curl -H "Authorization: Bearer YOUR_KEY" "<?php echo h(get_phurl_option('site_url')); ?>/api/links.php?limit=20"</pre>
 </div>
 <?php include __DIR__.'/../includes/themes/default/footer.php'; ?>

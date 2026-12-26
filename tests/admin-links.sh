@@ -131,3 +131,73 @@ equal "$(status -b "$tmp/anon2" --data-urlencode "csrf=$anoncsrf" -d 'url=https:
 test "$anonfirst" != "$(json_url)"
 equal "$(status -b "$admin" --data-urlencode "csrf=$csrf" -d 'form=user_sett&data=00' "$base/admin/site.php")" 200
 echo '2.4.2 regression restoration: search, pagination, scoped confirmed delete and non-reusable identifiers passed.'
+
+# Read-only bearer inventory: no browser-cookie access, no cross-account
+# expansion for administrators, bounded cursor/prefix and no destination data.
+equal "$(status -b "$admin" --data-urlencode "csrf=$csrf" -d 'form=rotate_token' "$base/admin/api.php")" 200
+inventory_admin=$(sed -n 's/.*id="new-api-key">\([a-f0-9]\{64\}\)<.*/\1/p' "$tmp/body")
+equal "$(status -b "$other" --data-urlencode "csrf=$othercsrf" -d 'form=rotate_token' "$base/admin/api.php")" 200
+inventory_other=$(sed -n 's/.*id="new-api-key">\([a-f0-9]\{64\}\)<.*/\1/p' "$tmp/body")
+[[ "$inventory_admin" =~ ^[a-f0-9]{64}$ && "$inventory_other" =~ ^[a-f0-9]{64}$ ]]
+equal "$(status "$base/api/link-inventory-query.php")" 404
+equal "$(status -b "$admin" "$base/api/links.php")" 401
+equal "$(status --get --data-urlencode "key=$inventory_admin" "$base/api/links.php")" 401
+equal "$(status -H 'Authorization: Bearer invalid' "$base/api/links.php")" 401
+equal "$(status -H "Authorization: Bearer $inventory_admin" -X POST "$base/api/links.php")" 405
+for bad in 'limit=0' 'limit=51' 'limit=999999999999999999999' 'limit[]=1' 'q[]=a' 'q=%' 'q=a/path' 'cursor[]=a' 'cursor=bad/path' 'owner=1'; do
+    equal "$(status -H "Authorization: Bearer $inventory_admin" --get --data-urlencode "$bad" "$base/api/links.php")" 400
+    node -e 'const r=JSON.parse(require("fs").readFileSync(process.argv[1]));if(r.code!=="400"||r.error?.[0]!=="18")process.exit(1)' "$tmp/body"
+done
+# Walk 25 retained page-target links after one deletion. Cursor is the
+# last generated code in binary order; no offset or total is exposed.
+cursor=''
+for i in 1 2 3 4; do
+    equal "$(status -H "Authorization: Bearer $inventory_admin" --get --data-urlencode 'q=page-target-' --data-urlencode 'limit=7' --data-urlencode "cursor=$cursor" "$base/api/links.php")" 200
+    cp "$tmp/body" "$tmp/inventory-page-$i"
+    cursor=$(node -e 'const r=JSON.parse(require("fs").readFileSync(process.argv[1])); console.log(r.next_cursor??"")' "$tmp/body")
+    if ((i<4)); then test -n "$cursor"; else test -z "$cursor"; fi
+done
+node -e 'const fs=require("fs"), assert=require("assert");const pages=[1,2,3,4].map(i=>JSON.parse(fs.readFileSync(process.argv[1]+"/inventory-page-"+i)));assert.deepStrictEqual(pages.map(p=>p.links.length),[7,7,7,4]);const links=pages.flatMap(p=>p.links),codes=links.map(l=>l.code);assert.equal(new Set(codes).size,25);assert.deepStrictEqual(codes,codes.slice().sort());assert.deepStrictEqual(links.map(l=>l.alias).sort(),Array.from({length:25},(_,i)=>"page-target-"+String(i+2).padStart(2,"0")));pages.slice(0,3).forEach(p=>assert.equal(p.next_cursor,p.links.at(-1).code));assert.equal(pages[3].next_cursor,null);for(const l of links)assert.deepStrictEqual(Object.keys(l).sort(),["alias","code","date_added","expire_date","password_protected"].sort());' "$tmp"
+equal "$(status -H "Authorization: Bearer $inventory_other" "$base/api/links.php?q=page-target-")" 200
+node -e 'const r=JSON.parse(require("fs").readFileSync(process.argv[1]));if(r.links.length||r.next_cursor!==null)process.exit(1)' "$tmp/body"
+# Create synthetic overlapping prefixes, one protected/expired, one wildcard
+# lookalike. Never follow a destination. Case and underscore are literal.
+equal "$(status -H "Authorization: Bearer $inventory_admin" -d 'url=https://example.invalid/inventory-admin&response=json&a=inventory_own-admin' "$base/api/create.php")" 200
+equal "$(status -H "Authorization: Bearer $inventory_admin" -d 'url=https://example.invalid/inventory-wild&response=json&a=inventoryXown-wild' "$base/api/create.php")" 200
+equal "$(status -H "Authorization: Bearer $inventory_other" --data-urlencode 'password=ci-inventory-secret-only' -d 'url=https://example.invalid/inventory-private&response=json&a=inventory_own-normal' "$base/api/create.php")" 200
+equal "$(status -b "$other" --data-urlencode "csrf=$othercsrf" -d 'form=expire_date&alias=inventory_own-normal&expire_date=2001-01-01T00:00' "$base/update_url.php")" 303
+equal "$(status "$base/inventory_own-normal")" 404
+curl -fsS -D "$tmp/inventory-headers" -o "$tmp/inventory-own" -H "Authorization: Bearer $inventory_other" "$base/api/links.php?q=inventory_own"
+grep -qi '^Cache-Control: no-store' "$tmp/inventory-headers"
+grep -qi '^X-Content-Type-Options: nosniff' "$tmp/inventory-headers"
+grep -qi '^Content-Type: application/json' "$tmp/inventory-headers"
+node -e 'const assert=require("assert"),r=JSON.parse(require("fs").readFileSync(process.argv[1]));assert.deepStrictEqual(Object.keys(r).sort(),["code","links","next_cursor"]);assert.equal(r.code,"200");assert.equal(r.links.length,1);assert.equal(r.next_cursor,null);assert.deepStrictEqual(Object.keys(r.links[0]).sort(),["alias","code","date_added","expire_date","password_protected"].sort());assert.equal(r.links[0].alias,"inventory_own-normal");assert.equal(r.links[0].password_protected,true);assert.equal(r.links[0].expire_date,"2001-01-01 00:00:00");' "$tmp/inventory-own"
+if grep -qE 'example\.invalid|ci-inventory-secret-only|argon2' "$tmp/inventory-own"; then
+    echo 'Unexpected private inventory metadata'; exit 1
+fi
+equal "$(status -H "Authorization: Bearer $inventory_admin" "$base/api/links.php?q=inventory_own")" 200
+node -e 'const r=JSON.parse(require("fs").readFileSync(process.argv[1]));if(r.links.length!==1||r.links[0].alias!=="inventory_own-admin"||r.links[0].password_protected!==false)process.exit(1)' "$tmp/body"
+admin_inventory_code=$(node -e 'console.log(JSON.parse(require("fs").readFileSync(process.argv[1])).links[0].code)' "$tmp/body")
+equal "$(status -H "Authorization: Bearer $inventory_other" --get --data-urlencode "q=$admin_inventory_code" "$base/api/links.php")" 200
+node -e 'const r=JSON.parse(require("fs").readFileSync(process.argv[1]));if(r.links.some(l=>l.code===process.argv[2]||l.alias===process.argv[2]))process.exit(1)' "$tmp/body" "$admin_inventory_code"
+equal "$(status -H "Authorization: Bearer $inventory_other" --get --data-urlencode "cursor=$admin_inventory_code" --data-urlencode 'q=inventory_own-admin' "$base/api/links.php")" 200
+node -e 'const r=JSON.parse(require("fs").readFileSync(process.argv[1]));if(r.links.length||r.next_cursor!==null)process.exit(1)' "$tmp/body"
+anon_inventory_code=$(basename "$anonfirst")
+equal "$(status -H "Authorization: Bearer $inventory_admin" --get --data-urlencode "q=$anon_inventory_code" "$base/api/links.php")" 200
+node -e 'const r=JSON.parse(require("fs").readFileSync(process.argv[1]));if(r.links.some(l=>l.code===process.argv[2]||l.alias===process.argv[2]))process.exit(1)' "$tmp/body" "$anon_inventory_code"
+equal "$(status -H "Authorization: Bearer $inventory_admin" "$base/api/links.php")" 200
+node -e 'const r=JSON.parse(require("fs").readFileSync(process.argv[1]));if(r.links.length!==20||r.next_cursor!==r.links.at(-1).code)process.exit(1)' "$tmp/body"
+equal "$(status -H "Authorization: Bearer $inventory_admin" "$base/api/links.php?q=Inventory_own")" 200
+node -e 'const r=JSON.parse(require("fs").readFileSync(process.argv[1]));if(r.links.length||r.next_cursor!==null)process.exit(1)' "$tmp/body"
+# Token replacement is immediately effective; suspension prevents listing.
+equal "$(status -b "$other" --data-urlencode "csrf=$othercsrf" -d 'form=rotate_token' "$base/admin/api.php")" 200
+inventory_new=$(sed -n 's/.*id="new-api-key">\([a-f0-9]\{64\}\)<.*/\1/p' "$tmp/body")
+[[ "$inventory_new" =~ ^[a-f0-9]{64}$ && "$inventory_new" != "$inventory_other" ]]
+equal "$(status -H "Authorization: Bearer $inventory_other" "$base/api/links.php")" 401
+equal "$(status -H "Authorization: Bearer $inventory_new" "$base/api/links.php?q=inventory_own")" 200
+curl -fsS -b "$admin" "$base/admin/users.php" > "$tmp/inventory-users"
+normal_id=$(node -e 'const d=require("fs").readFileSync(process.argv[1],"utf8");for(const fragment of d.split("<tr data-user-id=\"").slice(1)){const end=fragment.indexOf("</tr>");if(end>=0&&fragment.slice(0,end).includes("<td>testnormal</td>")){const id=fragment.slice(0,fragment.indexOf("\""));if(!/^\d+$/.test(id))process.exit(1);console.log(id);process.exit(0)}}process.exit(1)' "$tmp/inventory-users")
+equal "$(status -b "$admin" --data-urlencode "csrf=$csrf" -d "action=suspend&target=$normal_id" "$base/admin/users.php")" 303
+equal "$(status -H "Authorization: Bearer $inventory_new" "$base/api/links.php")" 401
+equal "$(status -b "$admin" --data-urlencode "csrf=$csrf" -d "action=unsuspend&target=$normal_id" "$base/admin/users.php")" 303
+echo 'Owner inventory: scoped pages, literal prefix, expired protection, tombstone exclusion, credential rotation and suspension passed.'
