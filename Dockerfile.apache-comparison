@@ -1,3 +1,8 @@
+FROM composer:2@sha256:e9b7acaf51666397cca0df2e570b7e1bf01a3bb8154737244025b6e215baaa0e AS country-deps
+WORKDIR /build
+COPY composer.json composer.lock ./
+RUN composer install --no-dev --no-interaction --no-scripts --no-plugins --prefer-dist --classmap-authoritative
+
 FROM php:8.4-apache-trixie@sha256:1811802e779f3f1926156ff8d1b299437cc161cd8272c2db0144bb79273fcff9
 RUN apt-get update && apt-get upgrade -y --no-install-recommends && \
     docker-php-ext-install -j2 pdo_mysql && \
@@ -6,6 +11,8 @@ RUN apt-get update && apt-get upgrade -y --no-install-recommends && \
     sed -i 's/^Listen 80$/Listen 8080/' /etc/apache2/ports.conf
 COPY --chmod=0644 docker/phurl.conf /etc/apache2/sites-available/000-default.conf
 COPY --chmod=0644 docker/php.ini /usr/local/etc/php/conf.d/phurl.ini
+COPY --from=country-deps /build/vendor /opt/phurl/vendor
+COPY --chmod=0444 composer.lock /opt/phurl/composer.lock
 WORKDIR /var/www/html
 COPY index.php go.php password.php password_reset.php update_url.php ./
 COPY --chmod=0444 VERSION ./VERSION
