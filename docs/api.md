@@ -58,22 +58,22 @@ not put secrets into destinations merely because they are protected.
 A past expiry disables the redirect and stats. The owner of an expired,
 undeleted link can use **Edit expiry** in My URLs to clear the expiry or
 set a new future date. The identifiers, password, destination and counts
-are preserved; permanently deleted links cannot be recovered.
+are preserved; permanently deleted links cannot be recovered. Expiry changes do not override administrator quarantine.
 
 Non-protected stats expose the original destination and aggregate click
-counts. Expired, deleted and private-to-other-account stats are deliberately
-unavailable. No separate stats privacy option is available yet. New clicks
-default to Unknown; operators may explicitly enable [offline country
-attribution](country-attribution.md) at a trusted ingress. Clicks do not
-distinguish unique people from bots.
+counts. Expired, deleted, quarantined and private-to-other-account stats are
+deliberately unavailable. No separate stats privacy option is available yet.
+New clicks default to Unknown; operators may explicitly enable [offline
+country attribution](country-attribution.md) at a trusted ingress. Clicks
+do not distinguish unique people from bots.
 
 ### Account and administration boundaries
 
 | Account | Actions |
 | --- | --- |
-| Visitor | Follow active links, enter a link password if needed, inspect unprotected stats. Browser link creation only if separately enabled; anonymous links have no normal owner-management workflow. |
+| Visitor | Follow active links, enter a link password if needed, inspect unprotected stats, and submit a public abuse report. Browser link creation only if separately enabled; anonymous links have no normal owner-management workflow. |
 | Active normal account | Create links and manage its own links/settings/deletions, including expiry recovery. Use Developer API credentials and change own account password. |
-| Site administrator | Normal account actions plus all-site URL listing and deletion, site settings, user administration and explicit release check. Site URL listing exposes destination URLs, including protected ones. |
+| Site administrator | Normal account actions plus all-site URL listing and deletion, reversible link quarantine, abuse report review/resolution, site settings, user administration and explicit release check. Site URL listing exposes destination URLs, including protected ones. |
 
 Site administrators use **Site Administration → Site Users** for paginated
 listing, eligible normal-user suspension/reactivation, and eligible
@@ -82,7 +82,7 @@ actions require explicit confirmation and the acting admin's current
 password; new administrator passwords are at least 16 characters. Self
 role/suspension changes and changes to the reserved anonymous account are
 not offered. Account suspension disables login/API use, but is not a link
-quarantine. Sign-in can be temporarily rate limited. Normal account details
+quarantine. Public abuse reports are not link-create API requests. The report form accepts only short code/alias, category and optional bounded details; it returns a neutral confirmation. Administrators manually review then resolve reports without automatically modifying a link. See [operator security](operator-security.md). Sign-in can be temporarily rate limited. Normal account details
 other than password are currently read-only; see
 [#21](https://github.com/hcuk94/phurl-ng/issues/21) for the planned improvement.
 
@@ -142,7 +142,10 @@ JSON request body is supported.
 
 A default request without an alias can reuse a previous eligible,
 unprotected, unexpired link for the same destination, same authenticated
-owner and matching expiry. Protected creation never reuses a prior link. Explicit consecutive/random modes generate a new identifier;
+owner and matching expiry. Protected creation never reuses a prior link.
+If the matching unprotected link is quarantined, default reuse returns
+HTTP 403/code 12 rather than returning or creating a link. Explicit
+consecutive/random modes generate a new identifier;
 cross-owner or anonymous duplicate reuse is not allowed. Recreating with an
 already-reserved explicit alias returns a conflict, including after deletion.
 Creation-side password and expiry are supported atomically for active accounts;
@@ -245,12 +248,12 @@ for example:
 | 400 | `04` | Destination is on configured shortener hostname (create). |
 | 400 | `05` | Invalid alias or mode combination (create). |
 | 400 | `14`, `15` | Invalid/past expiry or invalid password. |
-| 403 | `12` | Destination blocked under the optional local DNS-host policy. |
+| 403 | `12` | Destination blocked by the optional local DNS-host policy or matching quarantined default-reuse link. |
 | 503 | `13` | Local safety policy cannot evaluate the destination or is misconfigured. |
 | 403 | `16` | Anonymous request attempts password/expiry protection. |
 | 401 | `08` | Authentication missing/invalid or account suspended; for create also if CSRF-authenticated browser has no permitted user/anonymous access. |
 | 403 | plain response | A browser POST failed CSRF validation. Bearer clients do not need a browser CSRF token. |
-| 404 | `09` | Stats unavailable: missing, deleted, expired or private protected link not owned by this account. |
+| 404 | `09` | Stats unavailable: missing, deleted, expired, quarantined or private protected link not owned by this account. |
 | 405 | `07` for create | Wrong method; stats uses GET and returns 405 without a structured body. |
 | 409 | `06` | Alias already reserved (create). |
 | 429 | `11` | Account, guest-source, guest-global or instance quota exhausted. App quota errors include Retry-After seconds; independent proxy limits may differ. |
