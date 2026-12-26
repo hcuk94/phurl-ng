@@ -5,13 +5,16 @@ a live customer service. [Production release sign-off](https://github.com/hcuk94
 is separate. Do not expose a preview publicly or use real customer URLs,
 credentials, analytics, historic databases or mail/reputation services.
 
-This guide describes `0.1.0-dev.10` at reviewed master commit
-[`2e9ff7a9`](https://github.com/hcuk94/phurl-ng/commit/2e9ff7a9eb0ead99a5a1b7c9cd166faf32b9b1a8),
+This guide describes the untagged, reviewed master snapshot with `VERSION`
+`0.1.0-dev.10` at commit
+[`728be4b5`](https://github.com/hcuk94/phurl-ng/commit/728be4b5881fbc8bd6684460a8ea9d0eaeb297a1),
 including schema versions 1–3, reversible link quarantine and the manual
-abuse-report queue. Use the exact verified revision rather than assuming an
-older tag contains those features. Nine push workflows were green on that
-commit, including [security](https://github.com/hcuk94/phurl-ng/actions/runs/51901186140)
-and [native supported runtime qualification](https://github.com/hcuk94/phurl-ng/actions/runs/51901186193).
+abuse-report queue. The existing `v0.1.0-dev.10` tag points to the older
+[`2e4bd950`](https://github.com/hcuk94/phurl-ng/commit/2e4bd950aa79ec2caadc5f068408d29db2f64137)
+commit, not this tested snapshot. Do not assume that tag contains these features.
+Eight push workflows were green on `728be4b5`, including
+[security](https://github.com/hcuk94/phurl-ng/actions/runs/51907418458)
+and [native supported runtime qualification](https://github.com/hcuk94/phurl-ng/actions/runs/51907418474).
 The operator still needs to rehearse the private stack.
 
 ## Prepare and rehearse
