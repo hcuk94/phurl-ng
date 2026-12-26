@@ -543,11 +543,27 @@ function api_rate_retryable(PDOException $e): bool {
 // instance bucket first on every request, so concurrent requests cannot
 // bypass a ceiling. All increments commit together, or none do.
 function consume_api_rate_buckets(array $buckets, &$retryAfter): bool {
+    return consume_rate_buckets($buckets, $retryAfter, 'phurl:api-rate:v1:', 3600);
+}
+
+function abuse_report_rate_bucket(string $bucket): string {
+    return hash('sha256', 'phurl:abuse-rate:v1:'.$bucket);
+}
+
+function consume_report_limit(array $server, &$retryAfter): bool {
+    return consume_rate_buckets(
+        ['instance' => 100, 'source:'.api_rate_source($server) => 5],
+        $retryAfter, 'phurl:abuse-rate:v1:', 900
+    );
+}
+
+// Namespaces and window sizes are internal constants, not request input.
+function consume_rate_buckets(array $buckets, &$retryAfter, string $namespace, int $windowSeconds): bool {
     global $pdo;
     db_connect();
     for ($attempt = 0; $attempt < 3; $attempt++) {
         $now = time();
-        $expires = (intdiv($now, 3600)+1)*3600;
+        $expires = (intdiv($now, $windowSeconds)+1)*$windowSeconds;
         $retryAfter = max(1, $expires-$now);
         try {
             // No phantom reads are needed: the upsert locks each unique
@@ -556,7 +572,7 @@ function consume_api_rate_buckets(array $buckets, &$retryAfter): bool {
             api_rate_query("SET TRANSACTION ISOLATION LEVEL READ COMMITTED");
             $pdo->beginTransaction();
             foreach ($buckets as $bucket => $limit) {
-                $hash = api_rate_bucket($bucket);
+                $hash = hash('sha256', $namespace.$bucket);
                 api_rate_query("INSERT INTO ".DB_PREFIX."auth_attempts (bucket,expires,attempts) VALUES (?,?,0) ON DUPLICATE KEY UPDATE bucket=bucket", [$hash,$expires]);
                 $row = api_rate_query("SELECT attempts,expires FROM ".DB_PREFIX."auth_attempts WHERE bucket=? FOR UPDATE", [$hash])->fetch(PDO::FETCH_ASSOC);
                 if (!$row) { $pdo->rollBack(); return false; }

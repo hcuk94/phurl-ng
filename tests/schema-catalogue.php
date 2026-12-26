@@ -30,6 +30,13 @@ check($catalogue->historyVersion([
     ['version' => '2', 'name' => 'link-moderation-events'],
 ]) === 2, 'Historical moderation stamps remain valid.');
 check($catalogue->manifest(2)['link_moderation']['indexes']['link_events']['columns'] === ['link_id', 'event_id'], 'Moderation index contract changed.');
+check($catalogue->migration(3)->name === 'abuse-report-queue', 'Report history identity changed.');
+check($catalogue->historyVersion([
+    ['version' => '1', 'name' => 'baseline-phurl-ng'],
+    ['version' => '2', 'name' => 'link-moderation-events'],
+    ['version' => '3', 'name' => 'abuse-report-queue'],
+]) === 3, 'Historical report stamps remain valid.');
+check($catalogue->manifest(3)['abuse_reports']['indexes']['report_queue']['columns'] === ['status', 'report_id'], 'Report queue index contract changed.');
 check($catalogue->historyVersion([]) === 0, 'Empty history is unversioned.');
 check($catalogue->historyVersion([['version' => '1', 'name' => 'baseline-phurl-ng']]) === 1, 'Native PDO history valid.');
 refusal(static fn() => $catalogue->historyVersion([['version' => 2, 'name' => 'future']]), 'unknown history');

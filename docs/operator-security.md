@@ -73,8 +73,8 @@ The independent optional [local DNS host denylist](local-reputation.md)
 blocks matching DNS hosts/subdomains during creation and resolution, without
 fetching or resolving destinations. Literal IPs and allowed non-web schemes
 are outside that list; malformed nonempty policy fails closed. There is no
-remote reputation service or public abuse intake yet. See [schema
-lifecycle](schema-migrations.md) for the required v2 upgrade before serving
+remote reputation service yet. The public report form accepts an exact short code/alias, category and optional bounded details. Missing/deleted identifiers receive neutral confirmation; reports do not automatically affect links. Administrators review then resolve reports with actor, UTC and reason; quarantine/reactivation remain separate actions. Limits are five valid submissions per normalized direct source and 100 instance-wide per fixed UTC 15-minute window; a source denial does not consume instance budget. The 10,000 retained-report cap refuses all further reports until operators free capacity. Publish a separate urgent local abuse contact. See [report maintenance](abuse-report-maintenance.md) for explicit archive/prune procedures (no automatic purge), and [schema
+lifecycle](schema-migrations.md) for the required v3 upgrade before serving
 this release and the quarantine-preserving rollback boundary.
 
 For a link that should simply expire, the owner can set an expiry (UTC) from
@@ -133,7 +133,7 @@ it, and how deletion/restore affect it before using real data.
 | Work | Goal |
 | --- | --- |
 | [#30 URL reputation](https://github.com/hcuk94/phurl-ng/issues/30) | Extend the optional local host denylist with privacy-conscious configurable screening, periodic rechecks and outage behavior; no direct untrusted destination fetching. |
-| [#32 Abuse/moderation](https://github.com/hcuk94/phurl-ng/issues/32) | Public report intake, operational retention and appeals (reversible quarantine and audit history implemented). |
+| [#32 Abuse/moderation](https://github.com/hcuk94/phurl-ng/issues/32) | Public escalation and appeals workflow improvements (report intake, reversible quarantine, audits and explicit retention maintenance implemented). |
 | [#33 Abuse limits](https://github.com/hcuk94/phurl-ng/issues/33) | Risk-triggered challenge and broader abuse controls beyond the implemented fair quotas. |
 | [#36 Private stats/preview](https://github.com/hcuk94/phurl-ng/issues/36) | Separate access to statistics from redirect protection, safe destination preview. |
 | [#20 Modular auth](https://github.com/hcuk94/phurl-ng/issues/20) | Replace built-in account authentication with configurable providers. |
