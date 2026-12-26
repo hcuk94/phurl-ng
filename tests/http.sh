@@ -135,7 +135,11 @@ for i in $(seq 1 8); do
         grep -qi '^Retry-After: [1-9][0-9]*' "$tmp/rate-parallel-$i.headers"
     fi
 done
-echo "Concurrent API quota boundary: four accepted, four denied."
+# Listing uses the same exhausted account quota as stats, including concurrent requests.
+equal "$(curl -sS -D "$tmp/list-quota-headers" -o "$tmp/body" -w '%{http_code}' -H "Authorization: Bearer $key" "$base/api/links.php")" 429
+grep -qi '^Retry-After: [1-9][0-9]*' "$tmp/list-quota-headers"
+node -e 'const r=JSON.parse(require("fs").readFileSync(process.argv[1])); if(r.code!=="429"||r.error?.[0]!=="11")process.exit(1)' "$tmp/body"
+echo "Concurrent API quota boundary: four accepted, four denied; inventory shares quota."
 equal "$(status -b "$cookie" --data-urlencode "csrf=$csrf" -d 'form=api_limit&data=250' "$base/admin/site.php")" 200
 for self in 'https://short.example/a' 'http://WWW.short.example:8080/a'; do
     equal "$(status -b "$cookie" --data-urlencode "csrf=$csrf" --data-urlencode "url=$self" -d 'response=json' "$base/api/create.php")" 400
