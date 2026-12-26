@@ -56,7 +56,7 @@ switch ($_USER['type']) {
 echo '<br>Manage API credentials on the <a href="/admin/api.php">Developer</a> page.';
 ?>
 <h3>Change your password</h3>
-<form method="post" action="admin/account.php">
+<form method="post" action="/admin/account.php">
 <table width="360"><tr>
 <td>Current password: </td><td><input type="password" size="32" name="curPassword"></td>
 </tr><tr>
