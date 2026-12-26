@@ -78,6 +78,21 @@ if (isset($_POST['form']) && isset($_POST['data'])) {
         unset($_CACHE['option'][$form]);
 	}
 }
+// Only the authenticated Site Administration page reports schema status.
+// Use the shared read-only checker, never a web-triggered normal-site upgrade.
+$schemaStatus = 'Unable to verify the database schema. Stop traffic and check with the documented migration CLI.';
+try {
+    $runnerPath = is_file('/opt/phurl/schema/runner.php') ? '/opt/phurl/schema/runner.php' : __DIR__.'/../scripts/schema/runner.php';
+    require_once $runnerPath;
+    $schemaResult = (new \Phurl\Schema\Runner())->run($pdo, DB_NAME, DB_PREFIX, false, false);
+    if ($schemaResult->status === 0) {
+        $schemaStatus = 'Database schema version '.$schemaResult->targetVersion.' is current.';
+    } elseif ($schemaResult->status === 2) {
+        $schemaStatus = 'Database upgrade pending ('.$schemaResult->currentVersion.' to '.$schemaResult->targetVersion.'). Stop normal traffic and use the documented private maintenance UI or CLI.';
+    }
+} catch (Throwable $e) {
+    error_log('Phurl administrator schema check refused; use the migration CLI.');
+}
 include __DIR__.'/../includes/themes/default/header.php';
 ?>
 <div id="panel">
@@ -91,6 +106,7 @@ include __DIR__.'/../includes/themes/default/header.php';
 <button type="submit" name="form" value="check_updates">Check GitHub for updates</button>
 </form>
 <p>Release notices refresh automatically in the administration area. No updates are installed automatically.</p>
+<p id="schema-status" role="status"><?php echo h($schemaStatus); ?> <a href="https://github.com/hcuk94/phurl-ng/blob/master/docs/schema-migrations.md">Migration guide</a></p>
 <?php
 // Historical manual updater retired; use the fixed GitHub release source.
 echo "<p>Regional lookup is currently disabled; aggregate click counts remain available.</p>";
