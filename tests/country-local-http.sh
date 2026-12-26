@@ -22,6 +22,10 @@ for i in {1..10}; do
   if curl --noproxy '*' -fsS "$base/" > /dev/null; then break; fi
   sleep 1
 done
+curl --noproxy '*' -fsS "$base/country-local-ci-" > "$tmp/enabled-empty.html"
+grep -q 'id="stats-geography"' "$tmp/enabled-empty.html"
+grep -q 'id="stats-world-map"' "$tmp/enabled-empty.html"
+grep -q 'New clicks may include a coarse country estimate' "$tmp/enabled-empty.html"
 get(){ curl --noproxy '*' -sS -o /dev/null -w '%{http_code}' "$@" "$base/country-local-ci"; }
 [[ $(get --interface 127.0.0.1 -H 'X-Forwarded-For: 81.2.69.160') == 302 ]]
 [[ $(get --interface 127.0.0.1 -H 'X-Forwarded-For: 2001:218::') == 302 ]]
