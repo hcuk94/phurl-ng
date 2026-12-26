@@ -8,11 +8,12 @@ RUN composer install --no-dev --no-interaction --no-scripts --no-plugins --prefe
 FROM ${PHP_BASE}
 RUN apk upgrade --no-cache && docker-php-ext-install -j2 pdo_mysql
 COPY --chmod=0644 docker/experimental-alpine/phurl-fpm.conf /usr/local/etc/php-fpm.d/zz-phurl.conf
+COPY --chmod=0444 docker/experimental-alpine/phurl-migration-fpm.conf /usr/local/etc/phurl-migration-fpm.conf
 COPY --chmod=0644 docker/php.ini /usr/local/etc/php/conf.d/phurl.ini
 COPY --from=country-deps /build/vendor /opt/phurl/vendor
 COPY --chmod=0444 composer.lock /opt/phurl/composer.lock
 WORKDIR /var/www/html
-COPY index.php go.php password.php password_reset.php update_url.php ./
+COPY index.php go.php password.php password_reset.php update_url.php report.php ./
 COPY --chmod=0444 VERSION ./VERSION
 COPY admin/ admin/
 COPY api/ api/
@@ -22,12 +23,16 @@ COPY includes/themes/ includes/themes/
 COPY images/ images/
 COPY scripts/create-admin.php /opt/phurl/create-admin.php
 COPY scripts/migrate.php /opt/phurl/migrate.php
+COPY scripts/schema/ /opt/phurl/schema/
+COPY scripts/migration-ui.php scripts/migration-http-guard.php /opt/phurl/
 COPY scripts/check-releases.php /opt/phurl/check-releases.php
+COPY scripts/report-retention.php /opt/phurl/report-retention.php
 # Keep the initializer outside the HTTP document root.
-RUN sed -i "s|__DIR__.'/../includes/|'/var/www/html/includes/|g" /opt/phurl/create-admin.php /opt/phurl/migrate.php /opt/phurl/check-releases.php \
+RUN sed -i "s|__DIR__.'/../includes/|'/var/www/html/includes/|g" /opt/phurl/create-admin.php /opt/phurl/migrate.php /opt/phurl/check-releases.php /opt/phurl/report-retention.php \
     && chmod -R a=rX /var/www/html /opt/phurl
 COPY --chown=0:0 --chmod=0444 docs/Phurl-2.4.2-LICENSE.txt /usr/share/doc/phurl-ng/Phurl-2.4.2-LICENSE.txt
 USER www-data
 EXPOSE 9000
 HEALTHCHECK --interval=10s --timeout=3s --retries=6 CMD ["php","-r","$s=@fsockopen('127.0.0.1',9000,$errno,$errstr,2); exit($s ? 0 : 1);"]
-CMD ["php-fpm","-F"]
+# Refuse an incompatible schema before accepting FastCGI requests.
+CMD ["sh","-ec","php /opt/phurl/migrate.php --check || { echo 'Schema not current; see docs/schema-migrations.md for CLI or private maintenance UI.' >&2; exit 1; }; exec php-fpm -F"]
