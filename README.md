@@ -1,4 +1,4 @@
-## Phurl-ng
+# Phurl-ng
 Maintenance continuation of the original Phurl PHP URL shortening system.
 The original source, theme and Git history are retained.
 
@@ -6,15 +6,37 @@ The original source, theme and Git history are retained.
 The core login, shortening, redirects, password-protected links, API keys,
 statistics and logout are being exercised on PHP 8.4/8.5 and MariaDB. The
 legacy Flash bookmarklet, discontinued regional GeoIP downloader and external
-page previews are disabled until safely repaired. A [data-only 2.4.2 import utility](docs/import-legacy-242.md) is available for
+page previews are retired or disabled. Optional country estimates now use a
+local operator-supplied MMDB, without remote lookups. A [data-only 2.4.2 import utility](docs/import-legacy-242.md) is available for
 rehearsed migrations into a separately initialized Phurl-ng database.
 
-### Isolated container test
+## Isolated container test
 
 For a complete step-by-step local setup, see the [expanded deployment quickstart](docs/deployment.md#expanded-local-quickstart).
 
-Use a supported Docker Engine and Compose. On a trusted Linux test host,
-create independent database secrets in a private directory:
+### Choose your environment
+
+| Environment | Intended use |
+| --- | --- |
+| Default `compose.yml` | Supported development-preview stack: non-root Alpine PHP-FPM and Nginx, MariaDB 11.4; CI on AMD64 and ARM64. |
+| `compose.alpine.yml` | Equivalent explicit Alpine Compose definition for existing configurations. |
+| `compose.apache-comparison.yml` | Historical comparison only; not a supported deployment. |
+| Native PHP 8.4/8.5 + MariaDB 11.4 | Isolated development and regression tests. The PHP development server is not a public deployment option. |
+
+### Start the default stack
+
+On a trusted Linux test host with Git, Docker Engine, Compose and OpenSSL,
+clone the source, then choose a reviewed revision or development-preview tag
+before building:
+
+```sh
+git clone https://github.com/hcuk94/phurl-ng.git
+cd phurl-ng
+git rev-parse HEAD
+cat VERSION
+```
+
+Create independent database secrets in a private directory:
 
     umask 077
     mkdir -m 700 secrets
@@ -24,12 +46,14 @@ create independent database secrets in a private directory:
 
 The directory remains owner-only; file readability is needed by the
 non-root container account. Keep these files out of version control.
-Create a private .env containing your administrator username/email and
-canonical HTTPS origin (example values only):
+Create a private `.env` (mode 0600) containing your administrator username/email and
+canonical HTTPS origin (example values only; arrange private DNS and trusted TLS):
 
     PHURL_ADMIN_USER=admin
     PHURL_ADMIN_EMAIL=admin@example.invalid
-    PHURL_SITE_URL=https://short.example
+    PHURL_SITE_URL=https://short.example.invalid
+    PHURL_BIND_ADDRESS=127.0.0.1
+    PHURL_BIND_PORT=18080
 
 The supported Compose topology uses non-root, read-only Alpine PHP-FPM and
 Nginx containers. Only the internal Nginx frontend binds to loopback by
@@ -42,7 +66,11 @@ using a password entered locally (minimum 12 characters; never share it):
     printf '%s\n' "$admin_password" | docker compose exec -T app php /opt/phurl/create-admin.php
     unset admin_password
 
-Use a trusted, rate-limiting HTTPS reverse proxy to the isolated backend.
+Check readiness with `curl -fsS http://127.0.0.1:18080/` and `docker compose ps`.
+Use a trusted, rate-limiting HTTPS reverse proxy to the isolated backend,
+then sign in at `https://short.example.invalid/admin/login.php`. Do not use
+plain HTTP for login or bypass certificate validation. See the deployment
+quickstart for a private TLS proxy example.
 The default installation has anonymous link creation and registration
 disabled. API credentials are displayed only when generated; protect
 them like passwords and send as Authorization: Bearer, not URL parameters.
@@ -56,7 +84,52 @@ or import a historical SQL dump into the modern app. Use the separate bounded
 data-only importer with an explicit dry run and apply. Back up MariaDB using standard native
 database tooling and verify restore independently before live use.
 
-### Maintenance and security
+## Configure optional country statistics
+
+Country attribution is **off by default** and not required to shorten or redirect links.
+For optional offline country counts, obtain a country MMDB from a suitable provider,
+verify its checksum where available, and respect its licence. Set these values
+in the private `.env`:
+
+```dotenv
+PHURL_COUNTRY_SOURCE=local_mmdb
+PHURL_COUNTRY_DB=/opt/phurl/geo/country.mmdb
+```
+
+For example, put the database in a private `../phurl-geo/` directory outside
+the checkout and add a local `compose.geo.yml` override. Keep the override
+and database out of version control:
+
+```yaml
+services:
+  app:
+    volumes:
+      - ../phurl-geo:/opt/phurl/geo:ro
+```
+
+The app must be able to read the file, but not modify it. Keep the database
+outside the web root. The app image already contains the locked PHP reader.
+Apply the override when recreating the app:
+
+```sh
+docker compose -f compose.yml -f compose.geo.yml up -d --no-deps --force-recreate app
+```
+
+Continue to include the override in later Compose commands. No schema change
+is needed. On native
+installations, install locked dependencies with
+`composer install --no-dev --no-interaction --no-scripts --no-plugins` and
+use an absolute private path for the MMDB.
+
+Direct installations use the connection address. Behind a proxy, configure
+only exact trusted ingress transport peers and a standard header that your
+trusted ingress supplies; do not blindly trust forwarded addresses. Country
+estimates do not alter rate-limit identity. Missing/unresolvable database
+lookups remain Unknown. Only aggregate country counts are retained by this
+feature, not raw visitor IPs. See the [complete country attribution guide](docs/country-attribution.md)
+for the read-only mount, proxy configuration, privacy and licensing details.
+
+## Maintenance and security
 
 CI tests PHP syntax, bound SQL, authentication, link lifecycle, recovery
 and the isolated supported containers on AMD64 and ARM64. GitHub CodeQL covers supported languages,
@@ -65,7 +138,7 @@ Dependabot monitors Actions and container dependencies. The results and retained
 releases. The Apache comparison files are not a supported deployment. The PHP development server router is for
 isolated tests only. Never expose it to the public Internet.
 
-### Compatibility with the last stable Phurl release
+## Compatibility with the last stable Phurl release
 
 See [the Phurl 2.4.2 compatibility review](docs/legacy-gap-analysis.md)
 for the recovered features, intentional security differences and remaining
@@ -82,14 +155,14 @@ FTP, media and custom-app schemes remain unsupported.
 
 Project versions use [Phurl-ng SemVer and release guidance](docs/releasing.md).
 
-### Operator guides
+## Operator guides
 
 - [Administrator and deployment](docs/deployment.md): HTTPS, configuration, recovery, backup and upgrade boundaries.
 - [Using Phurl and its HTTP API](docs/api.md): browser workflow, permissions, API requests and errors.
 - [Operator security and abuse controls](docs/operator-security.md): current defaults and limitations.
 - [Database schema lifecycle](docs/schema-migrations.md): explicit modern schema adoption, separate from historical import.
 - [Backup and restore rehearsal](docs/backup-restore-rehearsal.md): synthetic Compose CI verification, not a production restore utility.
-- [Optional offline country attribution](docs/country-attribution.md): local proxy lookup; disabled by default.
+- [Optional offline country attribution](docs/country-attribution.md): application-local database lookup; disabled by default.
 - [Fair API quotas](docs/rate-limits.md): account, guest and instance limits and proxy guidance.
 - [Local destination reputation](docs/local-reputation.md): optional DNS-host denylist, disabled by default.
 

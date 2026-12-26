@@ -5,6 +5,7 @@ if( !defined('PHURL' ) ) {
 }
 ?>
 <div id="footer">
+<p><a href="/report.php">Report a short link</a></p>
 <p>&copy; <?php echo date('Y'); ?> <?php echo h(get_phurl_option('site_title')); ?> 
 
 
