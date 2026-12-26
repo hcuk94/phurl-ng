@@ -25,6 +25,7 @@ COPY images/ images/
 COPY --chmod=0444 .well-known/security.txt .well-known/security.txt
 COPY scripts/create-admin.php /opt/phurl/create-admin.php
 COPY scripts/migrate.php /opt/phurl/migrate.php
+COPY scripts/schema/ /opt/phurl/schema/
 COPY scripts/check-releases.php /opt/phurl/check-releases.php
 # Keep the initializer outside the HTTP document root.
 RUN sed -i "s|__DIR__.'/../includes/|'/var/www/html/includes/|g" /opt/phurl/create-admin.php /opt/phurl/migrate.php /opt/phurl/check-releases.php \
