@@ -139,6 +139,7 @@ inventory_admin=$(sed -n 's/.*id="new-api-key">\([a-f0-9]\{64\}\)<.*/\1/p' "$tmp
 equal "$(status -b "$other" --data-urlencode "csrf=$othercsrf" -d 'form=rotate_token' "$base/admin/api.php")" 200
 inventory_other=$(sed -n 's/.*id="new-api-key">\([a-f0-9]\{64\}\)<.*/\1/p' "$tmp/body")
 [[ "$inventory_admin" =~ ^[a-f0-9]{64}$ && "$inventory_other" =~ ^[a-f0-9]{64}$ ]]
+equal "$(status "$base/api/link-inventory-query.php")" 404
 equal "$(status -b "$admin" "$base/api/links.php")" 401
 equal "$(status --get --data-urlencode "key=$inventory_admin" "$base/api/links.php")" 401
 equal "$(status -H 'Authorization: Bearer invalid' "$base/api/links.php")" 401

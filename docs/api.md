@@ -279,7 +279,9 @@ the create and stats APIs. Invalid/unknown query fields receive
 HTTP 400, error `18`; invalid or revoked credentials and suspended accounts
 receive HTTP 401, error `08`. HTTP 429 includes Retry-After. The database
 statement is time-bounded because the current schema has no owner index;
-a temporary backend timeout may return HTTP 503. This first phase performs
+a temporary backend timeout or inventory query failure returns HTTP 503,
+error `19`, without database diagnostics. Earlier authentication/quota or
+connection failures may return plain text 503. This first phase performs
 no link mutations or eligibility checks and requires no migration.
 
 ### Errors and limits
@@ -311,6 +313,7 @@ for example:
 | 409 | `06` | Alias already reserved (create). |
 | 429 | `11` | Account, guest-source, guest-global or instance quota exhausted. App quota errors include Retry-After seconds; independent proxy limits may differ. |
 | 503 | `06` for exhausted allocation | Allocation could not produce an available identifier; other DB/config outages can return plain errors. |
+| 503 | `19` | Inventory query temporarily unavailable (including statement timeout). |
 
 Malformed form/query field types and low-level failures may return plain
 400/503 text rather than the compatibility error envelope. For text create
