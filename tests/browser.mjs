@@ -71,6 +71,22 @@ try {
     const shot=await call('Page.captureScreenshot',{format:'png',captureBeyondViewport:false});
     writeFileSync(join(screenshotDir,name+'.png'),Buffer.from(shot.data,'base64'));
   }
+  await navigate('/admin/site.php',"document.querySelector('#powered-by-select')!==null");
+  assert.equal(await evaluate("document.querySelector('#powered-by-select').value==='1' && document.querySelector('#powered-by a')!==null"),true,'Footer credit is visible by default on existing installations');
+  async function setFooterCredit(value) {
+    const select=await call('Runtime.evaluate',{expression:"document.querySelector('#powered-by-select')",returnByValue:false});
+    assert.ok(select.result.objectId);
+    await call('Runtime.callFunctionOn',{objectId:select.result.objectId,functionDeclaration:"function(value){this.value=value;this.form.querySelector('input[type=submit]').click();}",arguments:[{value}],returnByValue:true});
+    for(let i=0;i<75;i++){
+      try {
+        const active=await evaluate("({saved:document.querySelector('#setting-notice')?.classList.contains('setting-success'), visible:document.querySelector('#powered-by')!==null, selected:document.querySelector('#powered-by-select')?.value})");
+        if(active?.saved && active.selected===value && active.visible===(value==='1'))return;
+      } catch {}
+      await sleep(200);
+    }
+    assert.fail('Footer credit setting did not persist');
+  }
+  await setFooterCredit('0');
   for (const theme of ['classic-v2','default','phurl-ng']) {
     await navigate('/admin/site.php', "document.querySelector('#theme-select')!==null");
     assert.deepEqual(await evaluate("Array.from(document.querySelector('#theme-select').options,o=>o.value)"),['classic-v2','default','phurl-ng']);
@@ -91,6 +107,7 @@ try {
     if (theme==='default') {
       assert.equal(await evaluate("document.querySelector('.theme-url-label').textContent==='Paste a link to shorten:' && getComputedStyle(document.querySelector('#shorten img')).display==='none' && !document.querySelector('#shorten-options').open && getComputedStyle(document.querySelector('#url-box')).width==='800px' && document.querySelector('#classic-actions #button').getBoundingClientRect().top>document.querySelector('#shorten-options').getBoundingClientRect().bottom && document.querySelector('#classic-actions #hbutton').hidden"),true,'Classic v3 follows the simplified historical form: rectangular full-width field, collapsed customisation, separate submit button');
     }
+    assert.equal(await evaluate("document.querySelector('#powered-by')===null && document.querySelector('#footer p')!==null"),true,'Footer preference persists for '+theme);
     await themeScreenshot(theme+'-home-desktop');
     await call('Emulation.setDeviceMetricsOverride',{width:375,height:812,deviceScaleFactor:1,mobile:true});
     await waitFor("innerWidth===375");
@@ -124,6 +141,9 @@ try {
     await navigate('/admin/account.php',"location.pathname==='/admin/account.php' && document.querySelector('input[name=form][value=passwordChange]')!==null");
     assert.equal(await evaluate("(()=>{const f=document.querySelector('input[name=form][value=passwordChange]').form;return f.action===location.origin+'/admin/account.php' && f.method==='post' && Boolean(f.elements.csrf.value);})()"),true,'Password change submits to the correct same-origin POST route with CSRF in '+theme);
   }
+  await navigate('/admin/site.php',"document.querySelector('#powered-by-select')!==null");
+  await setFooterCredit('1');
+  await navigate('/',"document.querySelector('#powered-by a')!==null");
   if (process.env.PHURL_TEST_RELEASE_CACHE==='1') {
     await navigate('/admin/site.php',"location.pathname==='/admin/site.php' && document.querySelector('#release-check-form')!==null");
     assert.equal(await evaluate("document.querySelector('#release-status').classList.contains('release-available') && !document.querySelector('#release-notice').hidden && document.querySelector('#release-status').textContent.includes('Unable to check GitHub')"),true,'Known update stays visible on failed check');

@@ -42,6 +42,12 @@ if (isset($_POST['form']) && isset($_POST['data'])) {
             $data = $themePath;
             if ($data === ($options['theme_path'] ?? '')) $settingNotice = 'No changes were made.';
         }
+    } elseif ($form === 'show_powered_by') {
+        if (!in_array($data, ['0', '1'], true)) {
+            $_ERROR[] = 'Select whether to show the footer credit.';
+        } elseif ($data === (($options['show_powered_by'] ?? '') === '0' ? '0' : '1')) {
+            $settingNotice = 'No changes were made.';
+        }
     } elseif (in_array($form, array('phurl_version', 'phurl_numericalversion'))) {
 		$_ERROR[] = "The options you tried to edit is restricted on this panel. If you need to edit one of these, please do it manually.<br />";
 	} elseif (!in_array($form, array('shortcode_type', 'site_url', 'site_title', 'site_slogan', 'api_limit', 'pr_email', 'user_sett'))) {
@@ -60,7 +66,12 @@ if (isset($_POST['form']) && isset($_POST['data'])) {
 		$_ERROR[] = "Unknown user setting.<br />";
 	}
 	if (count($_ERROR) == 0 && $settingNotice === null) {
-		$db_result = db_query("UPDATE ".DB_PREFIX."options SET value=? WHERE ".DB_PREFIX."options.option=?", [$data, $form]) or die(db_error());
+        if ($form === 'show_powered_by') {
+            // Older installations have no row for this optional presentation setting.
+            $db_result = db_query("INSERT INTO ".DB_PREFIX."options (`option`, `value`) VALUES (?, ?) ON DUPLICATE KEY UPDATE `value`=?", [$form, $data, $data]) or die(db_error());
+        } else {
+            $db_result = db_query("UPDATE ".DB_PREFIX."options SET value=? WHERE ".DB_PREFIX."options.option=?", [$data, $form]) or die(db_error());
+        }
 		$settingNotice = "Settings updated successfully. You may need to refresh to see changes.";
 		$settingNoticeClass = 'setting-success';
 		$options[$form] = $data;
@@ -194,6 +205,16 @@ foreach ($userSett as $value => $name) {
 </select><br />
 <input type="submit" name="submit" value="Update">
 <input type="hidden" name="form" value="user_sett">
+</form>
+<br />
+<form method="post" action="admin/site.php"><input type="hidden" name="csrf" value="<?php echo h(csrf_token()); ?>">
+<label for="powered-by-select">Footer credit:</label>
+<select id="powered-by-select" name="data">
+<option value="1"<?php if (($options['show_powered_by'] ?? '') !== '0') echo ' selected'; ?>>Show powered by Phurl-ng</option>
+<option value="0"<?php if (($options['show_powered_by'] ?? '') === '0') echo ' selected'; ?>>Hide powered by Phurl-ng</option>
+</select><br />
+<input type="submit" name="submit" value="Update">
+<input type="hidden" name="form" value="show_powered_by">
 </form>
 <br />
 <h4>Advanced</h4>
