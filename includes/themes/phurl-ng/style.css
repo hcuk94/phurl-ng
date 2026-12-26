@@ -49,3 +49,33 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
 
 #panel .user-actions a, #panel .user-actions button { color: var(--accent-dark); }
 #panel .user-actions a:hover, #panel .user-actions button:hover { color: var(--accent-dark); background: transparent; text-decoration: underline; }
+
+/* Site Settings: each independent setting retains its own POST and submit. */
+#panel.site-settings-panel > form:has(> input[name="form"]) {
+    display: grid; grid-template-columns: minmax(9rem, 13rem) minmax(0, 1fr) auto;
+    align-items: center; gap: 6px 14px; max-width: 54rem;
+    padding: 12px 0; margin: 0; border-bottom: 1px solid var(--edge);
+}
+#panel.site-settings-panel > br,
+#panel.site-settings-panel > form:has(> input[name="form"]) > br { display: none; }
+#panel.site-settings-panel > form:has(> input[name="form"]) > label {
+    grid-column: 1; grid-row: 1; font-weight: 600; line-height: 1.35;
+}
+#panel.site-settings-panel > form:has(> input[name="form"]) > [name="data"] {
+    grid-column: 2; grid-row: 1; width: 100%; min-width: 0; min-height: 40px;
+}
+#panel.site-settings-panel > form:has(> input[name="form"]) > input[type="submit"] {
+    grid-column: 3; grid-row: 1; min-height: 40px; justify-self: end;
+}
+#panel.site-settings-panel > form:has(> input[name="form"]) > :is(small, p) {
+    grid-column: 2 / -1; color: var(--muted); margin: 0; overflow-wrap: anywhere;
+}
+@media (max-width: 650px) {
+    #panel.site-settings-panel > form:has(> input[name="form"]) {
+        grid-template-columns: minmax(0, 1fr); gap: 7px;
+    }
+    #panel.site-settings-panel > form:has(> input[name="form"]) > :is(label, [name="data"], input[type="submit"], small, p) {
+        grid-column: 1; grid-row: auto; justify-self: start;
+    }
+    #panel.site-settings-panel > form:has(> input[name="form"]) > input[type="submit"] { justify-self: end; }
+}
