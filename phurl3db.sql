@@ -184,3 +184,15 @@ CREATE TABLE IF NOT EXISTS phurl_schema_migrations (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 INSERT INTO phurl_schema_migrations (version, name) VALUES (1, 'baseline-phurl-ng');
+
+-- Append-only administrator moderation history; application records remain unchanged.
+CREATE TABLE phurl_link_moderation (
+  event_id bigint unsigned NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  link_id int unsigned NOT NULL,
+  actor_id int NOT NULL,
+  action enum('quarantine','reactivate') NOT NULL,
+  reason varchar(500) NOT NULL,
+  occurred_at datetime NOT NULL,
+  KEY link_events (link_id,event_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+INSERT INTO phurl_schema_migrations (version, name) VALUES (2, 'link-moderation-events');

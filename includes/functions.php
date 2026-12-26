@@ -275,6 +275,12 @@ function parse_link_expiry(string $value): ?string {
     }
     return $date->format('Y-m-d H:i:s');
 }
+// A link's latest moderation event controls all public access. The table is
+// intentionally separate from link settings, so owner edits cannot clear it.
+function link_is_quarantined($id): bool {
+    $event = db_query("SELECT action FROM ".DB_PREFIX."link_moderation WHERE link_id=? ORDER BY event_id DESC LIMIT 1", [(int)$id])->fetchColumn();
+    return $event === 'quarantine';
+}
 // MariaDB DATETIME values are UTC wall-clock values, not PHP local times.
 // Preserve the legacy no-expiry sentinel, but fail closed on malformed values.
 function phurl_link_expired(?string $expiry, ?int $now = null): bool {
@@ -290,6 +296,7 @@ function get_link($alias) {
     if (db_num_rows($result) !== 1) { return false; }
     $link = db_fetch_assoc($result);
     if (!$link || $link['url'] === '' || phurl_link_expired($link['expire_date'])) { return false; }
+    if (link_is_quarantined($link['id'])) { return false; }
     if (destination_reputation($link['url']) !== \Phurl\Security\ReputationVerdict::Allowed) { return false; }
     return $link;
 }
@@ -330,8 +337,10 @@ function phurl_click_summary(string $code): array {
     return ['clicks'=>$total,'regions'=>$regions];
 }
 function resolve_link($link) {
+    // Recheck moderation and local reputation after password verification.
     if (!$link || !valid_destination($link['url']) ||
         \Phurl\Links\UrlPolicy::selfDestination($link['url'],get_phurl_option('site_url'),(string)getenv('PHURL_SITE_ALIASES')) !== false ||
+        link_is_quarantined($link['id']) ||
         destination_reputation($link['url']) !== \Phurl\Security\ReputationVerdict::Allowed) {
         http_response_code(404);
         exit('Link not found.');

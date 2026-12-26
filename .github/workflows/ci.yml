@@ -77,6 +77,7 @@ jobs:
           PHURL_TEST_RELEASE_CACHE=1 php tests/release-cache-fixture.php
           PHURL_TEST_RELEASE_CACHE=1 bash tests/http.sh
           bash tests/admin-links.sh
+          bash tests/moderation.sh
           php tests/admin-users-fixture.php
           bash tests/admin-users.sh
           bash tests/reset.sh
@@ -114,6 +115,7 @@ jobs:
           docker compose exec -T -e PHURL_TEST_RELEASE_CACHE=1 app php < tests/release-cache-fixture.php
           PHURL_TEST_RELEASE_CACHE=1 BASE_URL=http://localhost:18080 bash tests/http.sh
           BASE_URL=http://localhost:18080 bash tests/admin-links.sh
+          BASE_URL=http://localhost:18080 bash tests/moderation.sh
           docker compose exec -T app php < tests/admin-users-fixture.php
           BASE_URL=http://localhost:18080 bash tests/admin-users.sh
           PHURL_CONCURRENCY_TEST=1 BASE_URL=http://localhost:18080 bash tests/concurrency.sh

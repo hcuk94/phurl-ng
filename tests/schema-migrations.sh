@@ -73,7 +73,7 @@ test "$(metadata_exists)" = 0
 db -e "ALTER TABLE phurl_urls ADD UNIQUE KEY code (code)"
 assert_status 0 php scripts/migrate.php --apply --adopt-unversioned
 test "$(snapshot)" = "$before"
-test "$(db --batch --skip-column-names -e 'SELECT version FROM phurl_schema_migrations')" = 1
+test "$(db --batch --skip-column-names -e "SELECT GROUP_CONCAT(CONCAT(version,':',name) ORDER BY version) FROM phurl_schema_migrations")" = "1:baseline-phurl-ng,2:link-moderation-events"
 assert_status 0 php scripts/migrate.php --check
 assert_status 0 php scripts/migrate.php --apply
 test "$(snapshot)" = "$before"
@@ -81,27 +81,58 @@ test "$(db --batch --skip-column-names -e "SELECT value FROM phurl_options WHERE
 
 # Simulate interruption immediately after CREATE TABLE and before stamping.
 db -e "DELETE FROM phurl_schema_migrations"
+# A table from a later migration is unexpected before v1 is stamped.
+assert_status 1 php scripts/migrate.php --check
+assert_status 1 php scripts/migrate.php --apply --adopt-unversioned
+test "$(db --batch --skip-column-names -e 'SELECT COUNT(*) FROM phurl_schema_migrations')" = 0
+db -e "DROP TABLE phurl_link_moderation"
 assert_status 2 php scripts/migrate.php --check
 assert_status 0 php scripts/migrate.php --apply --adopt-unversioned
 test "$(snapshot)" = "$before"
 
-# Refuse a newer version or a schema mismatch despite a current stamp.
-db -e "UPDATE phurl_schema_migrations SET version=2"
+# A version-1 installation migrates without --adopt; interrupted DDL resumes.
+db -e "DROP TABLE phurl_link_moderation; DELETE FROM phurl_schema_migrations WHERE version=2"
+assert_status 2 php scripts/migrate.php --check
+assert_status 0 php scripts/migrate.php --apply
+test "$(snapshot)" = "$before"
+db -e "DELETE FROM phurl_schema_migrations WHERE version=2"
+# Exact but nonempty unstamped moderation history must never be silently adopted.
+db -e "INSERT INTO phurl_link_moderation (link_id,actor_id,action,reason,occurred_at) VALUES (101,2,'quarantine','unstamped synthetic event',UTC_TIMESTAMP())"
 assert_status 1 php scripts/migrate.php --check
 assert_status 1 php scripts/migrate.php --apply
-test "$(db --batch --skip-column-names -e 'SELECT version FROM phurl_schema_migrations')" = 2
-db -e "UPDATE phurl_schema_migrations SET version=1; ALTER TABLE phurl_users DROP INDEX api_token_hash"
+test "$(db --batch --skip-column-names -e 'SELECT MAX(version) FROM phurl_schema_migrations')" = 1
+test "$(db --batch --skip-column-names -e 'SELECT COUNT(*) FROM phurl_link_moderation')" = 1
+db -e "DELETE FROM phurl_link_moderation"
+# An empty but drifted partial table is not a recognized interrupted DDL.
+db -e "ALTER TABLE phurl_link_moderation DROP INDEX link_events"
+assert_status 1 php scripts/migrate.php --check
+assert_status 1 php scripts/migrate.php --apply
+test "$(db --batch --skip-column-names -e 'SELECT MAX(version) FROM phurl_schema_migrations')" = 1
+db -e "ALTER TABLE phurl_link_moderation ADD KEY link_events (link_id,event_id)"
+assert_status 2 php scripts/migrate.php --check
+assert_status 0 php scripts/migrate.php --apply
+db -e "INSERT INTO phurl_link_moderation (link_id,actor_id,action,reason,occurred_at) VALUES (101,2,'quarantine','synthetic reason',UTC_TIMESTAMP())"
+assert_status 0 php scripts/migrate.php --apply
+test "$(db --batch --skip-column-names -e 'SELECT COUNT(*) FROM phurl_link_moderation')" = 1
+test "$(snapshot)" = "$before"
+
+# Refuse a newer version or a schema mismatch despite a current stamp.
+db -e "UPDATE phurl_schema_migrations SET version=3 WHERE version=2"
+assert_status 1 php scripts/migrate.php --check
+assert_status 1 php scripts/migrate.php --apply
+test "$(db --batch --skip-column-names -e 'SELECT MAX(version) FROM phurl_schema_migrations')" = 3
+db -e "UPDATE phurl_schema_migrations SET version=2 WHERE version=3; ALTER TABLE phurl_users DROP INDEX api_token_hash"
 assert_status 1 php scripts/migrate.php --check
 db -e "ALTER TABLE phurl_users ADD UNIQUE KEY api_token_hash (api_token_hash)"
 test "$(snapshot)" = "$before"
 
 # Fresh installation carries exactly the same current schema version.
-db -e "DROP TABLE phurl_schema_migrations,phurl_api,phurl_options,phurl_passReset,phurl_session,phurl_settings,phurl_stats,phurl_urls,phurl_users,phurl_auth_attempts"
+db -e "DROP TABLE phurl_link_moderation,phurl_schema_migrations,phurl_api,phurl_options,phurl_passReset,phurl_session,phurl_settings,phurl_stats,phurl_urls,phurl_users,phurl_auth_attempts"
 db < phurl3db.sql
 test "$(db --batch --skip-column-names -e "SELECT value FROM phurl_options WHERE \`option\`='theme_path'")" = "includes/themes/phurl-ng/"
 assert_status 0 php scripts/migrate.php --check
 assert_status 0 php scripts/migrate.php --apply
-test "$(db --batch --skip-column-names -e 'SELECT version FROM phurl_schema_migrations')" = 1
+test "$(db --batch --skip-column-names -e "SELECT GROUP_CONCAT(CONCAT(version,':',name) ORDER BY version) FROM phurl_schema_migrations")" = "1:baseline-phurl-ng,2:link-moderation-events"
 printf '%s\n' 'ci-strong-test-password-only' | php scripts/create-admin.php
 test "$(db --batch --skip-column-names -e "SELECT COUNT(*) FROM phurl_users WHERE uname='testadmin'")" = 1
 echo 'Synthetic retained and fresh schema migration, refusal and restart tests passed.'

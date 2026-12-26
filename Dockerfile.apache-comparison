@@ -35,4 +35,6 @@ ENV APACHE_RUN_DIR=/tmp APACHE_LOCK_DIR=/tmp APACHE_PID_FILE=/tmp/apache2.pid
 EXPOSE 8080
 USER www-data
 HEALTHCHECK --interval=10s --timeout=3s --retries=6 CMD ["php","-r","$s=@fsockopen('127.0.0.1',8080,$errno,$errstr,2); exit($s ? 0 : 1);"]
-CMD ["apache2-foreground"]
+# The v2 runtime must never serve a database with absent or inconsistent
+# moderation history. Operator CLI commands may override CMD for explicit migration.
+CMD ["sh","-ec","php /opt/phurl/migrate.php --check && exec apache2-foreground"]
