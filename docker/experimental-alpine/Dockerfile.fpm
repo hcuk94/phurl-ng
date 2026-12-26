@@ -31,4 +31,5 @@ COPY --chown=0:0 --chmod=0444 docs/Phurl-2.4.2-LICENSE.txt /usr/share/doc/phurl-
 USER www-data
 EXPOSE 9000
 HEALTHCHECK --interval=10s --timeout=3s --retries=6 CMD ["php","-r","$s=@fsockopen('127.0.0.1',9000,$errno,$errstr,2); exit($s ? 0 : 1);"]
-CMD ["php-fpm","-F"]
+# Refuse an incompatible schema before accepting FastCGI requests.
+CMD ["sh","-ec","php /opt/phurl/migrate.php --check && exec php-fpm -F"]
