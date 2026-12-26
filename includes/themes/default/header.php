@@ -50,6 +50,8 @@ if (isset( $WORKING_DIR )) {
 
         <ul>
             <li><a href="/admin/?list=all">Site URLs</a></li>
+            <li><a href="/admin/moderation.php">Link moderation</a></li>
+            <li><a href="/admin/reports.php">Abuse reports</a></li>
             <li><a href="/admin/users.php">Site Users</a></li>
             <li><a href="/admin/site.php">Site Settings</a></li>
         </ul>

@@ -135,6 +135,7 @@ a step name is not the check context.
 | Schema migrations | `migration (8.4)`, `migration (8.5)` |
 | Legacy 2.4.2 data import | `legacy-import (8.4)`, `legacy-import (8.5)` |
 | Backup and restore rehearsal | `restore`, `ARM64 supported Alpine backup and restore` |
+| Administrator database maintenance | `maintenance`, `static` |
 
 The two renamed jobs retain their former YAML IDs (`container`) and all
 steps and failure semantics. The security policy above remains unchanged.
