@@ -73,13 +73,19 @@ test "$(metadata_exists)" = 0
 db -e "ALTER TABLE phurl_urls ADD UNIQUE KEY code (code)"
 assert_status 0 php scripts/migrate.php --apply --adopt-unversioned
 test "$(snapshot)" = "$before"
-test "$(db --batch --skip-column-names -e 'SELECT MAX(version) FROM phurl_schema_migrations')" = 2
+test "$(db --batch --skip-column-names -e "SELECT GROUP_CONCAT(CONCAT(version,':',name) ORDER BY version) FROM phurl_schema_migrations")" = "1:baseline-phurl-ng,2:link-moderation-events"
 assert_status 0 php scripts/migrate.php --check
 assert_status 0 php scripts/migrate.php --apply
 test "$(snapshot)" = "$before"
+test "$(db --batch --skip-column-names -e "SELECT value FROM phurl_options WHERE \`option\`='theme_path'")" = "includes/themes/default/"
 
 # Simulate interruption immediately after CREATE TABLE and before stamping.
-db -e "DROP TABLE phurl_link_moderation; DELETE FROM phurl_schema_migrations"
+db -e "DELETE FROM phurl_schema_migrations"
+# A table from a later migration is unexpected before v1 is stamped.
+assert_status 1 php scripts/migrate.php --check
+assert_status 1 php scripts/migrate.php --apply --adopt-unversioned
+test "$(db --batch --skip-column-names -e 'SELECT COUNT(*) FROM phurl_schema_migrations')" = 0
+db -e "DROP TABLE phurl_link_moderation"
 assert_status 2 php scripts/migrate.php --check
 assert_status 0 php scripts/migrate.php --apply --adopt-unversioned
 test "$(snapshot)" = "$before"
@@ -90,6 +96,19 @@ assert_status 2 php scripts/migrate.php --check
 assert_status 0 php scripts/migrate.php --apply
 test "$(snapshot)" = "$before"
 db -e "DELETE FROM phurl_schema_migrations WHERE version=2"
+# Exact but nonempty unstamped moderation history must never be silently adopted.
+db -e "INSERT INTO phurl_link_moderation (link_id,actor_id,action,reason,occurred_at) VALUES (101,2,'quarantine','unstamped synthetic event',UTC_TIMESTAMP())"
+assert_status 1 php scripts/migrate.php --check
+assert_status 1 php scripts/migrate.php --apply
+test "$(db --batch --skip-column-names -e 'SELECT MAX(version) FROM phurl_schema_migrations')" = 1
+test "$(db --batch --skip-column-names -e 'SELECT COUNT(*) FROM phurl_link_moderation')" = 1
+db -e "DELETE FROM phurl_link_moderation"
+# An empty but drifted partial table is not a recognized interrupted DDL.
+db -e "ALTER TABLE phurl_link_moderation DROP INDEX link_events"
+assert_status 1 php scripts/migrate.php --check
+assert_status 1 php scripts/migrate.php --apply
+test "$(db --batch --skip-column-names -e 'SELECT MAX(version) FROM phurl_schema_migrations')" = 1
+db -e "ALTER TABLE phurl_link_moderation ADD KEY link_events (link_id,event_id)"
 assert_status 2 php scripts/migrate.php --check
 assert_status 0 php scripts/migrate.php --apply
 db -e "INSERT INTO phurl_link_moderation (link_id,actor_id,action,reason,occurred_at) VALUES (101,2,'quarantine','synthetic reason',UTC_TIMESTAMP())"
@@ -110,9 +129,17 @@ test "$(snapshot)" = "$before"
 # Fresh installation carries exactly the same current schema version.
 db -e "DROP TABLE phurl_link_moderation,phurl_schema_migrations,phurl_api,phurl_options,phurl_passReset,phurl_session,phurl_settings,phurl_stats,phurl_urls,phurl_users,phurl_auth_attempts"
 db < phurl3db.sql
+test "$(db --batch --skip-column-names -e "SELECT value FROM phurl_options WHERE \`option\`='theme_path'")" = "includes/themes/phurl-ng/"
 assert_status 0 php scripts/migrate.php --check
 assert_status 0 php scripts/migrate.php --apply
-test "$(db --batch --skip-column-names -e 'SELECT MAX(version) FROM phurl_schema_migrations')" = 2
+test "$(db --batch --skip-column-names -e "SELECT GROUP_CONCAT(CONCAT(version,':',name) ORDER BY version) FROM phurl_schema_migrations")" = "1:baseline-phurl-ng,2:link-moderation-events"
 printf '%s\n' 'ci-strong-test-password-only' | php scripts/create-admin.php
 test "$(db --batch --skip-column-names -e "SELECT COUNT(*) FROM phurl_users WHERE uname='testadmin'")" = 1
 echo 'Synthetic retained and fresh schema migration, refusal and restart tests passed.'
+
+# Exercise future version files on a separate, synthetic prefix in the same
+# disposable DB. This fixture stays at v1 independently of future releases.
+before_multi=$(snapshot)
+sed 's/phurl_/runner_fixture_/g' tests/fixtures/schema-v0.sql | db
+php tests/schema-runner-multi-step.php
+test "$(snapshot)" = "$before_multi"

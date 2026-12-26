@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import {createServer} from 'node:https';
 import {request} from 'node:http';
-import {readFileSync,mkdtempSync,rmSync} from 'node:fs';
+import {readFileSync,mkdtempSync,rmSync,mkdirSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {spawn,execFileSync} from 'node:child_process';
@@ -45,7 +45,14 @@ try {
   await call('Network.setBlockedURLs',{urls:['http://*','https://example.org/*','https://example.net/*']});
   await navigate('/',"document.querySelector('#shorten-sign-in-link') !== null");
   assert.equal(await evaluate("!document.querySelector('#surlform') && !document.querySelector('#bookmarklets') && document.querySelector('#shorten-sign-in-link').pathname==='/admin/login.php'"),true,'Guest-disabled homepage offers sign-in rather than an unusable form');
+  await waitFor("document.querySelector('#colour-mode-toggle')?.hidden===false");
+  assert.equal(await evaluate("document.querySelector('#colour-mode-toggle').getAttribute('aria-pressed')"),'false','Light theme remains the default');
+  await evaluate("document.querySelector('#colour-mode-toggle').click()");
+  await waitFor("document.documentElement.dataset.colourMode==='dark' && document.querySelector('#colour-mode-toggle').getAttribute('aria-pressed')==='true'");
   await navigate('/admin/login.php','document.querySelector("input[value=Login]") !== null');
+  await waitFor("document.documentElement.dataset.colourMode==='dark'");
+  await evaluate("document.querySelector('#colour-mode-toggle').click()");
+  await waitFor("document.documentElement.dataset.colourMode==='light'");
   await call('Emulation.setDeviceMetricsOverride',{width:375,height:812,deviceScaleFactor:1,mobile:true});
   await waitFor("innerWidth===375 && document.readyState==='complete'");
   assert.equal(await evaluate("document.documentElement.scrollWidth<=innerWidth && document.querySelector('#login-password').labels.length===1 && document.querySelector('#login-password').autocomplete==='current-password' && document.querySelector('#logo a').pathname==='/'"),true,'Legacy login remains discoverable, labelled and mobile-safe');
@@ -53,6 +60,70 @@ try {
   await evaluate(`(()=>{const f=document.querySelector('input[name=form][value=login]').form;f.elements.uname.value='testadmin';f.elements.password.value='ci-strong-test-password-only';f.querySelector('input[type=submit]').click();})()`);
   await waitFor("location.pathname==='/admin/' && document.body.textContent.includes('Listing urls created by testadmin')");
   assert.equal(await evaluate(`(()=>{const a=document.querySelector('#menu > li > a');const b=document.querySelector('#menu form button');const sa=getComputedStyle(a),sb=getComputedStyle(b);return b.form.method==='post'&&b.form.querySelector('input[name=csrf]')!==null&&['fontSize','fontWeight','lineHeight','paddingTop','paddingLeft','backgroundColor','color','borderTopWidth'].every(k=>sa[k]===sb[k]);})()`),true,'POST logout matches navigation links without weakening CSRF');
+
+  // All three presentations use the same authenticated routes and same JS.
+  // Verify switching on the admin page, narrow public form, controls and assets.
+  const screenshotDir=process.env.GITHUB_ACTIONS==='true'?process.env.PHURL_THEME_SCREENSHOTS:null;
+  if (screenshotDir) mkdirSync(screenshotDir,{recursive:true});
+  async function themeScreenshot(name) {
+    if (!screenshotDir) return;
+    await evaluate("document.fonts.ready.then(()=>true)");
+    const shot=await call('Page.captureScreenshot',{format:'png',captureBeyondViewport:false});
+    writeFileSync(join(screenshotDir,name+'.png'),Buffer.from(shot.data,'base64'));
+  }
+  for (const theme of ['classic-v2','default','phurl-ng']) {
+    await navigate('/admin/site.php', "document.querySelector('#theme-select')!==null");
+    assert.deepEqual(await evaluate("Array.from(document.querySelector('#theme-select').options,o=>o.value)"),['classic-v2','default','phurl-ng']);
+    // Pass theme names as data through CDP rather than constructing executable JS.
+    const select=await call('Runtime.evaluate',{expression:"document.querySelector('#theme-select')",returnByValue:false});
+    assert.ok(select.result.objectId);
+    await call('Runtime.callFunctionOn',{objectId:select.result.objectId,functionDeclaration:"function(theme){this.value=theme;this.form.querySelector('input[type=submit]').click();}",arguments:[{value:theme}],returnByValue:true});
+    let active;
+    for(let i=0;i<75;i++){
+      try { active=await evaluate("({theme:document.body.dataset.theme, selected:document.querySelector('#theme-select')?.value})"); } catch {}
+      if(active?.theme===theme && active?.selected===theme)break;
+      await sleep(200);
+    }
+    assert.deepEqual(active,{theme,selected:theme},'Theme setting persisted');
+    await navigate('/',"location.pathname==='/' && document.querySelector('#surlform')!==null && document.readyState==='complete'");
+    await call('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});
+    await waitFor("innerWidth===1280 && document.readyState==='complete'");
+    if (theme==='default') {
+      assert.equal(await evaluate("document.querySelector('.theme-url-label').textContent==='Paste a link to shorten:' && getComputedStyle(document.querySelector('#shorten img')).display==='none' && !document.querySelector('#shorten-options').open && getComputedStyle(document.querySelector('#url-box')).width==='800px' && document.querySelector('#classic-actions #button').getBoundingClientRect().top>document.querySelector('#shorten-options').getBoundingClientRect().bottom && document.querySelector('#classic-actions #hbutton').hidden"),true,'Classic v3 follows the simplified historical form: rectangular full-width field, collapsed customisation, separate submit button');
+    }
+    await themeScreenshot(theme+'-home-desktop');
+    await call('Emulation.setDeviceMetricsOverride',{width:375,height:812,deviceScaleFactor:1,mobile:true});
+    await waitFor("innerWidth===375");
+    assert.equal(await evaluate("document.documentElement.scrollWidth<=innerWidth && document.querySelector('#url-box').getBoundingClientRect().right<=innerWidth && document.querySelector('#shorten-options')!==null && document.querySelector('#create-password')!==null"),true,'Complete, mobile-safe shortening controls with '+theme);
+    const cssOk=await evaluate(`(async()=>{const urls=Array.from(document.querySelectorAll('link[rel=stylesheet]'),a=>a.href);for(const u of urls){const r=await fetch(u);if(!r.ok||!r.headers.get('cache-control').includes('immutable'))return false;const h=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',await r.arrayBuffer())),b=>b.toString(16).padStart(2,'0')).join('');if(!new URL(u).pathname.includes('.'+h+'.'))return false;}return urls.length;})()`);
+    assert.equal(cssOk,theme==='default'?1:2,'Every stylesheet has an exact fingerprint for '+theme);
+    await themeScreenshot(theme+'-home-mobile');
+    await evaluate("document.querySelector('#colour-mode-toggle').click()");
+    await waitFor("document.documentElement.dataset.colourMode==='dark'");
+    assert.deepEqual(await evaluate("({page:getComputedStyle(document.body).backgroundColor, text:getComputedStyle(document.body).color, field:getComputedStyle(document.querySelector('#url')).backgroundColor, fits:document.documentElement.scrollWidth<=innerWidth})"),{page:'rgb(21, 29, 38)',text:'rgb(237, 242, 247)',field:'rgb(41, 56, 72)',fits:true},'Readable dark colours and mobile layout for '+theme);
+    await themeScreenshot(theme+'-dark-home-mobile');
+    await navigate('/admin/',"location.pathname==='/admin/' && document.querySelector('#url_list')!==null");
+    await waitFor("document.documentElement.dataset.colourMode==='dark'");
+    assert.equal(await evaluate("getComputedStyle(document.querySelector('#url_list th')).color==='rgb(237, 242, 247)' && document.querySelector('#colour-mode-toggle').getAttribute('aria-pressed')==='true'"),true,'Dark preference survives navigation and applies to admin UI');
+    await call('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});
+    await waitFor("innerWidth===1280 && document.readyState==='complete'");
+    await themeScreenshot(theme+'-dark-admin-desktop');
+    await evaluate("document.querySelector('#colour-mode-toggle').click()");
+    await waitFor("document.documentElement.dataset.colourMode==='light'");
+    await call('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});
+    await navigate('/admin/',"location.pathname==='/admin/' && document.querySelector('#url_list')!==null && document.readyState==='complete'");
+    await themeScreenshot(theme+'-admin-desktop');
+    assert.equal(await evaluate("getComputedStyle(document.querySelector('#url_list th:last-child')).whiteSpace==='nowrap' && getComputedStyle(document.querySelector('#url_list tbody td:first-child')).whiteSpace==='nowrap'"),true,'IDs and action headings do not split across lines');
+    await navigate('/admin/users.php',"location.pathname==='/admin/users.php' && document.querySelector('#user-list')!==null && document.readyState==='complete'");
+    assert.equal(await evaluate(`(()=>{const row=document.querySelector('#user-list .user-actions form')?.closest('td');const a=row?.querySelector('a'),b=row?.querySelector('button');if(!a||!b||b.form.method!=='post'||!b.form.querySelector('input[name=csrf]'))return false;const sa=getComputedStyle(a),sb=getComputedStyle(b);return ['fontSize','fontWeight','lineHeight','color','backgroundColor','paddingTop','borderTopWidth'].every(k=>sa[k]===sb[k]);})()`),true,'User actions have consistent styling without weakening POST/CSRF');
+    await themeScreenshot(theme+'-users-desktop');
+    await call('Emulation.setDeviceMetricsOverride',{width:375,height:812,deviceScaleFactor:1,mobile:true});
+    await waitFor("innerWidth===375");
+    assert.equal(await evaluate("document.documentElement.scrollWidth<=innerWidth && document.querySelector('.user-table-scroll').scrollWidth>=document.querySelector('.user-table-scroll').clientWidth"),true,'User table scrolls inside page at mobile widths');
+    await call('Emulation.clearDeviceMetricsOverride');
+    await navigate('/admin/account.php',"location.pathname==='/admin/account.php' && document.querySelector('input[name=form][value=passwordChange]')!==null");
+    assert.equal(await evaluate("(()=>{const f=document.querySelector('input[name=form][value=passwordChange]').form;return f.action===location.origin+'/admin/account.php' && f.method==='post' && Boolean(f.elements.csrf.value);})()"),true,'Password change submits to the correct same-origin POST route with CSRF in '+theme);
+  }
   if (process.env.PHURL_TEST_RELEASE_CACHE==='1') {
     await navigate('/admin/site.php',"location.pathname==='/admin/site.php' && document.querySelector('#release-check-form')!==null");
     assert.equal(await evaluate("document.querySelector('#release-status').classList.contains('release-available') && !document.querySelector('#release-notice').hidden && document.querySelector('#release-status').textContent.includes('Unable to check GitHub')"),true,'Known update stays visible on failed check');
@@ -60,6 +131,8 @@ try {
     await waitFor("!document.querySelector('#release-check-form button').disabled && document.querySelector('#release-status').textContent.includes('Unable to check GitHub')");
     assert.equal(await evaluate("location.pathname==='/admin/site.php' && document.querySelector('#release-status').textContent.includes('Update available: 99.0.0')"),true,'Manual refresh does not navigate to a blank error page');
   }
+  // Start at a different document, as a real external bookmarklet does.
+  await navigate('/admin/',"location.pathname==='/admin/' && document.querySelector('#url_list')!==null");
   await navigate('/#phurl-url=https%3A%2F%2Fexample.org%2Fbrowser-fixture&phurl-custom=1', "location.pathname==='/' && document.querySelector('#surlform') !== null && document.readyState==='complete'");
   await waitFor("location.hash==='' && document.querySelector('#url').value==='https://example.org/browser-fixture' && document.querySelector('#alias-custom').checked");
   assert.equal(await evaluate("fetch('/browser-test').then(r=>r.status)"),404);
@@ -79,13 +152,30 @@ try {
   assert.equal(await evaluate("fetch('/includes/themes/default/jquery.js').then(r=>r.status)"),404);
   assert.equal(await evaluate("fetch('/includes/data/world-countries.json').then(r=>r.status)"),404,'Map data is packaged for server rendering, not an extra direct route');
   assert.equal(await evaluate("document.querySelector('#button').hidden && !document.querySelector('#hbutton').hidden && getComputedStyle(document.querySelector('#button')).display==='none' && getComputedStyle(document.querySelector('#hbutton')).display!=='none' && document.querySelectorAll('[style]').length===0"),true,'Shortening result swaps visible actions without inline styles');
+  // Synthetic clipboard permissions: assert the exact requested value and the
+  // real selection fallback when permission is denied, without touching host clipboard.
+  async function verifyShortCopy(button, input, message) {
+    const expected='https://localhost:18443/browser-test';
+    await waitFor(`document.querySelector('${button}')?.hidden===false`);
+    await evaluate(`Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async value=>{window.fixtureCopied=value;}}});document.querySelector('${button}').click()`);
+    await waitFor(`document.querySelector('${message}').textContent==='Copied.'`);
+    assert.equal(await evaluate('window.fixtureCopied'),expected,'Copies the exact short URL');
+    await evaluate(`Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async ()=>{throw new Error('fixture permission denied');}}});document.querySelector('${button}').click()`);
+    await waitFor(`document.querySelector('${message}').textContent.includes('Short URL selected')`);
+    assert.equal(await evaluate(`(()=>{const field=document.querySelector('${input}');return field.value.slice(field.selectionStart,field.selectionEnd);})()`),expected,'Denied clipboard selects only the short URL');
+    await evaluate("delete navigator.clipboard; delete window.fixtureCopied");
+  }
+  await verifyShortCopy('#copy-short','#url','#copy-message');
   await evaluate("document.querySelector('#hbutton').click()");
   await waitFor("location.pathname==='/browser-test-' && document.body.textContent.includes('Statistics for')");
+  assert.equal(await evaluate("document.querySelector('#stats-copy-url').readOnly && document.querySelector('#stats-copy-url').labels.length===1"),true,'Statistics has a labelled, manually copyable short URL');
+  await verifyShortCopy('#stats-copy-short','#stats-copy-url','#stats-copy-message');
   assert.equal(await evaluate("Number(document.querySelector('#stats-total').textContent)===0 && !document.querySelector('#stats-empty').hidden && document.querySelector('#stats-regions tbody')!==null"),true);
   assert.equal(await evaluate("document.querySelectorAll('#stats-world-map path').length===177 && !document.querySelector('#stats-map-empty').hidden && !document.querySelector('#stats-pie-empty').hidden"),true,'Local map and honest zero state');
   await call('Emulation.setDeviceMetricsOverride',{width:375,height:812,deviceScaleFactor:1,mobile:true});
   await waitFor("innerWidth===375");
-  assert.equal(await evaluate("document.documentElement.scrollWidth<=innerWidth && document.querySelector('#stats-world-map').getBoundingClientRect().right<=innerWidth"),true,'Responsive local map');
+  assert.equal(await evaluate("document.documentElement.scrollWidth<=innerWidth && document.querySelector('#stats-world-map').getBoundingClientRect().right<=innerWidth && document.querySelector('#stats-copy-url').getBoundingClientRect().right<=innerWidth && document.querySelector('#stats-copy-short').getBoundingClientRect().right<=innerWidth"),true,'Responsive local map and copy controls');
+  await themeScreenshot('light-stats-mobile');
   await call('Emulation.clearDeviceMetricsOverride');
   const redirect=await evaluate("fetch('/browser-test',{redirect:'manual'}).then(r=>r.type)");
   assert.equal(redirect,'opaqueredirect');
@@ -107,6 +197,21 @@ try {
   execFileSync('docker',[...fixtureExec,'php','-r', `require "/var/www/html/includes/config.php"; require "/var/www/html/includes/functions.php"; db_connect(); if(get_phurl_option("site_url")!=="https://localhost:18443") exit(1); $link=db_fetch_assoc(db_query("SELECT u.code FROM ".DB_PREFIX."urls u JOIN ".DB_PREFIX."users a ON u.api=a.apiKey WHERE BINARY u.alias=? AND u.url=? AND a.uname=? AND a.email=?",["browser-test","https://example.org/browser-fixture","testadmin","admin@example.invalid"])); if(!$link) exit(1); foreach(["GB"=>5,"FR"=>3,"US"=>2,"DE"=>2,"ES"=>1,"IT"=>1] as $country=>$clicks) db_query("INSERT INTO ".DB_PREFIX."stats (alias,country,clicks) VALUES (?,?,?)",[$link["code"],$country,$clicks]);`],{stdio:'ignore'});
   await waitFor("document.querySelector('#stats-world-map [data-country=GB]').classList.contains('stats-map-5') && document.querySelector('#stats-world-map [data-country=FR]').classList.contains('stats-map-3') && document.querySelector('#stats-countries').textContent.includes('GB') && document.querySelector('#stats-pie-legend').textContent.includes('FR')");
   assert.equal(await evaluate("!document.querySelector('#stats-map-empty').hidden"),false,'Known synthetic location highlights map');
+  await evaluate("document.querySelector('#colour-mode-toggle').click()");
+  await waitFor("document.documentElement.dataset.colourMode==='dark'");
+  assert.deepEqual(await evaluate("({high:getComputedStyle(document.querySelector('#stats-world-map [data-country=GB]')).fill, middle:getComputedStyle(document.querySelector('#stats-world-map [data-country=FR]')).fill})"),{high:'rgb(213, 242, 255)',middle:'rgb(106, 174, 207)'},'Dark map retains distinct ordered highlighting');
+  await call('Emulation.setDeviceMetricsOverride',{width:1280,height:1100,deviceScaleFactor:1,mobile:false});
+  await waitFor("innerWidth===1280 && document.readyState==='complete'");
+  await themeScreenshot('dark-stats-desktop');
+  await call('Emulation.setDeviceMetricsOverride',{width:375,height:812,deviceScaleFactor:1,mobile:true});
+  await waitFor("innerWidth===375 && document.readyState==='complete'");
+  assert.equal(await evaluate("document.documentElement.scrollWidth<=innerWidth && document.querySelector('#stats-copy-short').getBoundingClientRect().right<=innerWidth"),true,'Dark statistics copy controls fit mobile');
+  await themeScreenshot('dark-stats-mobile');
+  await call('Emulation.setDeviceMetricsOverride',{width:1280,height:1100,deviceScaleFactor:1,mobile:false});
+  await waitFor("innerWidth===1280");
+  await evaluate("document.querySelector('#colour-mode-toggle').click()");
+  await waitFor("document.documentElement.dataset.colourMode==='light'");
+  await call('Emulation.clearDeviceMetricsOverride');
   const geographyScopes=await evaluate("Promise.all([fetch('/includes/dynstats.php?alias=browser-test',{credentials:'omit'}).then(r=>r.json()),fetch('/includes/dynstats.php?alias=browser-test').then(r=>r.json())]).then(([pub,owner])=>[pub.countryScope,pub.countries.length,owner.countryScope,owner.countries.length])");
   assert.equal(geographyScopes[0],'listed'); assert.ok(geographyScopes[1]<=5); assert.equal(geographyScopes[2],'all'); assert.equal(geographyScopes[3],6);
   await navigate('/admin/',"location.pathname==='/admin/' && document.querySelector('#search_alias') !== null");

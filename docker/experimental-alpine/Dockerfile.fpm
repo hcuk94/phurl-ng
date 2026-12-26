@@ -1,21 +1,28 @@
 # Supported PHP-FPM runtime; immutable index pin qualified on both native architectures.
 ARG PHP_BASE=php:8.4.29-fpm-alpine3.25@sha256:d17ceb771c11fd5d5afa8c5a520224a0dc21fa9ed86800e5d7d0b5dd53305a8f
+FROM composer:2@sha256:e9b7acaf51666397cca0df2e570b7e1bf01a3bb8154737244025b6e215baaa0e AS country-deps
+WORKDIR /build
+COPY composer.json composer.lock ./
+RUN composer install --no-dev --no-interaction --no-scripts --no-plugins --prefer-dist --classmap-authoritative
+
 FROM ${PHP_BASE}
 RUN apk upgrade --no-cache && docker-php-ext-install -j2 pdo_mysql
 COPY --chmod=0644 docker/experimental-alpine/phurl-fpm.conf /usr/local/etc/php-fpm.d/zz-phurl.conf
 COPY --chmod=0644 docker/php.ini /usr/local/etc/php/conf.d/phurl.ini
+COPY --from=country-deps /build/vendor /opt/phurl/vendor
+COPY --chmod=0444 composer.lock /opt/phurl/composer.lock
 WORKDIR /var/www/html
 COPY index.php go.php password.php password_reset.php update_url.php ./
 COPY --chmod=0444 VERSION ./VERSION
 COPY admin/ admin/
 COPY api/ api/
-COPY includes/config.php includes/UrlPolicy.php includes/country-attribution.php includes/DestinationReputation.php includes/functions.php includes/version.php includes/stats.php includes/stats-geography.php includes/dynstats.php includes/theme-assets.php includes/theme-asset.php includes/
+COPY includes/config.php includes/UrlPolicy.php includes/country-attribution.php includes/DestinationReputation.php includes/ClickBudget.php includes/functions.php includes/version.php includes/stats.php includes/stats-geography.php includes/dynstats.php includes/theme-registry.php includes/theme-assets.php includes/theme-asset.php includes/
 COPY includes/data/world-countries.json includes/data/world-countries.json
-COPY includes/themes/default/header.php includes/themes/default/footer.php includes/themes/default/phurl.js includes/themes/default/style.css includes/themes/default/enter-url-here.png includes/themes/default/
-COPY includes/themes/default/forms/shorten.php includes/themes/default/forms/
+COPY includes/themes/ includes/themes/
 COPY images/ images/
 COPY scripts/create-admin.php /opt/phurl/create-admin.php
 COPY scripts/migrate.php /opt/phurl/migrate.php
+COPY scripts/schema/ /opt/phurl/schema/
 COPY scripts/check-releases.php /opt/phurl/check-releases.php
 # Keep the initializer outside the HTTP document root.
 RUN sed -i "s|__DIR__.'/../includes/|'/var/www/html/includes/|g" /opt/phurl/create-admin.php /opt/phurl/migrate.php /opt/phurl/check-releases.php \

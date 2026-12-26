@@ -119,12 +119,7 @@ if (isset($_POST['form']) && $_POST['form'] == "login") {
 <?php
 //require_once("header.php");
 $WORKING_DIR = '../';
-if (file_exists("../".get_phurl_option('theme_path') . "header.php")) {
-        include ("../".get_phurl_option('theme_path') . "header.php");
-
-} else {
-        die ("<h2>Could not load theme</h2>");
-}
+include __DIR__.'/../includes/themes/default/header.php';
 print_errors();
 ?>
 <section class="account-entry" aria-label="Account access">
@@ -167,9 +162,5 @@ print_errors();
 </section>
 <br clear="all">
 <?php
-if (file_exists("../".get_phurl_option('theme_path') . "footer.php")) {
-        include ("../".get_phurl_option('theme_path') . "footer.php");
-} else {
-        die ("<h2>Could not load theme</h2>");
-}
+include __DIR__.'/../includes/themes/default/footer.php';
 ?>

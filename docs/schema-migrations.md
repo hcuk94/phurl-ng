@@ -65,7 +65,48 @@ data, fresh initialization, reruns, interruption and mismatch refusal in CI.
 Existing application records (identifiers, ownership, credentials, alias
 tombstones and statistics) must survive synthetic upgrade tests.
 
+### Runner and migration files
+
+The CLI is a thin adapter for `scripts/schema/runner.php`; the immutable
+version definitions are in `scripts/schema/migrations/NNNN-name.php`.
+The immutable file `0001-baseline-phurl-ng.php` preserves the original v1
+application table and metadata contract. Do not edit an already released
+version: add the next contiguous version with a new descriptive name.
+The fresh SQL must still match the latest target exactly.
+
+Each file returns a `Phurl\Schema\Migration` with:
+- Version and name matching the filename. The runner validates contiguous
+  catalogue and stored history before trusting any stamp.
+- A target-manifest closure using the previous immutable target contract.
+- A pending-state verification closure that distinguishes valid source
+  schema and explicitly recognized interrupted DDL from unknown drift. For
+  purely additive migrations, `Inspector::verifyAdditivePending()` accepts
+  new tables only when they match the target and are empty. Altering a
+  table or backfilling data requires a dedicated precondition and restart
+  strategy rather than the additive helper.
+- An explicit apply closure with retry-safe, bounded changes. The shared
+  runner verifies the full target and stamps the version after it succeeds;
+  migration definitions must never stamp their own version.
+
+The shared runner accepts a dedicated, exception-mode PDO connection, database
+and table prefix; it returns status, current/target versions and a message,
+or throws on refusal/error. Default invocation is read-only. No request data
+controls the migration catalogue or SQL identifiers. UI callers must
+independently enforce operator authorization, explicit maintenance and backup
+confirmation, avoid showing database exception details, and never invoke a
+shell. There is no automatic startup migration.
+
+Both container app images package these files outside the document root at
+`/opt/phurl/schema/`; the normal CLI location remains unchanged. Synthetic
+catalogue tests and an isolated multi-step fixture exercise real ordered DDL
+without introducing test-only versions into the shipped catalogue.
+
 ## Version 2: reversible administrator moderation
+
+The numbered file `0002-link-moderation-events.php` preserves the original
+version 2 table and stamp. The shared runner verifies the exact v1 or
+recognized empty partial-v2 contract, stamps v2 only after full schema
+verification, and never changes the baseline migration.
 
 Version 2 adds only `link_moderation`, an append-only event table. It upgrades recognized version 1 with `--apply` after backup and stopping application traffic. Unversioned modern installations require `--apply --adopt-unversioned` and advance through both versions. An empty table created during an interrupted v2 migration can be resumed; an unexpected populated table without the v2 stamp is refused. Do not downgrade to an earlier app: it does not enforce quarantine. Restore a verified backup only under maintenance and account for moderation events created after the backup.
 

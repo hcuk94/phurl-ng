@@ -32,6 +32,7 @@ actor=$(id_for "$tmp/page1" testadmin)
 login "$normal" testnormal ci-normal-password-only
 normal_csrf=$(get_csrf "$tmp/list")
 equal "$(status -b "$normal" "$base/admin/users.php")" 302
+equal "$(status -b "$normal" --data-urlencode "csrf=$normal_csrf" -d "form=theme_path&data=default" "$base/admin/site.php")" 302
 equal "$(status -b "$normal" --data-urlencode "csrf=$normal_csrf" -d "action=promote&target=$id&confirm=yes&current_password=ci-normal-password-only" "$base/admin/users.php")" 302
 equal "$(status -b "$admin" "$base/admin/users.php?role=promote&target=$id")" 200
 grep -q 'Confirm role change' "$tmp/body"

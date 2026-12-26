@@ -21,14 +21,10 @@ include "includes/functions.php";
 // connect to the database
 db_connect();
 
-if (file_exists(get_phurl_option('theme_path') . "header.php")) {
-	include (get_phurl_option('theme_path') . "header.php");
-} else {
-	die ("<h2>Could not load theme</h2>");
-}
+include __DIR__.'/includes/themes/default/header.php';
 
 if (is_login() || user_sett('api')) {
-    include (get_phurl_option('theme_path') . "forms/shorten.php");
+    include __DIR__.'/includes/themes/default/forms/shorten.php';
 } else {
     ?>
     <section id="shorten" class="shorten-sign-in">
@@ -40,9 +36,5 @@ if (is_login() || user_sett('api')) {
     <?php
 }
 
-if (file_exists(get_phurl_option('theme_path') . "footer.php")) {
-	include (get_phurl_option('theme_path') . "footer.php");
-} else {
-	die ("<h2>Could not load theme</h2>");
-}
+include __DIR__.'/includes/themes/default/footer.php';
 ?>
