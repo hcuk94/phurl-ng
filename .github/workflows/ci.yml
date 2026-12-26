@@ -92,6 +92,7 @@ jobs:
         if: failure()
         run: tail -100 /tmp/phurl-server.log || true
   container:
+    name: Supported container lifecycle and HTTPS browser
     runs-on: ubuntu-latest
     env:
       PHURL_ADMIN_USER: testadmin
