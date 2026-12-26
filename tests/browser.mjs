@@ -26,9 +26,10 @@ const proxy=createServer({key:readFileSync(key),cert:readFileSync(cert)},(req,re
   upstream.on('error',()=>{res.writeHead(502);res.end();}); req.pipe(upstream);
 });
 await new Promise(r=>proxy.listen(18443,'127.0.0.1',r));
-// Independent fail-closed network boundary. The browser may contact only the
-// loopback fixture directly; proxy requests and TLS tunnels are rejected
-// locally rather than ever forwarded to another host.
+// Independent protection against external egress: proxy requests and TLS
+// tunnels are rejected locally, never forwarded to another host. Chromium
+// can bypass proxies for loopback addresses; the CDP guard enforces the exact
+// page resource origin, including other loopback ports and hosts.
 const deniedProxyTargets=new Set();
 const denyProxy=createHttpServer((req,res)=>{deniedProxyTargets.add(req.url);res.writeHead(403,{'Connection':'close'});res.end();});
 denyProxy.on('connect',(req,socket)=>{deniedProxyTargets.add(req.url);socket.destroy();});

@@ -38,9 +38,13 @@ The real HTTPS browser tests in `tests/browser.mjs` audit literal resource attri
 URLs/imports, common JS network-loading calls and JS/CSS source-map directives, intercept every page request
 before it is issued, and fail on unexpected resource origins (including
 attempts blocked by the browser's Content Security Policy and markup
-connection hints). The disposable Chromium profile uses an independent
-loopback-only, deny-all proxy for non-fixture traffic. No external test
-destination is requested; short-link redirection uses a manual fetch.
+connection hints). The markup audit uses a single forward token scan for
+resource tags and PHP-template blocks, avoiding ambiguous regex backtracking.
+The disposable Chromium profile uses an independent deny-only proxy as
+protection against external egress, not as complete loopback isolation:
+Chromium can bypass proxies for loopback addresses, so the CDP request guard
+checks the exact allowed origin (including port). No external test destination
+is requested; short-link redirection uses a manual fetch.
 
 The suite covers guest and signed-in pages, login/reset, account and developer
 pages, administrator settings/URL/user lists, native and dynamic creation,

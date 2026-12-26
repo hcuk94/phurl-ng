@@ -13,6 +13,59 @@ export function firstPartyURL(value, origin) {
   } catch { return false; }
 }
 
+// Scan resource tags once, never backtrack through PHP-template blocks.
+// Each branch advances the cursor or terminates. The same cursor handles
+// attributes, including quoted values with embedded PHP and literal unquoted
+// values; a malformed tag cannot force repeated scans of the preceding text.
+function* markupResourceValues(source) {
+  const resourceTags=new Set(['script','link','img','iframe','frame','embed','object','audio','video','source','track','image','use','input']);
+  const resourceAttrs=new Set(['src','href','xlink:href','poster','data','srcset']);
+  const nameChar=ch=>ch!==undefined && /[a-z0-9_:-]/i.test(ch);
+  const whitespace=ch=>ch===' ' || ch==='\t' || ch==='\r' || ch==='\n' || ch==='\f';
+  let cursor=0;
+  const skipPHP=()=>{
+    const end=source.indexOf('?>',cursor+2);
+    cursor=end===-1?source.length:end+2;
+  };
+  const skipSpace=()=>{while(whitespace(source[cursor]))cursor++;};
+  while(cursor<source.length) {
+    const open=source.indexOf('<',cursor);
+    if(open===-1)return;
+    cursor=open+1;
+    const start=cursor;
+    while(nameChar(source[cursor]))cursor++;
+    const name=source.slice(start,cursor).toLowerCase();
+    if(name!=='a' && !resourceTags.has(name))continue;
+    while(cursor<source.length) {
+      skipSpace();
+      const ch=source[cursor];
+      if(ch==='>'){cursor++;break;}
+      if(source.startsWith('<?',cursor)){skipPHP();continue;}
+      if(ch==='<')break;
+      if(ch==='/'){cursor++;continue;}
+      if(!nameChar(ch)){cursor++;continue;}
+      const attrStart=cursor;
+      while(nameChar(source[cursor]))cursor++;
+      const attr=source.slice(attrStart,cursor).toLowerCase();
+      skipSpace();
+      if(source[cursor]!=='=')continue;
+      cursor++;
+      skipSpace();
+      const quote=source[cursor]==='"' || source[cursor]==="'"?source[cursor++]:null;
+      const valueStart=cursor;
+      while(cursor<source.length) {
+        if(source.startsWith('<?',cursor)){skipPHP();continue;}
+        const valueChar=source[cursor];
+        if(quote ? valueChar===quote : whitespace(valueChar) || valueChar==='>' || valueChar==='<')break;
+        cursor++;
+      }
+      const value=source.slice(valueStart,cursor);
+      if(quote && source[cursor]===quote)cursor++;
+      if(name==='a' ? attr==='ping' : resourceAttrs.has(attr))yield value;
+    }
+  }
+}
+
 // Conventional literal resource references, including inactive branches.
 // Real browser interception also covers dynamic expressions and CSS escapes.
 // Ordinary user-selected navigation (e.g. a destination <a href>) is not an
@@ -25,12 +78,7 @@ export function auditResourceSource(source,file) {
     for(const match of source.matchAll(/@import\s+(['"])(.*?)\1/gis))urls.push(match[2]);
   }
   if(extension==='php' || extension==='html'){
-    // Match resource tags but not anchor hrefs. Include PHP blocks so
-    // attributes following a template expression can still be checked.
-    for(const tag of source.matchAll(/<(?:script|link|img|iframe|frame|embed|object|audio|video|source|track|image|use|input)\b(?:<\?[\s\S]*?\?>|(?!<\?)[^>])*?>/gi)){
-      for(const match of tag[0].matchAll(/\b(?:src|href|poster|data|srcset)\s*=\s*(["'])(.*?)\1/gis))urls.push(match[2]);
-    }
-    for(const match of source.matchAll(/<a\b[^>]*\bping\s*=\s*(["'])(.*?)\1/gi))urls.push(match[2]);
+    for(const value of markupResourceValues(source))urls.push(value);
   }
   if(extension==='js' || extension==='php' || extension==='html'){
     for(const match of source.matchAll(/\b(?:fetch|importScripts|import|WebSocket|EventSource|Worker|SharedWorker)\s*\(\s*(["'])(.*?)\1/gis))urls.push(match[2]);
@@ -54,6 +102,15 @@ export function auditStaticResources(root) {
   assert.throws(()=>auditResourceSource('body{background:url(//cdn.example.invalid/a.png)}','fixture.css'),/External resource/);
   assert.throws(()=>auditResourceSource('fetch("https://cdn.example.invalid/a.json")','fixture.js'),/External resource/);
   assert.doesNotThrow(()=>auditResourceSource('<a href="https://example.invalid/">Visit</a>','fixture.php'));
+  assert.throws(()=>auditResourceSource('<img alt="<?= h("label") ?>" src="//cdn.example.invalid/a.png">','fixture.php'),/External resource/);
+  assert.throws(()=>auditResourceSource('<LINK <?php echo "rel=stylesheet"; ?> href=https://cdn.example.invalid/style.css>','fixture.php'),/External resource/);
+  assert.throws(()=>auditResourceSource('<a <?php echo "title=link"; ?> ping="https://cdn.example.invalid/ping" href="/local">Visit</a>','fixture.php'),/External resource/);
+  assert.doesNotThrow(()=>auditResourceSource('<img src="<?php echo h($local); ?>" alt="a > b">','fixture.php'));
+  // The formerly ambiguous sequence has a single forward scan even in a
+  // malformed tag. It must not obscure a later literal resource.
+  const repeated='?><?'.repeat(20000);
+  assert.doesNotThrow(()=>auditResourceSource('<img alt="'+repeated,'fixture.php'));
+  assert.throws(()=>auditResourceSource('<img alt="<?'+repeated+'?>" src="//cdn.example.invalid/a.png">','fixture.php'),/External resource/);
   function visit(directory,recurse) {
     for(const entry of readdirSync(directory,{withFileTypes:true})){
       const file=join(directory,entry.name);
@@ -119,7 +176,8 @@ export async function installOriginGuard(ws,call,origin) {
   await call('Runtime.addBinding',{name:'phurlFixturePolicyViolation'});
   await call('Page.addScriptToEvaluateOnNewDocument',{source:`document.addEventListener('securitypolicyviolation', event=>{phurlFixturePolicyViolation(event.blockedURI);});`});
   // Pause every request at the request stage before it can go out. A fixture
-  // deny-only proxy in browser.mjs independently prevents outbound traffic.
+  // deny-only proxy in browser.mjs independently protects external egress;
+  // the request guard still enforces exact origin for loopback traffic.
   await call('Fetch.enable',{patterns:[{urlPattern:'*',requestStage:'Request'}]});
   return {
     async observeManualRedirect(evaluate,path,destination) {
