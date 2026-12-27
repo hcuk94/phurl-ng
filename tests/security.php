@@ -72,6 +72,27 @@ $hash = hashPassword($raw);
 $fixtureId = insert_url('https://example.invalid/db-protection', 'db-protect-c', 'db-protect-a', $owner, '2099-06-01 12:30:45', $hash);
 $fixture = db_fetch_assoc(db_query("SELECT password,expire_date FROM ".DB_PREFIX."urls WHERE id=?", [$fixtureId]));
 test($fixture['password'] !== $raw && verifyPassword($raw, $fixture['password']) && $fixture['expire_date'] === '2099-06-01 12:30:45', 'atomic insert persists hash and expiry');
+// #183: read the real pending-review input using isolated report fixtures.
+// Keep this in the existing transaction; no persistent fixture or runtime flag.
+$unreportedId = insert_url('https://example.invalid/unreported', 'db-report-other', '', $owner);
+test(!phurl_link_has_unresolved_reports($fixtureId) && !phurl_link_has_unresolved_reports($unreportedId), 'no accepted report means no pending review');
+$reportIds=[];
+foreach (['phishing','other'] as $category) {
+    db_query("INSERT INTO ".DB_PREFIX."abuse_reports (link_id,category,details,created_at) VALUES (?,?,'synthetic only',UTC_TIMESTAMP())", [$fixtureId,$category]);
+    $reportIds[]=db_insert_id();
+}
+test(phurl_link_has_unresolved_reports($fixtureId) && !phurl_link_has_unresolved_reports($unreportedId), 'only the reported link is pending; multiple accepted reports count');
+foreach ($reportIds as $reportId) {
+    db_query("UPDATE ".DB_PREFIX."abuse_reports SET status='reviewed',reviewed_by=2,reviewed_at=UTC_TIMESTAMP(),review_reason='synthetic review' WHERE report_id=?", [(int)$reportId]);
+}
+test(phurl_link_has_unresolved_reports($fixtureId), 'reviewed reports still need explicit resolution');
+db_query("UPDATE ".DB_PREFIX."abuse_reports SET status='resolved',resolved_by=2,resolved_at=UTC_TIMESTAMP(),resolve_reason='synthetic resolution' WHERE report_id=?", [(int)$reportIds[0]]);
+test(phurl_link_has_unresolved_reports($fixtureId), 'one outstanding report keeps the decision pending');
+db_query("UPDATE ".DB_PREFIX."abuse_reports SET status='resolved',resolved_by=2,resolved_at=UTC_TIMESTAMP(),resolve_reason='synthetic resolution' WHERE report_id=?", [(int)$reportIds[1]]);
+test(!phurl_link_has_unresolved_reports($fixtureId), 'all reports explicitly resolved clears pending input');
+db_query("INSERT INTO ".DB_PREFIX."abuse_reports (link_id,category,details,created_at) VALUES (?,'other','synthetic new report',UTC_TIMESTAMP())", [$fixtureId]);
+test(phurl_link_has_unresolved_reports($fixtureId), 'new accepted report reopens pending input');
+test(get_link('db-protect-a')!==false && get_link('db-protect-c')!==false, 'read-only decision does not alter link eligibility or aliases');
 // Actual link lookup must agree with the UTC SQL expiry policy and UI helper.
 $nearPast=gmdate('Y-m-d H:i:s',time()-60);
 $nearFuture=gmdate('Y-m-d H:i:s',time()+300);

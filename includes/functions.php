@@ -275,6 +275,14 @@ function parse_link_expiry(string $value): ?string {
     }
     return $date->format('Y-m-d H:i:s');
 }
+// Read-only pending-review input for the separate interstitial policy (#183).
+// Derive from accepted reports, not a second flag; reviewed is unresolved.
+// The existing link_id/report_id index scopes the bounded lookup to one link.
+// No caller may use this result to override get_link or resolve_link eligibility.
+function phurl_link_has_unresolved_reports(int $linkId): bool {
+    if ($linkId <= 0) { throw new InvalidArgumentException('Invalid stored link identifier.'); }
+    return db_query("SELECT 1 FROM ".DB_PREFIX."abuse_reports WHERE link_id=? AND status IN ('pending','reviewed') LIMIT 1", [$linkId])->fetchColumn() !== false;
+}
 // A link's latest moderation event controls all public access. The table is
 // intentionally separate from link settings, so owner edits cannot clear it.
 function link_is_quarantined($id): bool {
