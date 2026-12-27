@@ -117,6 +117,7 @@ try {
     }
     assert.deepEqual(active,{theme,selected:theme},'Theme setting persisted');
     assert.equal(await evaluate("(()=>{const names=['site_title','site_slogan','site_url','theme_path','shortcode_type','api_limit','pr_email','user_sett','show_powered_by'];return names.every(name=>{const f=Array.from(document.querySelectorAll('input[name=form]')).find(i=>i.value===name)?.form;return f&&f.action===location.origin+'/admin/site.php'&&f.method==='post'&&Boolean(f.elements.csrf.value);})&&(()=>{const release=document.querySelector('#release-check-form');return release&&release.action===location.origin+'/admin/site.php'&&release.method==='post'&&Boolean(release.elements.csrf.value);})();})()"),true,'All Site Administration settings use the same-origin POST route with CSRF in '+theme);
+    assert.equal(await evaluate("document.querySelector('#country-attribution-status')?.textContent.startsWith('Country attribution is off.') && document.querySelector('#country-attribution-help')?.textContent.includes('Phurl performs no remote country lookup')"),true,'Country status is truthful and read-only in '+theme);
     // Every setting has a real accessible label, independently of theme.
     assert.equal(await evaluate("Array.from(document.querySelectorAll('.site-settings-panel form [name=data]')).length===9 && Array.from(document.querySelectorAll('.site-settings-panel form [name=data]')).every(input=>input.labels?.length===1)"),true,'Site settings controls have labels in '+theme);
     if (theme==='phurl-ng') {

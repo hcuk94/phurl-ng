@@ -108,8 +108,6 @@ include __DIR__.'/../includes/themes/default/header.php';
 <p>Release notices refresh automatically in the administration area. No updates are installed automatically.</p>
 <p id="schema-status" role="status"><?php echo h($schemaStatus); ?> <a href="https://github.com/hcuk94/phurl-ng/blob/master/docs/schema-migrations.md">Migration guide</a></p>
 <?php
-// Historical manual updater retired; use the fixed GitHub release source.
-echo "<p>Regional lookup is currently disabled; aggregate click counts remain available.</p>";
 print_errors();
 if ($settingNotice !== null) {
     echo '<p id="setting-notice" class="setting-notice '.h($settingNoticeClass).'" role="status">'.h($settingNotice).'</p>';
@@ -218,7 +216,16 @@ foreach ($userSett as $value => $name) {
 </form>
 <br />
 <h4>Advanced</h4>
-<p>Regional database updates are disabled pending a safe replacement.</p>
+<?php
+$countrySource = getenv('PHURL_COUNTRY_SOURCE') ?: '';
+$countryStatus = $countrySource === ''
+    ? 'Country attribution is off.'
+    : (phurl_country_attribution_enabled()
+        ? 'Country attribution is configured and available. Some clicks may still have an unknown country.'
+        : 'Country attribution is configured but unavailable.');
+?>
+<p id="country-attribution-status" role="status"><?php echo h($countryStatus); ?> Aggregate click counts remain available.</p>
+<p id="country-attribution-help">Local MMDB databases are supplied and updated by the operator. Phurl performs no remote country lookup and does not download database updates.</p>
 
 </div>
 <?php

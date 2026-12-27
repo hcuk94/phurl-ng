@@ -58,6 +58,10 @@ csrf=$(get_csrf "$tmp/admin")
 # and round-trips via a discovered identifier, not an arbitrary filesystem path.
 grep -q 'data-theme="phurl-ng"' "$tmp/admin"
 curl -fsS -b "$cookie" "$base/admin/site.php" > "$tmp/themes"
+grep -q 'id="country-attribution-status" role="status">Country attribution is off. Aggregate click counts remain available.' "$tmp/themes"
+grep -q 'Local MMDB databases are supplied and updated by the operator.' "$tmp/themes"
+grep -q 'Phurl performs no remote country lookup' "$tmp/themes"
+if grep -q 'Regional database updates are disabled' "$tmp/themes"; then exit 1; fi
 for pair in 'classic-v2|Phurl Classic v2' 'default|Phurl Classic v3' 'phurl-ng|Phurl-ng'; do
     IFS='|' read -r theme title <<< "$pair"
     grep -q "$title</option>" "$tmp/themes"
