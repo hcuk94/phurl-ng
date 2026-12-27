@@ -89,6 +89,7 @@ try {
   for (const theme of ['classic-v2','default','phurl-ng']) {
     await navigate('/admin/site.php', "document.querySelector('#theme-select')!==null");
     assert.deepEqual(await evaluate("Array.from(document.querySelector('#theme-select').options,o=>o.value)"),['classic-v2','default','phurl-ng']);
+    assert.equal(await evaluate("(()=>{const names=['site_title','site_slogan','site_url','theme_path','shortcode_type','api_limit','pr_email','user_sett'];return names.every(name=>{const f=Array.from(document.querySelectorAll('input[name=form]')).find(i=>i.value===name)?.form;return f&&f.action===location.origin+'/admin/site.php'&&f.method==='post'&&Boolean(f.elements.csrf.value);});})()"),true,'All Site Administration settings use the same-origin POST route with CSRF in '+theme);
     // Pass theme names as data through CDP rather than constructing executable JS.
     const select=await call('Runtime.evaluate',{expression:"document.querySelector('#theme-select')",returnByValue:false});
     assert.ok(select.result.objectId);
@@ -139,6 +140,21 @@ try {
     await navigate('/admin/account.php',"location.pathname==='/admin/account.php' && document.querySelector('input[name=form][value=passwordChange]')!==null");
     assert.equal(await evaluate("(()=>{const f=document.querySelector('input[name=form][value=passwordChange]').form;return f.action===location.origin+'/admin/account.php' && f.method==='post' && Boolean(f.elements.csrf.value);})()"),true,'Password change submits to the correct same-origin POST route with CSRF in '+theme);
   }
+  // Exercise a real non-theme settings submission and restore the disposable fixture.
+  await navigate('/admin/site.php',"location.pathname==='/admin/site.php' && document.querySelector('input[name=form][value=site_title]')!==null");
+  const originalTitle=await evaluate("document.querySelector('input[name=form][value=site_title]').form.elements.data.value");
+  const titleFixture='goonhilly site settings fixture';
+  assert.notEqual(originalTitle,titleFixture);
+  async function submitSiteTitle(title) {
+    const input=await call('Runtime.evaluate',{expression:"document.querySelector('input[name=form][value=site_title]').form.elements.data",returnByValue:false});
+    assert.ok(input.result.objectId);
+    await call('Runtime.callFunctionOn',{objectId:input.result.objectId,functionDeclaration:"function(title){this.value=title;this.form.querySelector('input[type=submit]').click();}",arguments:[{value:title}],returnByValue:true});
+    await waitFor("location.pathname==='/admin/site.php' && document.querySelector('#setting-notice')?.classList.contains('setting-success')");
+    await navigate('/admin/site.php',"location.pathname==='/admin/site.php' && document.querySelector('input[name=form][value=site_title]')!==null");
+    assert.equal(await evaluate("document.querySelector('input[name=form][value=site_title]').form.elements.data.value"),title,'Site title persists after a fresh navigation');
+  }
+  await submitSiteTitle(titleFixture);
+  await submitSiteTitle(originalTitle);
   if (process.env.PHURL_TEST_RELEASE_CACHE==='1') {
     await navigate('/admin/site.php',"location.pathname==='/admin/site.php' && document.querySelector('#release-check-form')!==null");
     assert.equal(await evaluate("document.querySelector('#release-status').classList.contains('release-available') && !document.querySelector('#release-notice').hidden && document.querySelector('#release-status').textContent.includes('Unable to check GitHub')"),true,'Known update stays visible on failed check');
@@ -236,8 +252,8 @@ try {
   assert.equal(await evaluate("document.querySelector('#stats-copy-url').readOnly && document.querySelector('#stats-copy-url').labels.length===1"),true,'Statistics has a labelled, manually copyable short URL');
   await verifyShortCopy('#stats-copy-short','#stats-copy-url','#stats-copy-message');
   await verifyLocalQr('stats');
-  assert.equal(await evaluate("Number(document.querySelector('#stats-total').textContent)===0 && !document.querySelector('#stats-empty').hidden && document.querySelector('#stats-regions tbody')!==null"),true);
-  assert.equal(await evaluate("document.querySelectorAll('#stats-world-map path').length===177 && !document.querySelector('#stats-map-empty').hidden && !document.querySelector('#stats-pie-empty').hidden"),true,'Local map and honest zero state');
+  assert.equal(await evaluate("Number(document.querySelector('#stats-total').textContent)===0 && !document.querySelector('#stats-empty').hidden && document.querySelector('#stats-geography')===null"),true);
+  assert.equal(await evaluate("!document.querySelector('#stats-world-map') && !document.querySelector('#stats-pie-panel') && !document.querySelector('#stats-regions') && !document.body.textContent.includes('Optional offline country datasets')"),true,'Default-off geography is absent, not an empty dashboard');
   // Check every built-in presentation for both empty and known-country data.
   // Switching with the real administrator form also keeps the normal asset
   // loading path (fingerprinted styles/scripts), rather than constructing HTML.
@@ -248,22 +264,22 @@ try {
       assert.ok(select.result.objectId);
       await call('Runtime.callFunctionOn',{objectId:select.result.objectId,functionDeclaration:"function(theme){this.value=theme;this.form.querySelector('input[type=submit]').click();}",arguments:[{value:theme}],returnByValue:true});
       await waitFor("document.body.dataset.theme==="+JSON.stringify(theme)+" && document.querySelector('#theme-select').value==="+JSON.stringify(theme));
-      await navigate('/browser-test-',"location.pathname==='/browser-test-' && document.body.dataset.theme==="+JSON.stringify(theme)+" && document.querySelector('#stats-world-map')!==null");
+      await navigate('/browser-test-',"location.pathname==='/browser-test-' && document.body.dataset.theme==="+JSON.stringify(theme)+" && document.querySelector('#stats-total')!==null");
       await waitFor("performance.getEntriesByType('resource').some(entry=>new URL(entry.name).pathname==='/includes/dynstats.php')");
-      assert.equal(await evaluate("document.querySelectorAll('#stats-world-map path').length===177 && "+(populated?"document.querySelector('#stats-world-map [data-country=GB]').classList.contains('stats-map-5') && document.querySelectorAll('#stats-pie .stats-pie-slice').length>0 && document.querySelector('#stats-map-empty').hidden":"Number(document.querySelector('#stats-total').textContent)===0 && !document.querySelector('#stats-map-empty').hidden && !document.querySelector('#stats-pie-empty').hidden")),true,'Bundled SVG geography and charts in '+theme+' ('+(populated?'populated':'empty')+')');
+      assert.equal(await evaluate((populated?"document.querySelectorAll('#stats-world-map path').length===177 && document.querySelector('#stats-world-map [data-country=GB]').classList.contains('stats-map-5') && document.querySelectorAll('#stats-pie .stats-pie-slice').length>0 && document.querySelector('#stats-map-empty').hidden":"Number(document.querySelector('#stats-total').textContent)===0 && !document.querySelector('#stats-geography')")),true,'Appropriate regional presentation in '+theme+' ('+(populated?'historical data':'default-off')+')');
       await originGuard.checkPage(evaluate,'stats '+theme);
     }
   }
   await verifyStatsThemes(false);
   await call('Emulation.setDeviceMetricsOverride',{width:375,height:812,deviceScaleFactor:1,mobile:true});
   await waitFor("innerWidth===375");
-  assert.equal(await evaluate("document.documentElement.scrollWidth<=innerWidth && document.querySelector('#stats-world-map').getBoundingClientRect().right<=innerWidth && document.querySelector('#stats-copy-url').getBoundingClientRect().right<=innerWidth && document.querySelector('#stats-copy-short').getBoundingClientRect().right<=innerWidth"),true,'Responsive local map and copy controls');
+  assert.equal(await evaluate("document.documentElement.scrollWidth<=innerWidth && document.querySelector('#stats-copy-url').getBoundingClientRect().right<=innerWidth && document.querySelector('#stats-copy-short').getBoundingClientRect().right<=innerWidth"),true,'Responsive total and copy controls');
   await themeScreenshot('light-stats-mobile');
   await call('Emulation.clearDeviceMetricsOverride');
   const redirect=await originGuard.observeManualRedirect(evaluate,'/browser-test','https://example.org/browser-fixture');
   assert.equal(redirect,'opaqueredirect');
-  await waitFor("Number(document.querySelector('#stats-total').textContent)>0 && document.querySelector('#stats-regions progress') !== null && document.querySelector('#stats-regions tbody').textContent.includes('Unknown')");
-  assert.equal(await evaluate("document.querySelector('#stats-pie-legend').textContent.includes('Unknown') && !document.querySelector('#stats-map-empty').hidden"),true,'Unknown clicks contribute to pie but not map');
+  await waitFor("Number(document.querySelector('#stats-total').textContent)>0");
+  assert.equal(await evaluate("!document.querySelector('#stats-geography') && document.querySelector('#stats-empty').hidden"),true,'Total clicks still refresh when geography is absent');
   // Only the synthetic browser fixture in a disposable GitHub runner can seed country rows.
   assert.equal(process.env.GITHUB_ACTIONS,'true');
   let fixtureExec=['compose','exec','-T','app'];
@@ -278,8 +294,10 @@ try {
     fixtureExec=['exec',fixture];
   }
   execFileSync('docker',[...fixtureExec,'php','-r', `require "/var/www/html/includes/config.php"; require "/var/www/html/includes/functions.php"; db_connect(); if(get_phurl_option("site_url")!=="https://localhost:18443") exit(1); $link=db_fetch_assoc(db_query("SELECT u.code FROM ".DB_PREFIX."urls u JOIN ".DB_PREFIX."users a ON u.api=a.apiKey WHERE BINARY u.alias=? AND u.url=? AND a.uname=? AND a.email=?",["browser-test","https://example.org/browser-fixture","testadmin","admin@example.invalid"])); if(!$link) exit(1); foreach(["GB"=>5,"FR"=>3,"US"=>2,"DE"=>2,"ES"=>1,"IT"=>1] as $country=>$clicks) db_query("INSERT INTO ".DB_PREFIX."stats (alias,country,clicks) VALUES (?,?,?)",[$link["code"],$country,$clicks]);`],{stdio:'ignore'});
+  await navigate('/browser-test-',"document.querySelector('#stats-world-map')!==null");
   await waitFor("document.querySelector('#stats-world-map [data-country=GB]').classList.contains('stats-map-5') && document.querySelector('#stats-world-map [data-country=FR]').classList.contains('stats-map-3') && document.querySelector('#stats-countries').textContent.includes('GB') && document.querySelector('#stats-pie-legend').textContent.includes('FR')");
   assert.equal(await evaluate("!document.querySelector('#stats-map-empty').hidden"),false,'Known synthetic location highlights map');
+  assert.equal(await evaluate("document.querySelector('#stats-geography').textContent.includes('Recorded historical country estimates only')"),true,'Stored country aggregates remain available without misleading collection claims');
   await verifyStatsThemes(true);
   await evaluate("document.querySelector('#colour-mode-toggle').click()");
   await waitFor("document.documentElement.dataset.colourMode==='dark'");
@@ -289,7 +307,7 @@ try {
   await themeScreenshot('dark-stats-desktop');
   await call('Emulation.setDeviceMetricsOverride',{width:375,height:812,deviceScaleFactor:1,mobile:true});
   await waitFor("innerWidth===375 && document.readyState==='complete'");
-  assert.equal(await evaluate("document.documentElement.scrollWidth<=innerWidth && document.querySelector('#stats-copy-short').getBoundingClientRect().right<=innerWidth"),true,'Dark statistics copy controls fit mobile');
+  assert.equal(await evaluate("document.documentElement.scrollWidth<=innerWidth && document.querySelector('#stats-world-map').getBoundingClientRect().right<=innerWidth && document.querySelector('#stats-copy-short').getBoundingClientRect().right<=innerWidth"),true,'Dark statistics map and copy controls fit mobile');
   await themeScreenshot('dark-stats-mobile');
   await call('Emulation.setDeviceMetricsOverride',{width:1280,height:1100,deviceScaleFactor:1,mobile:false});
   await waitFor("innerWidth===1280");
@@ -330,6 +348,27 @@ try {
   assert.equal(errors.filter(e=>e==='This alias is already reserved.').length,1,'Expected one alias conflict dialog');
   errors.splice(errors.indexOf('This alias is already reserved.'),1);
   assert.equal(await evaluate("document.querySelector('#create-password').value==='ci-browser-protection-only' && document.querySelector('#create-expiry').value.startsWith('2099-06-01T12:30:45')"),true,'Failed creation retains password and expiry for safe retry');
+  // Exercise a synthetic temporary allocation failure without forcing exhaustion
+  // or modifying the database. Both current and older response envelopes should
+  // leave the form ready for a deliberate retry with protection retained.
+  await evaluate(`(()=>{
+    const original=window.fetch;
+    const codes=['17','06'];
+    window.fetch=(input,options)=>{
+      if(input!=='/api/create.php') return original(input,options);
+      const code=codes.shift();
+      if(codes.length===0) window.fetch=original;
+      return Promise.resolve(new Response(JSON.stringify({code:'503',error:[code]}),{status:503,headers:{'Content-Type':'application/json'}}));
+    };
+  })()`);
+  for (let attempt=0;attempt<2;attempt++) {
+    await evaluate("document.querySelector('#button').click()");
+    await waitFor("!document.querySelector('#button').disabled && !document.querySelector('#create-password').disabled");
+    const message='Unable to allocate a short URL at the moment. Please try again later.';
+    assert.equal(errors.filter(e=>e===message).length,1,'Temporary allocation failure is not an alias conflict');
+    errors.splice(errors.indexOf(message),1);
+    assert.equal(await evaluate("document.querySelector('#create-password').value==='ci-browser-protection-only' && document.querySelector('#create-expiry').value.startsWith('2099-06-01T12:30:45')"),true,'Temporary failure retains protection');
+  }
   await evaluate("document.querySelector('#custom-alias').value='browser-atomic';document.querySelector('#button').click()");
   await waitFor("document.querySelector('#url').value==='https://localhost:18443/browser-atomic'");
   assert.equal(await evaluate("document.querySelector('#create-password').value==='' && !document.body.textContent.includes('ci-browser-protection-only')"),true,'Client result does not expose password');

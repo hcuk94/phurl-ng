@@ -237,13 +237,13 @@ document.addEventListener('DOMContentLoaded', () => {
         };
         let active = true;
         const refresh = async () => {
-            if (!active || document.hidden || !totalText || !regions) return;
+            if (!active || document.hidden || !totalText) return;
             try {
                 const response = await fetch('/includes/dynstats.php?alias=' + encodeURIComponent(statsBox.dataset.alias), {credentials:'same-origin',headers:{Accept:'application/json'}});
                 if (response.status === 404) {
                     active = false;
                     totalText.textContent = 'Unavailable';
-                    regions.replaceChildren();
+                    if (regions) regions.replaceChildren();
                     if (mapPanel) { mapPanel.hidden=true; mapPanel.replaceChildren(); }
                     if (piePanel) { piePanel.hidden=true; piePanel.replaceChildren(); }
                     if (empty) empty.hidden = true;
@@ -252,6 +252,11 @@ document.addEventListener('DOMContentLoaded', () => {
                 if (!response.ok) return;
                 const data = await response.json();
                 if (!Number.isSafeInteger(data.clicks) || data.clicks < 0 || !Array.isArray(data.regions) || data.regions.length > 5) return;
+                if (!regions) {
+                    totalText.textContent = String(data.clicks);
+                    if (empty) empty.hidden = data.clicks > 0;
+                    return;
+                }
                 const rows = [];
                 for (const region of data.regions) {
                     if (typeof region.country !== 'string' || !Number.isSafeInteger(region.clicks) || region.clicks < 0) return;
@@ -344,6 +349,9 @@ document.addEventListener('DOMContentLoaded', () => {
                 const messages = {'01':'Enter a web address.','02':'Enter a supported destination URL.','04':'You cannot shorten an address from this site.','05':'Choose a valid shortening option and alias.','06':'This alias is already reserved.','08':'Sign in to shorten a URL; anonymous creation may be disabled.','11':'Shortening limit reached. Please try again later.'};
                 messages['12']='Destination unavailable under the site safety policy.';
                 messages['13']='Link safety checks unavailable. Please try again later.';
+                messages['17']='Unable to allocate a short URL at the moment. Please try again later.';
+                // An older server may use 06 for this operational failure.
+                if (reply.status===503 && result.error?.[0]==='06') throw new Error(messages['17']);
                 throw new Error(settingsMessages[result.error?.[0]] || messages[result.error?.[0]] || (reply.status===403 ? 'Request expired. Reload the page and try again.' : 'Unable to shorten URL. Please try again.'));
             }
             const parsed = new URL(result.url);
