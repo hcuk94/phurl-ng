@@ -42,6 +42,12 @@ if (isset($_POST['form']) && isset($_POST['data'])) {
             $data = $themePath;
             if ($data === ($options['theme_path'] ?? '')) $settingNotice = 'No changes were made.';
         }
+    } elseif ($form === 'show_powered_by') {
+        if (!in_array($data, ['0', '1'], true)) {
+            $_ERROR[] = 'Select whether to show the footer credit.';
+        } elseif ($data === (($options['show_powered_by'] ?? '') === '0' ? '0' : '1')) {
+            $settingNotice = 'No changes were made.';
+        }
     } elseif (in_array($form, array('phurl_version', 'phurl_numericalversion'))) {
 		$_ERROR[] = "The options you tried to edit is restricted on this panel. If you need to edit one of these, please do it manually.<br />";
 	} elseif (!in_array($form, array('shortcode_type', 'site_url', 'site_title', 'site_slogan', 'api_limit', 'pr_email', 'user_sett'))) {
@@ -60,7 +66,12 @@ if (isset($_POST['form']) && isset($_POST['data'])) {
 		$_ERROR[] = "Unknown user setting.<br />";
 	}
 	if (count($_ERROR) == 0 && $settingNotice === null) {
-		$db_result = db_query("UPDATE ".DB_PREFIX."options SET value=? WHERE ".DB_PREFIX."options.option=?", [$data, $form]) or die(db_error());
+        if ($form === 'show_powered_by') {
+            // Older installations have no row for this optional presentation setting.
+            $db_result = db_query("INSERT INTO ".DB_PREFIX."options (`option`, `value`) VALUES (?, ?) ON DUPLICATE KEY UPDATE `value`=?", [$form, $data, $data]) or die(db_error());
+        } else {
+            $db_result = db_query("UPDATE ".DB_PREFIX."options SET value=? WHERE ".DB_PREFIX."options.option=?", [$data, $form]) or die(db_error());
+        }
 		$settingNotice = "Settings updated successfully. You may need to refresh to see changes.";
 		$settingNoticeClass = 'setting-success';
 		$options[$form] = $data;
@@ -84,7 +95,7 @@ try {
 }
 include __DIR__.'/../includes/themes/default/header.php';
 ?>
-<div id="panel">
+<div id="panel" class="site-settings-panel">
 <h3>Site admin</h3>
 <h4>Phurl-ng version <?php echo htmlspecialchars(phurl_ng_version(), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?></h4>
 <p><a href="https://github.com/hcuk94/phurl-ng/releases">GitHub Releases</a></p>
@@ -104,25 +115,25 @@ if ($settingNotice !== null) {
     echo '<p id="setting-notice" class="setting-notice '.h($settingNoticeClass).'" role="status">'.h($settingNotice).'</p>';
 }
 ?>
-<form method="post" action="admin/site.php"><input type="hidden" name="csrf" value="<?php echo h(csrf_token()); ?>">
-Site title: <input type="text" name="data" value="<?php echo htmlspecialchars((string)$options['site_title'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>" size="32"><br />
+<form method="post" action="/admin/site.php"><input type="hidden" name="csrf" value="<?php echo h(csrf_token()); ?>">
+<label for="site-title">Site title:</label> <input id="site-title" type="text" name="data" value="<?php echo htmlspecialchars((string)$options['site_title'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>" size="32"><br />
 <input type="submit" name="submit" value="Update">
 <input type="hidden" name="form" value="site_title">
 </form>
 <br />
-<form method="post" action="admin/site.php"><input type="hidden" name="csrf" value="<?php echo h(csrf_token()); ?>">
-Site slogan: <input type="text" name="data" value="<?php echo htmlspecialchars((string)$options['site_slogan'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>" size="32"><br />
+<form method="post" action="/admin/site.php"><input type="hidden" name="csrf" value="<?php echo h(csrf_token()); ?>">
+<label for="site-slogan">Site slogan:</label> <input id="site-slogan" type="text" name="data" value="<?php echo htmlspecialchars((string)$options['site_slogan'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>" size="32"><br />
 <input type="submit" name="submit" value="Update">
 <input type="hidden" name="form" value="site_slogan">
 </form>
 <br />
-<form method="post" action="admin/site.php"><input type="hidden" name="csrf" value="<?php echo h(csrf_token()); ?>">
-Site url: <input type="text" name="data" value="<?php echo htmlspecialchars((string)$options['site_url'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>" size="32"><br />
+<form method="post" action="/admin/site.php"><input type="hidden" name="csrf" value="<?php echo h(csrf_token()); ?>">
+<label for="site-url">Site url:</label> <input id="site-url" type="text" name="data" value="<?php echo htmlspecialchars((string)$options['site_url'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>" size="32"><br />
 <input type="submit" name="submit" value="Update">
 <input type="hidden" name="form" value="site_url">
 </form>
 <br />
-<form method="post" action="admin/site.php"><input type="hidden" name="csrf" value="<?php echo h(csrf_token()); ?>">
+<form method="post" action="/admin/site.php"><input type="hidden" name="csrf" value="<?php echo h(csrf_token()); ?>">
 <label for="theme-select">Theme:</label>
 <select id="theme-select" name="data">
 <?php foreach ($availableThemes as $id => $theme): ?>
@@ -136,9 +147,9 @@ Site url: <input type="text" name="data" value="<?php echo htmlspecialchars((str
 <input type="hidden" name="form" value="theme_path">
 </form>
 <br />
-<form method="post" action="admin/site.php"><input type="hidden" name="csrf" value="<?php echo h(csrf_token()); ?>">
-Short url type: 
-<select name="data">
+<form method="post" action="/admin/site.php"><input type="hidden" name="csrf" value="<?php echo h(csrf_token()); ?>">
+<label for="site-shortcode-type">Short URL type:</label>
+<select id="site-shortcode-type" name="data">
 <?php
 foreach ($shortCodeType as $value => $name) {
 	$selected = "";
@@ -153,16 +164,16 @@ foreach ($shortCodeType as $value => $name) {
 <input type="hidden" name="form" value="shortcode_type">
 </form>
 <br />
-<form method="post" action="admin/site.php"><input type="hidden" name="csrf" value="<?php echo h(csrf_token()); ?>">
-API Hourly limit: <input type="text" name="data" value="<?php echo htmlspecialchars((string)$options['api_limit'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>" size="32"><br />
+<form method="post" action="/admin/site.php"><input type="hidden" name="csrf" value="<?php echo h(csrf_token()); ?>">
+<label for="site-api-limit">API Hourly limit:</label> <input id="site-api-limit" aria-describedby="site-api-limit-help" type="text" name="data" value="<?php echo htmlspecialchars((string)$options['api_limit'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>" size="32"><br />
 <input type="submit" name="submit" value="Update">
 <input type="hidden" name="form" value="api_limit">
-<small>Set an hourly limit between 1 and 10000.</small>
+<small id="site-api-limit-help">Set an hourly limit between 1 and 10000.</small>
 </form>
 <br />
 
-<form method="post" action="admin/site.php"><input type="hidden" name="csrf" value="<?php echo h(csrf_token()); ?>">
-Password reset From email: <input type="text" name="data" value="<?php echo htmlspecialchars((string)$options['pr_email'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>" size="32"><br />
+<form method="post" action="/admin/site.php"><input type="hidden" name="csrf" value="<?php echo h(csrf_token()); ?>">
+<label for="site-reset-email">Password reset From email:</label> <input id="site-reset-email" aria-describedby="site-reset-email-help" type="text" name="data" value="<?php echo htmlspecialchars((string)$options['pr_email'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>" size="32"><br />
 <input type="submit" name="submit" value="Update">
 <input type="hidden" name="form" value="pr_email">
 <?php
@@ -170,13 +181,13 @@ $site_host = $options['site_url'];
 $site_host = str_replace("http://", "", $site_host);
 $site_host = str_replace("https://", "", $site_host);
 ?>
-<small>Password reset requires an explicitly configured sender, e.g. no-reply@<?php echo htmlspecialchars((string)$site_host, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?></small>
+<small id="site-reset-email-help">Password reset requires an explicitly configured sender, e.g. no-reply@<?php echo htmlspecialchars((string)$site_host, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?></small>
 </form>
 <br />
 
-<form method="post" action="admin/site.php"><input type="hidden" name="csrf" value="<?php echo h(csrf_token()); ?>">
-User settings: 
-<select name="data">
+<form method="post" action="/admin/site.php"><input type="hidden" name="csrf" value="<?php echo h(csrf_token()); ?>">
+<label for="site-user-settings">User settings:</label>
+<select id="site-user-settings" name="data">
 <?php
 $userSett = array(
 '11'=>'User sign up and public api enabled',
@@ -194,6 +205,16 @@ foreach ($userSett as $value => $name) {
 </select><br />
 <input type="submit" name="submit" value="Update">
 <input type="hidden" name="form" value="user_sett">
+</form>
+<br />
+<form method="post" action="/admin/site.php"><input type="hidden" name="csrf" value="<?php echo h(csrf_token()); ?>">
+<label for="powered-by-select">Footer credit:</label>
+<select id="powered-by-select" name="data">
+<option value="1"<?php if (($options['show_powered_by'] ?? '') !== '0') echo ' selected'; ?>>Show powered by Phurl-ng</option>
+<option value="0"<?php if (($options['show_powered_by'] ?? '') === '0') echo ' selected'; ?>>Hide powered by Phurl-ng</option>
+</select><br />
+<input type="submit" name="submit" value="Update">
+<input type="hidden" name="form" value="show_powered_by">
 </form>
 <br />
 <h4>Advanced</h4>

@@ -16,6 +16,7 @@ function respond_create($error, $url = null, $status = 400) {
         $messages=['01'=>'Enter a web address.','02'=>'Enter a supported destination address.','04'=>'You cannot shorten an address from this site.','05'=>'Choose a valid shortening format and alias.','06'=>'This alias is already reserved.','07'=>'Use the shortening form.','08'=>'Sign in to shorten a URL.','11'=>'Shortening limit reached. Please try again later.'];
         $messages['12']='Destination unavailable under the site safety policy.';
         $messages['13']='Link safety checks unavailable. Please try again later.';
+        $messages['17']='Unable to allocate a short URL at the moment. Please try again later.';
         ?>
         <section class="stats-panel" id="server-shorten-result">
         <?php if ($url===null): ?>
@@ -25,6 +26,8 @@ function respond_create($error, $url = null, $status = 400) {
         <h3>Short URL has been created!</h3>
         <p>Original address: <?php echo htmlspecialchars($submittedDestination,ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8'); ?> (<?php echo htmlspecialchars((string)(preg_match_all('/./us',$submittedDestination) ?: strlen($submittedDestination)),ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8'); ?> characters)</p>
         <p>Short URL: <a id="server-short-link" href="<?php echo htmlspecialchars($url,ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8'); ?>"><?php echo htmlspecialchars($url,ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8'); ?></a> (<?php echo htmlspecialchars((string)(preg_match_all('/./us',$url) ?: strlen($url)),ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8'); ?> characters)</p>
+        <div class="short-qr"><button type="button" id="server-qr-toggle" class="short-qr-toggle" aria-expanded="false" aria-controls="server-qr-image" hidden>Show QR code</button>
+<canvas id="server-qr-image" role="img" aria-label="QR code of the short URL" hidden></canvas><span id="server-qr-message" role="status"></span></div>
         <p><a href="<?php echo htmlspecialchars((string)parse_url($url,PHP_URL_PATH).'-',ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8'); ?>">View statistics</a></p>
         <?php endif; ?>
         <p><a href="/">Shorten another URL</a></p>
@@ -125,7 +128,7 @@ for ($attempt = 0; $attempt < 100; $attempt++) {
     if (valid_alias($code) && !code_exists($code) && !alias_exists($code) && $code !== $alias) { break; }
     $code = null;
 }
-if ($code === null) { $pdo->rollBack(); respond_create('06', null, 503); }
+if ($code === null) { $pdo->rollBack(); respond_create('17', null, 503); }
 insert_url($url, $code, $alias, $apiKey, $expiry, $passwordHash);
 $pdo->commit();
 respond_create(null, rtrim(get_phurl_option('site_url'), '/').'/'.($alias !== '' ? $alias : $code));
