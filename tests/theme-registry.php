@@ -1,6 +1,7 @@
 <?php
 require __DIR__.'/../includes/theme-registry.php';
 require __DIR__.'/../includes/theme-assets.php';
+require __DIR__.'/../includes/theme-preferences.php';
 function expect(bool $valid, string $message): void {
     if (!$valid) throw new RuntimeException($message);
 }
@@ -41,4 +42,39 @@ try {
     unlink($root.'/linked-dir');
     rmdir($root);
 }
-echo "Theme discovery, safe identifiers and fingerprinted assets passed.\n";
+// Site defaults, explicit installed themes, removed themes, independent account
+// values and disabled/anonymous behavior, without a database or live sessions.
+foreach (array_keys($themes) as $site) {
+    $path = (string)phurl_theme_path($site, $themes);
+    foreach (array_keys($themes) as $choice) {
+        expect(phurl_parse_user_theme($choice, $themes) === $choice, 'Installed preference accepted');
+        expect(phurl_resolve_user_theme($path, '1', true, $choice, $themes) === $choice, 'Opted-in signed-in account receives selection');
+        expect(phurl_resolve_user_theme($path, '1', false, $choice, $themes) === $site, 'Anonymous visitor receives site default');
+        foreach ([null, '', '0', 'false', '01', true, 1, [], ' 1'] as $disabled) {
+            expect(phurl_resolve_user_theme($path, $disabled, true, $choice, $themes) === $site, 'Missing/malformed/disabled site option retains site default');
+        }
+        expect(phurl_resolve_user_theme($path, '1', true, $choice, $themes) === $choice, 'Re-enabled preference resumes');
+    }
+    foreach ([null, '', 'retired-theme', '../', '/tmp/evil', 'includes/themes/default/', ' default', 'DEFAULT', [], 1, false] as $stored) {
+        expect(phurl_resolve_user_theme($path, '1', true, $stored, $themes) === $site, 'Invalid or retired selection falls back to current site default');
+    }
+}
+expect(phurl_parse_user_theme('', $themes) === null, 'Use site default persists null');
+foreach ([null, 'retired-theme', '../', '/tmp/evil', 'includes/themes/default/', ' default', 'DEFAULT', "default\n", [], 1, false, str_repeat('x', 41)] as $submitted) {
+    $rejected = false;
+    try { phurl_parse_user_theme($submitted, $themes); }
+    catch (InvalidArgumentException $e) { $rejected = true; }
+    expect($rejected, 'Invalid submission rejected instead of silently replacing preference');
+}
+$site = (string)phurl_theme_path('phurl-ng', $themes);
+$accountA = phurl_parse_user_theme('classic-v2', $themes);
+$accountB = phurl_parse_user_theme('default', $themes);
+expect(phurl_resolve_user_theme($site, '1', true, $accountA, $themes) === 'classic-v2', 'Account A independent preference');
+expect(phurl_resolve_user_theme($site, '1', true, $accountB, $themes) === 'default', 'Account B independent preference');
+$remainingThemes = $themes;
+unset($remainingThemes['classic-v2']);
+expect(phurl_resolve_user_theme($site, '1', true, $accountA, $remainingThemes) === 'phurl-ng', 'Retired theme falls back without using a path');
+expect(phurl_resolve_user_theme((string)phurl_theme_path('default', $themes), '1', true, null, $themes) === 'default', 'Site default follows administrator changes');
+expect(phurl_resolve_user_theme('/tmp/invalid/', '0', true, $accountA, $themes) === 'default', 'Invalid legacy admin theme keeps existing Classic v3 fallback');
+expect(phurl_resolve_user_theme('/tmp/invalid/', '1', true, $accountA, $themes) === 'classic-v2', 'Valid explicit preference remains independent of legacy admin fallback');
+echo "Theme discovery, safe identifiers, fingerprinted assets and account preference policy passed.\n";
