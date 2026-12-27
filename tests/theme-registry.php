@@ -12,6 +12,9 @@ foreach ($themes as $id => $metadata) {
     expect($asset !== null && str_contains($asset['url'], hash_file('sha256', $metadata['style'])), 'Exact style fingerprint');
 }
 expect(phurl_theme_asset('script', 'classic-v2') === null, 'No per-theme script execution');
+$qr = phurl_theme_asset('qr');
+expect($qr !== null && str_contains($qr['url'], 'qrcode.'.hash_file('sha256', $qr['file']).'.js'), 'Exact QR asset fingerprint');
+expect(phurl_theme_asset('qr', 'classic-v2') === null, 'No per-theme QR script execution');
 expect(phurl_theme_asset('style', '../') === null, 'No path traversal');
 expect(phurl_theme_id('/tmp/whatever/') === 'default', 'Invalid stored legacy path falls back safely');
 expect(phurl_theme_path('includes/themes/default/') === null, 'Only discovered identifiers accepted');
