@@ -6,7 +6,7 @@ workflow exercises both native supported architectures using the immutable
 previous released source commit
 `2e4bd950aa79ec2caadc5f068408d29db2f64137` (tag `v0.1.0-dev.10`) and
 the combined dev.11 candidate
-`102d14bf5b053b69b2866edde655b2d8fbf43199`. The script verifies the tag
+`bd186617d6c46e149653f26825201ff1b50eee2e`. The script verifies the tag
 and the application versions, builds the actual prior and candidate app/web
 sources, and records their resulting image IDs. The previous release's
 database runtime is rebuilt from its matching source and retained across the
@@ -45,6 +45,12 @@ The workflow is deliberately release-specific, not a path-filtered required
 check for arbitrary PRs. For the next release, update the two reviewed
 immutable commits and version/schema expectations, then rerun and record
 the evidence. A new combined candidate requires fresh qualification.
+Historical qualification: the earlier candidate
+`102d14bf5b053b69b2866edde655b2d8fbf43199` passed the full isolated source-based upgrade and rollback on both
+architectures in [run 52089851264](https://github.com/hcuk94/phurl-ng/actions/runs/52089851264)
+(PR head `6ca29fc07cf4a483da560a50a61cb7de2347a0f0`). This evidence is retained
+for that revision only; the newer candidate requires its own passing run.
+
 The other migration, maintenance UI, security and same-version backup/restore
 workflows still run independently.
 
