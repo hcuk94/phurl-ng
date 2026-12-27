@@ -89,6 +89,7 @@ try {
   for (const theme of ['classic-v2','default','phurl-ng']) {
     await navigate('/admin/site.php', "document.querySelector('#theme-select')!==null");
     assert.deepEqual(await evaluate("Array.from(document.querySelector('#theme-select').options,o=>o.value)"),['classic-v2','default','phurl-ng']);
+    assert.equal(await evaluate("(()=>{const names=['site_title','site_slogan','site_url','theme_path','shortcode_type','api_limit','pr_email','user_sett'];return names.every(name=>{const f=Array.from(document.querySelectorAll('input[name=form]')).find(i=>i.value===name)?.form;return f&&f.action===location.origin+'/admin/site.php'&&f.method==='post'&&Boolean(f.elements.csrf.value);});})()"),true,'All Site Administration settings use the same-origin POST route with CSRF in '+theme);
     // Pass theme names as data through CDP rather than constructing executable JS.
     const select=await call('Runtime.evaluate',{expression:"document.querySelector('#theme-select')",returnByValue:false});
     assert.ok(select.result.objectId);
@@ -139,6 +140,21 @@ try {
     await navigate('/admin/account.php',"location.pathname==='/admin/account.php' && document.querySelector('input[name=form][value=passwordChange]')!==null");
     assert.equal(await evaluate("(()=>{const f=document.querySelector('input[name=form][value=passwordChange]').form;return f.action===location.origin+'/admin/account.php' && f.method==='post' && Boolean(f.elements.csrf.value);})()"),true,'Password change submits to the correct same-origin POST route with CSRF in '+theme);
   }
+  // Exercise a real non-theme settings submission and restore the disposable fixture.
+  await navigate('/admin/site.php',"location.pathname==='/admin/site.php' && document.querySelector('input[name=form][value=site_title]')!==null");
+  const originalTitle=await evaluate("document.querySelector('input[name=form][value=site_title]').form.elements.data.value");
+  const titleFixture='goonhilly site settings fixture';
+  assert.notEqual(originalTitle,titleFixture);
+  async function submitSiteTitle(title) {
+    const input=await call('Runtime.evaluate',{expression:"document.querySelector('input[name=form][value=site_title]').form.elements.data",returnByValue:false});
+    assert.ok(input.result.objectId);
+    await call('Runtime.callFunctionOn',{objectId:input.result.objectId,functionDeclaration:"function(title){this.value=title;this.form.querySelector('input[type=submit]').click();}",arguments:[{value:title}],returnByValue:true});
+    await waitFor("location.pathname==='/admin/site.php' && document.querySelector('#setting-notice')?.classList.contains('setting-success')");
+    await navigate('/admin/site.php',"location.pathname==='/admin/site.php' && document.querySelector('input[name=form][value=site_title]')!==null");
+    assert.equal(await evaluate("document.querySelector('input[name=form][value=site_title]').form.elements.data.value"),title,'Site title persists after a fresh navigation');
+  }
+  await submitSiteTitle(titleFixture);
+  await submitSiteTitle(originalTitle);
   if (process.env.PHURL_TEST_RELEASE_CACHE==='1') {
     await navigate('/admin/site.php',"location.pathname==='/admin/site.php' && document.querySelector('#release-check-form')!==null");
     assert.equal(await evaluate("document.querySelector('#release-status').classList.contains('release-available') && !document.querySelector('#release-notice').hidden && document.querySelector('#release-status').textContent.includes('Unable to check GitHub')"),true,'Known update stays visible on failed check');
