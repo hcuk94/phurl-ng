@@ -60,6 +60,7 @@ jobs:
           php tests/security.php
           php tests/reputation.php
           PHURL_ALLOW_MAILTO=0 php tests/security.php
+          php tests/account-deletion-impact.php
           mysql -h 127.0.0.1 -u phurl -pci-test-only phurl3 -e "UPDATE phurl_options SET value='sender@example.invalid' WHERE \`option\`='pr_email'"
       - name: HTTP smoke (development server)
         run: |
@@ -67,6 +68,7 @@ jobs:
           php -d "sendmail_path=bash $PWD/tests/sendmail.sh" -S 127.0.0.1:8080 scripts/router.php > /tmp/phurl-server.log 2>&1 &
           for i in {1..10}; do curl -fsS http://127.0.0.1:8080/ > /tmp/phurl-home && break || sleep 1; done
           grep -q 'Shorten' /tmp/phurl-home
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/includes/account-deletion-impact.php)" = 404
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/phurl3db.sql)" = 404
           for path in admin/old.index.php includes/saltgen.php includes/geoip/download.php includes/geoip/geoip.inc includes/check_url.txt includes/isoregion.php includes/style.css images/form_bg.jpg; do
             test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/$path)" = 404
@@ -116,6 +118,8 @@ jobs:
           printf '%s\n' ci-strong-test-password-only | docker compose exec -T app php /opt/phurl/create-admin.php
       - name: Verify HTTP lifecycle and private files
         run: |
+          docker compose exec -T app php < tests/account-deletion-impact.php
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:18080/includes/account-deletion-impact.php)" = 404
           docker compose exec -T -e PHURL_TEST_RELEASE_CACHE=1 app php < tests/release-cache-fixture.php
           PHURL_TEST_RELEASE_CACHE=1 BASE_URL=http://localhost:18080 bash tests/http.sh
           BASE_URL=http://localhost:18080 bash tests/admin-links.sh
