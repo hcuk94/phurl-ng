@@ -54,6 +54,29 @@ curl -fsS -b "$cookie" "$base/admin/" > "$tmp/admin"
 grep -q 'Listing urls created by testadmin' "$tmp/admin"
 csrf=$(get_csrf "$tmp/admin")
 
+# Only the disposable loopback fixture exercises rejected profile updates.
+# Successful edits and identity persistence are covered by the browser suite.
+case "$base" in
+  http://localhost:*|https://localhost:*|http://127.0.0.1:*|https://127.0.0.1:*)
+    curl -fsS -b "$cookie" "$base/admin/account.php" > "$tmp/profile-before"
+    grep -q 'Username: testadmin' "$tmp/profile-before"
+    grep -q 'admin@example.invalid' "$tmp/profile-before"
+    profile_csrf=$(get_csrf "$tmp/profile-before")
+    test -n "$profile_csrf"
+    grep -E 'id="profile-(first|last)"' "$tmp/profile-before" > "$tmp/profile-fields-before"
+    equal "$(status "$base/admin/account.php")" 302
+    equal "$(status -b "$cookie" -d 'form=profileChange&fname=Rejected&lname=Fixture' "$base/admin/account.php")" 403
+    equal "$(status -b "$cookie" --data-urlencode "csrf=$profile_csrf" -d 'form=profileChange&fname=Rejected&lname=Fixture&profilePassword=incorrect-fixture-password' "$base/admin/account.php")" 200
+    grep -q 'Your password was incorrect.' "$tmp/body"
+    curl -fsS -b "$cookie" "$base/admin/account.php" > "$tmp/profile-after"
+    grep -q 'Username: testadmin' "$tmp/profile-after"
+    grep -q 'admin@example.invalid' "$tmp/profile-after"
+    grep -E 'id="profile-(first|last)"' "$tmp/profile-after" > "$tmp/profile-fields-after"
+    cmp -s "$tmp/profile-fields-before" "$tmp/profile-fields-after"
+    echo 'Profile form rejects unauthenticated access, missing CSRF and incorrect password; names and account identity remain unchanged.'
+    ;;
+esac
+
 # Fresh databases select Phurl-ng. A theme change is admin-only, CSRF-protected,
 # and round-trips via a discovered identifier, not an arbitrary filesystem path.
 grep -q 'data-theme="phurl-ng"' "$tmp/admin"

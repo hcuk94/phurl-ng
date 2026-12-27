@@ -8,6 +8,7 @@ define('PHURL', true);
 require_once("../includes/config.php");
 require_once("../includes/functions.php");
 db_connect();
+$registrationNotice = null;
 if (is_login()) {
 	header('Location: '.get_phurl_option('site_url').'/admin/');
 	exit;
@@ -105,7 +106,7 @@ if (isset($_POST['form']) && $_POST['form'] == "login") {
             }
             error_log('Phurl registration not created: uniqueness constraint.');
         }
-        $_ERROR[] = "If your registration details were available, your account has been created. Try signing in or use password recovery if needed.";
+        $registrationNotice = "If your registration details were available, your account has been created. Try signing in or use password recovery if needed.";
 	}
 } 
 ?>
@@ -114,6 +115,10 @@ if (isset($_POST['form']) && $_POST['form'] == "login") {
 $WORKING_DIR = '../';
 include __DIR__.'/../includes/themes/default/header.php';
 print_errors();
+if ($registrationNotice !== null) {
+    // Same acknowledged-request presentation for every accepted submission.
+    echo '<p id="registration-notice" class="setting-notice setting-success" role="status">'.h($registrationNotice).'</p>';
+}
 ?>
 <section class="account-entry" aria-label="Account access">
 <div id="login" class="entry-card">
