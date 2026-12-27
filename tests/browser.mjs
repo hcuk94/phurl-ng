@@ -175,6 +175,20 @@ try {
     await navigate('/admin/account.php',"location.pathname==='/admin/account.php' && document.querySelector('input[name=form][value=passwordChange]')!==null");
     assert.equal(await evaluate("(()=>{const f=document.querySelector('input[name=form][value=passwordChange]').form;return f.action===location.origin+'/admin/account.php' && f.method==='post' && Boolean(f.elements.csrf.value);})()"),true,'Password change submits to the correct same-origin POST route with CSRF in '+theme);
   }
+  // Update only the disposable account's display name using the ordinary profile form.
+  assert.equal(await evaluate("document.querySelector('#profile-first').labels.length===1 && document.querySelector('#profile-last').labels.length===1 && document.querySelector('#profile-password').autocomplete==='current-password'"),true,'Profile form has labelled fields');
+  async function saveProfile(first,last) {
+    const form=await call('Runtime.evaluate',{expression:"document.querySelector('#profile-form')",returnByValue:false});
+    assert.ok(form.result.objectId);
+    await call('Runtime.callFunctionOn',{objectId:form.result.objectId,functionDeclaration:"function(first,last){this.elements.fname.value=first;this.elements.lname.value=last;this.elements.profilePassword.value='ci-strong-test-password-only';this.querySelector('input[type=submit]').click();}",arguments:[{value:first},{value:last}],returnByValue:true});
+    await waitFor("document.querySelector('#profile-notice')?.textContent.includes('updated') && document.readyState==='complete'");
+    await navigate('/admin/account.php',"document.querySelector('#profile-form')!==null");
+    assert.deepEqual(await evaluate("({first:document.querySelector('#profile-first').value,last:document.querySelector('#profile-last').value})"),{first,last},'Profile names persist after reload');
+    assert.equal(await evaluate("document.querySelector('#profile-password').value==='' && document.body.textContent.includes('testadmin') && document.body.textContent.includes('admin@example.invalid')"),true,'Password, username and recovery address remain unchanged');
+  }
+  await saveProfile('Synthetic','Profile editing');
+  // The installation fixture may start with empty names; use a second valid name.
+  await saveProfile('Synthetic','Updated profile');
   await navigate('/admin/site.php',"document.querySelector('#powered-by-select')!==null");
   await setFooterCredit('1');
   await navigate('/',"document.querySelector('#powered-by a')!==null");
