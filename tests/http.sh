@@ -178,7 +178,11 @@ equal "$(status -H "Authorization: Bearer $key" -d "url=example.org&response=bro
 node -e 'const r=JSON.parse(require("fs").readFileSync(process.argv[1])); if(r.destination!=="https://example.org" || !r.url.endsWith("/scheme-test"))process.exit(1)' "$tmp/body"
 curl -sS -I "$base/scheme-test" > "$tmp/redirect-headers"
 grep -i "Location: https://example.org" "$tmp/redirect-headers"
-! grep -qiE '^Set-Cookie:.*PHPSESSID=' "$tmp/redirect-headers"
+if grep -qiE '^Set-Cookie:.*PHPSESSID=' "$tmp/redirect-headers"; then
+    echo 'Ordinary redirect unexpectedly set a session cookie.'
+    exit 1
+fi
+echo 'Ordinary redirect did not set a session cookie.'
 # Unconfigured installations never trust a visitor-controlled country header.
 equal "$(status -H 'X-Phurl-Country: GB' -H 'X-Forwarded-For: 127.0.0.1' "$base/scheme-test")" 302
 curl -fsS "$base/includes/dynstats.php?alias=scheme-test" > "$tmp/default-country.json"
