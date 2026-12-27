@@ -20,11 +20,12 @@ if ($form === 'expire_date') {
     db_query("UPDATE ".DB_PREFIX."urls SET expire_date=? WHERE id=? AND api=? AND url<>''", [$expiry, $link['id'], $_USER['apiKey']]);
 } elseif ($form === 'url_password') {
     $password = request_string($_POST['password'] ?? '');
-    if (strlen($password) < 12 || strlen($password) > 512) { http_response_code(400); exit('Password must be 12–512 characters.'); }
-    db_query("UPDATE ".DB_PREFIX."urls SET password=? WHERE id=? AND api=?", [hashPassword($password), $link['id'], $_USER['apiKey']]);
+    if (!valid_link_password($password)) { http_response_code(400); exit('Password must be 12–512 bytes.'); }
+    if (!consume_auth_attempt('link-password-change:'.$_USER['id'], 30)) { http_response_code(429); exit('Try again later.'); }
+    db_query("UPDATE ".DB_PREFIX."urls SET password=? WHERE id=? AND api=? AND url<>''", [hashPassword($password), $link['id'], $_USER['apiKey']]);
 } elseif ($form === 'url_unprotect') {
     if (request_string($_POST['confirm'] ?? '') !== 'yes') { http_response_code(400); exit('Confirm password removal first.'); }
-    db_query("UPDATE ".DB_PREFIX."urls SET password='' WHERE id=? AND api=?", [$link['id'], $_USER['apiKey']]);
+    db_query("UPDATE ".DB_PREFIX."urls SET password='' WHERE id=? AND api=? AND url<>''", [$link['id'], $_USER['apiKey']]);
 } else {
     http_response_code(400); exit('Invalid request.');
 }

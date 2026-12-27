@@ -1,0 +1,13 @@
+{
+    "name": "phurl-ng/phurl-ng",
+    "description": "Phurl-ng URL shortener",
+    "type": "project",
+    "require": {
+        "php": ">=8.4",
+        "maxmind-db/reader": "^1.15"
+    },
+    "config": {
+        "allow-plugins": false,
+        "sort-packages": true
+    }
+}

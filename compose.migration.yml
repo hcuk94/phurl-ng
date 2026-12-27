@@ -1,0 +1,25 @@
+# Explicit offline database maintenance: replaces the normal app/web services
+# in THE SAME Compose project. Never run as an independent project or expose the
+# maintenance port. See docs/schema-migrations.md.
+services:
+  app:
+    restart: "no"
+    command: ["php-fpm", "-F", "-y", "/usr/local/etc/phurl-migration-fpm.conf"]
+    environment:
+      PHURL_MIGRATION_UI: "1"
+      PHURL_DB_USER: ${PHURL_MIGRATION_DB_USER:?Select a temporary migration database user}
+      PHURL_DB_PASSWORD_FILE: /run/secrets/migration_database_password
+    secrets: !override
+      - migration_database_password
+    networks: !override [maintenance_front, back]
+  web:
+    restart: "no"
+    command: ["nginx", "-c", "/etc/nginx/phurl-migration.conf", "-g", "daemon off;"]
+    ports: !override
+      - "127.0.0.1:${PHURL_MIGRATION_BIND_PORT:-18081}:8080"
+    networks: !override [maintenance_front]
+networks:
+  maintenance_front: {}
+secrets:
+  migration_database_password:
+    file: ${PHURL_MIGRATION_DB_PASSWORD_FILE:?Set the path to a protected migration password file}

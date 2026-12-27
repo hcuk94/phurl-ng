@@ -35,12 +35,7 @@ if (($_POST['form'] ?? '') === 'passwordChange') {
     $pdo->rollBack();
 }
 $WORKING_DIR = '../';
-if (file_exists("../".get_phurl_option('theme_path') . "header.php")) {
-        include ("../".get_phurl_option('theme_path') . "header.php");
-
-} else {
-        die ("<h2>Could not load theme</h2>");
-}
+include __DIR__.'/../includes/themes/default/header.php';
 ?>
 <div id="panel">
 <strong>You will be able to change your account password and other details later.</strong><br /><br />
@@ -61,7 +56,7 @@ switch ($_USER['type']) {
 echo '<br>Manage API credentials on the <a href="/admin/api.php">Developer</a> page.';
 ?>
 <h3>Change your password</h3>
-<form method="post" action="admin/account.php">
+<form method="post" action="/admin/account.php">
 <table width="360"><tr>
 <td>Current password: </td><td><input type="password" size="32" name="curPassword"></td>
 </tr><tr>
@@ -69,9 +64,9 @@ echo '<br>Manage API credentials on the <a href="/admin/api.php">Developer</a> p
 </tr><tr>
 <td>New password again: </td><td><input type="password" size="32" name="newPassword2"></td>
 </tr><tr>
-<td></td><td style="text-align: center;"><input type="submit" value="Change password"></td>
+<td></td><td class="account-password-submit"><input type="submit" value="Change password"></td>
 </tr></table>
-<div style="width: 360px">
+<div class="account-password-hint">
 <small>By changing your passwords, all of your current sessions will become invalid, and therefor you will have to login again with the new password.</small>
 </div>
 
@@ -80,9 +75,5 @@ echo '<br>Manage API credentials on the <a href="/admin/api.php">Developer</a> p
 </form>
 </div>
 <?php
-if (file_exists("../".get_phurl_option('theme_path') . "footer.php")) {
-        include ("../".get_phurl_option('theme_path') . "footer.php");
-} else {
-        die ("<h2>Could not load theme</h2>");
-}
+include __DIR__.'/../includes/themes/default/footer.php';
 ?>

@@ -2,6 +2,7 @@
 if (!defined('PHURL')) { http_response_code(404); exit; }
 require_once __DIR__.'/config.php';
 require_once __DIR__.'/functions.php';
+require_once __DIR__.'/stats-geography.php';
 db_connect();
 $link=get_link($alias ?? '');
 if (!$link || ($link['password']!=='' && (!is_login() || !hash_equals((string)$link['api'],(string)$_USER['apiKey'])))) {
@@ -9,12 +10,30 @@ if (!$link || ($link['password']!=='' && (!is_login() || !hash_equals((string)$l
 }
 $canManage=is_login() && hash_equals((string)$link['api'],(string)$_USER['apiKey']);
 $summary=phurl_click_summary($link['code']);
+$geography=phurl_country_summary($link['code'],$canManage,$summary);
+$countryEnabled=phurl_country_attribution_enabled();
+// Keep useful recorded geography visible, but never render an empty regional
+// dashboard on installations where country collection is unavailable.
+$showGeography=$countryEnabled || $geography!==[];
+$countryCounts=$showGeography ? array_column($geography,'clicks','code') : [];
+$mapGeometry=$showGeography ? phurl_map_geometry() : [];
+$mapMax=0;
+foreach ($mapGeometry as $shape) { $mapMax=max($mapMax,$countryCounts[$shape['code']]??0); }
+$segments=$showGeography ? phurl_pie_segments($summary) : [];
 $canonicalAlias=$link['alias']!=='' ? $link['alias'] : $link['code'];
 $shortPath='/'.rawurlencode($canonicalAlias);
 $shortUrl=rtrim(get_phurl_option('site_url'),'/').$shortPath;
 ?>
 <section class="stats-panel" aria-labelledby="stats-title">
 <h3 id="stats-title">Statistics for <a href="<?php echo htmlspecialchars($shortPath,ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8'); ?>"><?php echo htmlspecialchars($shortUrl,ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8'); ?></a></h3>
+<div class="stats-copy">
+<label for="stats-copy-url">Short URL:</label>
+<input id="stats-copy-url" type="text" readonly value="<?php echo htmlspecialchars($shortUrl,ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8'); ?>">
+<button id="stats-copy-short" type="button" hidden>Copy short URL</button>
+<span id="stats-copy-message" role="status"></span>
+</div>
+<div class="short-qr"><button type="button" id="stats-qr-toggle" class="short-qr-toggle" aria-expanded="false" aria-controls="stats-qr-image" hidden>Show QR code</button>
+<canvas id="stats-qr-image" role="img" aria-label="QR code of the short URL" hidden></canvas><span id="stats-qr-message" role="status"></span></div>
 <?php if ($link['password'] !== ''): ?><p class="stats-note">This URL is password protected. Only its owner can view statistics.</p><?php endif; ?>
 <p class="stats-destination"><strong>Long URL:</strong> <?php if (valid_destination($link['url'])): ?><a href="<?php echo htmlspecialchars($link['url'],ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8'); ?>" rel="noreferrer noopener"><?php echo htmlspecialchars($link['url'],ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8'); ?></a><?php else: ?><?php echo htmlspecialchars($link['url'],ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8'); ?><?php endif; ?></p>
 <div id="dynamicdiv" data-alias="<?php echo htmlspecialchars($alias,ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8'); ?>">
@@ -23,9 +42,50 @@ $shortUrl=rtrim(get_phurl_option('site_url'),'/').$shortPath;
 <p id="stats-total" aria-live="polite"><?php echo htmlspecialchars((string)$summary['clicks'],ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8'); ?></p>
 <p id="stats-empty"<?php if ($summary['clicks']>0): ?> hidden<?php endif; ?>>Not just yet. This URL has no clicks. Share it and the statistics will appear here.</p>
 </div>
-<div class="stats-card">
+<?php if ($showGeography): ?>
+<div class="stats-card" id="stats-geography">
 <h4>Regional statistics</h4>
-<p class="stats-note">Location is not recorded for new clicks. Historical region data, when present, is shown below; no third-party chart services are used.</p>
+<p class="stats-note"><?php if ($countryEnabled): ?>New clicks may include a coarse country estimate; unavailable locations remain Unknown.<?php else: ?>Recorded historical country estimates only; new clicks do not currently include country estimates.<?php endif; ?> Estimates do not identify a person or precise location.</p>
+<p class="stats-note">Optional offline country datasets: <a href="https://db-ip.com/" rel="noreferrer">IP geolocation by DB-IP</a> and <a href="https://www.maxmind.com/" rel="noreferrer">GeoLite2 data created by MaxMind</a>.</p>
+<?php if ($mapGeometry): ?>
+<figure id="stats-map-panel" class="stats-figure">
+<figcaption><strong>World map</strong> <span id="stats-map-scope"><?php echo $canManage ? '(all recorded countries)' : '(top listed countries)'; ?></span></figcaption>
+<svg id="stats-world-map" viewBox="0 0 720 360" role="img" aria-labelledby="stats-map-title" xmlns="http://www.w3.org/2000/svg">
+<title id="stats-map-title">Country-level click intensity; exact listed counts in the tables below</title>
+<?php foreach ($mapGeometry as $shape):
+    $mapped=max(0,(int)($countryCounts[$shape['code']]??0)); $level=phurl_map_level($mapped,$mapMax);
+?>
+<path class="stats-map-shape stats-map-<?php echo htmlspecialchars((string)$level,ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8'); ?>" data-country="<?php echo htmlspecialchars((string)$shape['code'],ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8'); ?>" data-name="<?php echo htmlspecialchars((string)$shape['name'],ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8'); ?>" d="<?php echo htmlspecialchars((string)$shape['d'],ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8'); ?>"><title><?php echo htmlspecialchars((string)$shape['name'].': '.$mapped.' clicks',ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8'); ?></title></path>
+<?php endforeach; ?>
+</svg>
+<div class="stats-map-legend" aria-hidden="true"><span>No recorded clicks</span><?php for ($level=0;$level<=5;$level++): ?><i class="stats-map-<?php echo htmlspecialchars((string)$level,ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8'); ?>"></i><?php endfor; ?><span>Relative intensity</span></div>
+<p id="stats-map-empty" class="stats-note"<?php if ($mapMax>0): ?> hidden<?php endif; ?>>No mappable country data yet. Unknown locations are not placed on the map.</p>
+<p class="stats-note">Natural Earth 1:110m overview; small territories may not be shown. Map boundaries are illustrative.</p>
+<?php if ($canManage): ?>
+<details id="stats-country-details">
+<summary>All recorded country counts</summary>
+<table class="stats-table"><thead><tr><th scope="col">Country code</th><th scope="col">Clicks</th></tr></thead>
+<tbody id="stats-countries">
+<?php if (!$geography): ?><tr><td colspan="2">No country data yet.</td></tr><?php endif; ?>
+<?php foreach ($geography as $country): ?><tr><th scope="row"><?php echo htmlspecialchars($country['code'],ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8'); ?></th><td><?php echo htmlspecialchars((string)$country['clicks'],ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8'); ?></td></tr><?php endforeach; ?>
+</tbody></table>
+</details>
+<?php endif; ?>
+</figure>
+<?php endif; ?>
+<figure id="stats-pie-panel" class="stats-figure">
+<figcaption><strong>Click share</strong></figcaption>
+<svg id="stats-pie" viewBox="0 0 120 120" role="img" aria-label="Share of clicks by listed region" xmlns="http://www.w3.org/2000/svg">
+<circle class="stats-pie-background" cx="60" cy="60" r="42"/>
+<?php $offset=0; foreach ($segments as $index=>$segment): $size=$segment['clicks'] / max(1,$summary['clicks']) * 100; $start=$offset; $offset+=$size; ?>
+<circle class="stats-pie-slice stats-pie-<?php echo htmlspecialchars((string)$index,ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8'); ?>" cx="60" cy="60" r="42" pathLength="100" stroke-dasharray="<?php echo htmlspecialchars(sprintf('%.6F %.6F',$size,max(0,100-$size)),ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8'); ?>" stroke-dashoffset="<?php echo htmlspecialchars(sprintf('%.6F',-$start),ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8'); ?>" transform="rotate(-90 60 60)"><title><?php echo htmlspecialchars($segment['country'].': '.$segment['clicks'].' clicks',ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8'); ?></title></circle>
+<?php endforeach; ?>
+</svg>
+<ul id="stats-pie-legend" class="stats-pie-legend">
+<?php foreach ($segments as $index=>$segment): ?><li><i class="stats-pie-key stats-pie-<?php echo htmlspecialchars((string)$index,ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8'); ?>"></i> <?php echo htmlspecialchars($segment['country'].': '.$segment['clicks'].' clicks',ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8'); ?></li><?php endforeach; ?>
+</ul>
+<p id="stats-pie-empty" class="stats-note"<?php if ($segments): ?> hidden<?php endif; ?>>No clicks to chart yet.</p>
+</figure>
 <table id="stats-regions" class="stats-table">
 <thead><tr><th scope="col">Region</th><th scope="col">Clicks</th><th scope="col">Share</th></tr></thead>
 <tbody>
@@ -39,6 +99,7 @@ $shortUrl=rtrim(get_phurl_option('site_url'),'/').$shortPath;
 <?php endforeach; ?>
 </tbody></table>
 </div>
+<?php endif; ?>
 </div>
 <?php if ($canManage): ?>
 <div class="stats-card">
