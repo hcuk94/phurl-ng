@@ -158,6 +158,10 @@ curl -sS -I "$base/scheme-test" | grep -i "Location: https://example.org"
 equal "$(status -H 'X-Phurl-Country: GB' -H 'X-Forwarded-For: 127.0.0.1' "$base/scheme-test")" 302
 curl -fsS "$base/includes/dynstats.php?alias=scheme-test" > "$tmp/default-country.json"
 node -e 'const r=JSON.parse(require("fs").readFileSync(process.argv[1]));if(r.clicks!==1 || r.countries.length!==0 || !r.regions[0].country.startsWith("Unknown")) process.exit(1)' "$tmp/default-country.json"
+curl -fsS "$base/scheme-test-" > "$tmp/default-country.html"
+grep -q 'id="stats-total"' "$tmp/default-country.html"
+! grep -q 'id="stats-geography"' "$tmp/default-country.html"
+! grep -q 'Optional offline country datasets' "$tmp/default-country.html"
 # Test both the default denial and the explicit compatibility setting, never
 # follow a mailto redirect or invoke a real mail client.
 if [[ "${PHURL_ALLOW_MAILTO:-0}" == 1 ]]; then

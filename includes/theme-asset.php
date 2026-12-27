@@ -11,8 +11,8 @@ if ($method !== 'GET' && $method !== 'HEAD') {
     exit;
 }
 $path = parse_url($_SERVER['REQUEST_URI'] ?? '', PHP_URL_PATH);
-if (is_string($path) && preg_match('~^/includes/themes/([a-z][a-z0-9-]{0,39})/(style\.[a-f0-9]{64}\.css|phurl\.[a-f0-9]{64}\.js)$~D', $path, $match)) {
-    $name = str_starts_with($match[2], 'style.') ? 'style' : 'script';
+if (is_string($path) && preg_match('~^/includes/themes/([a-z][a-z0-9-]{0,39})/(style\.[a-f0-9]{64}\.css|(?:phurl|qrcode)\.[a-f0-9]{64}\.js)$~D', $path, $match)) {
+    $name = str_starts_with($match[2], 'style.') ? 'style' : (str_starts_with($match[2], 'qrcode.') ? 'qr' : 'script');
     $asset = phurl_theme_asset($name, $match[1]);
     if ($asset !== null && $path === $asset['url']) {
         header('Content-Type: '.$asset['type']);

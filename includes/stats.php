@@ -11,11 +11,15 @@ if (!$link || ($link['password']!=='' && (!is_login() || !hash_equals((string)$l
 $canManage=is_login() && hash_equals((string)$link['api'],(string)$_USER['apiKey']);
 $summary=phurl_click_summary($link['code']);
 $geography=phurl_country_summary($link['code'],$canManage,$summary);
-$countryCounts=array_column($geography,'clicks','code');
-$mapGeometry=phurl_map_geometry();
+$countryEnabled=phurl_country_attribution_enabled();
+// Keep useful recorded geography visible, but never render an empty regional
+// dashboard on installations where country collection is unavailable.
+$showGeography=$countryEnabled || $geography!==[];
+$countryCounts=$showGeography ? array_column($geography,'clicks','code') : [];
+$mapGeometry=$showGeography ? phurl_map_geometry() : [];
 $mapMax=0;
 foreach ($mapGeometry as $shape) { $mapMax=max($mapMax,$countryCounts[$shape['code']]??0); }
-$segments=phurl_pie_segments($summary);
+$segments=$showGeography ? phurl_pie_segments($summary) : [];
 $canonicalAlias=$link['alias']!=='' ? $link['alias'] : $link['code'];
 $shortPath='/'.rawurlencode($canonicalAlias);
 $shortUrl=rtrim(get_phurl_option('site_url'),'/').$shortPath;
@@ -28,6 +32,8 @@ $shortUrl=rtrim(get_phurl_option('site_url'),'/').$shortPath;
 <button id="stats-copy-short" type="button" hidden>Copy short URL</button>
 <span id="stats-copy-message" role="status"></span>
 </div>
+<div class="short-qr"><button type="button" id="stats-qr-toggle" class="short-qr-toggle" aria-expanded="false" aria-controls="stats-qr-image" hidden>Show QR code</button>
+<canvas id="stats-qr-image" role="img" aria-label="QR code of the short URL" hidden></canvas><span id="stats-qr-message" role="status"></span></div>
 <?php if ($link['password'] !== ''): ?><p class="stats-note">This URL is password protected. Only its owner can view statistics.</p><?php endif; ?>
 <p class="stats-destination"><strong>Long URL:</strong> <?php if (valid_destination($link['url'])): ?><a href="<?php echo htmlspecialchars($link['url'],ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8'); ?>" rel="noreferrer noopener"><?php echo htmlspecialchars($link['url'],ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8'); ?></a><?php else: ?><?php echo htmlspecialchars($link['url'],ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8'); ?><?php endif; ?></p>
 <div id="dynamicdiv" data-alias="<?php echo htmlspecialchars($alias,ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8'); ?>">
@@ -36,10 +42,11 @@ $shortUrl=rtrim(get_phurl_option('site_url'),'/').$shortPath;
 <p id="stats-total" aria-live="polite"><?php echo htmlspecialchars((string)$summary['clicks'],ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8'); ?></p>
 <p id="stats-empty"<?php if ($summary['clicks']>0): ?> hidden<?php endif; ?>>Not just yet. This URL has no clicks. Share it and the statistics will appear here.</p>
 </div>
-<div class="stats-card">
+<?php if ($showGeography): ?>
+<div class="stats-card" id="stats-geography">
 <h4>Regional statistics</h4>
-<p class="stats-note"><?php if (phurl_country_attribution_enabled()): ?>New clicks may include a coarse country estimate from a local country database (or explicitly configured compatible ingress); unavailable locations remain Unknown.<?php else: ?>Country lookup is not enabled or its database is unavailable. New clicks still count; their country will be Unknown. Historical region data, when present, is shown below.<?php endif; ?> No third-party chart services are used.</p>
-<p class="stats-note">Optional offline country datasets: <a href="https://db-ip.com/" rel="noreferrer">IP geolocation by DB-IP</a> and <a href="https://www.maxmind.com/" rel="noreferrer">GeoLite2 data created by MaxMind</a>. Estimates do not identify a person or precise location.</p>
+<p class="stats-note"><?php if ($countryEnabled): ?>New clicks may include a coarse country estimate; unavailable locations remain Unknown.<?php else: ?>Recorded historical country estimates only; new clicks do not currently include country estimates.<?php endif; ?> Estimates do not identify a person or precise location.</p>
+<p class="stats-note">Optional offline country datasets: <a href="https://db-ip.com/" rel="noreferrer">IP geolocation by DB-IP</a> and <a href="https://www.maxmind.com/" rel="noreferrer">GeoLite2 data created by MaxMind</a>.</p>
 <?php if ($mapGeometry): ?>
 <figure id="stats-map-panel" class="stats-figure">
 <figcaption><strong>World map</strong> <span id="stats-map-scope"><?php echo $canManage ? '(all recorded countries)' : '(top listed countries)'; ?></span></figcaption>
@@ -92,6 +99,7 @@ $shortUrl=rtrim(get_phurl_option('site_url'),'/').$shortPath;
 <?php endforeach; ?>
 </tbody></table>
 </div>
+<?php endif; ?>
 </div>
 <?php if ($canManage): ?>
 <div class="stats-card">
