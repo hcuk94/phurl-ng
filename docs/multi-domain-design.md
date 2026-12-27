@@ -78,8 +78,10 @@ remain operator responsibilities, including expiration monitoring. Optional
 automated DNS ownership verification would be a separately reviewed design
 with pinned provider credentials and bounded interfaces.
 
-A registry record keeps a stable origin ID, normalized HTTPS origin, enabled
-or retired state and optional bounded display label. Never repoint the same
+A registry record keeps a stable origin ID, normalized HTTPS origin, pending,
+enabled or retired state and optional bounded display label. Pending is not
+selectable or allowed to serve live link records; an operator can test only
+its isolated HTTPS readiness and synthetic test routing before activation. Never repoint the same
 ID to another hostname and never recycle a retired origin ID. Deactivation
 stops issuance; continue serving already-issued links on the retired domain
 under operator control whenever possible. An origin missing from deployment
@@ -136,9 +138,13 @@ the redirect ingress before reaching the application, and assert that
 `Set-Cookie` is absent on every alternate-domain response. Canonical cookies
 remain Secure, HttpOnly, SameSite=Lax and host-only (no `Domain` attribute);
 sibling origins must not be able to obtain account sessions even when clients
-present forged cookie/bearer headers. A dedicated host-only cookie prefix or
-namespacing hardening can be a separate authentication-reviewed change;
-do not broaden session cookies to a parent domain for convenience. Keep
+present forged cookie/bearer headers. Host-only alone does not stop a hostile
+sibling from tossing a parent-domain cookie with the same name. Before enabling
+sibling origins, qualify a canonical \`__Host-\`-prefixed session cookie
+(Secure, path /, no Domain) with an explicit reauthentication transition, or
+restrict the first supported deployment to entirely separate registrable domains
+under operator control. Do not broaden session cookies to a parent domain for
+convenience. Keep
 `Cache-Control: no-store`, `Referrer-Policy: no-referrer`, no sensitive
 URL logging and existing redirect restrictions. Never weaken those boundaries
 to avoid a proxy change.
@@ -264,7 +270,7 @@ credentials or outbound provider calls):**
 | --- | --- |
 | Exact origins / config | Accept two approved names such as `https://a.short.example.invalid` and `https://b.short.example.invalid`; reject HTTP, URL userinfo, encoded host, illegal DNS label, control/whitespace, suffix lookalike, port, path/query/fragment, wildcard, duplicate normalized identity, invalid array, numeric/IP and retired/pending ID. No URL/destination DNS lookup. |
 | Ingress / TLS | Isolated proxy with locally trusted CA and exact SAN certificates for canonical/alt names; unknown hostname, malformed or duplicate Host, TLS name/target mismatch, sibling/suffix lookalike, injected Forwarded and X-Forwarded-Host cannot select routing role or cause output to reflect attacker authority. Direct backend not externally reachable; untrusted internal requests cannot select alternate role from headers. No cache or client credentials passed by alternate vhosts. |
-| Route/credential isolation | GET/HEAD accepted only for declared paths; encoded slash/dot/double encoding, alternate /admin, /admin/login.php, /api/create.php, /password_reset.php, dynamic stats, arbitrary PHP and malicious POST denied. No session row created or Set-Cookie returned for alternate success, missing, protected, stats, root or rejected requests, even with a synthetic canonical Cookie/Bearer header. Canonical sign-in/CSRF/recovery and API still pass. Injected origin must not influence MFA/RP identity. |
+| Route/credential isolation | GET/HEAD accepted only for declared paths; encoded slash/dot/double encoding, alternate /admin, /admin/login.php, /api/create.php, /password_reset.php, dynamic stats, arbitrary PHP and malicious POST denied. No session row created or Set-Cookie returned for alternate success, missing, protected, stats, root or rejected requests, even with a synthetic canonical Cookie/Bearer header. Canonical sign-in/CSRF/recovery and API still pass; injected parent-domain cookie cannot override canonical session identity in the supported sibling-domain case. Injected origin must not influence MFA/RP identity. |
 | Shared identity and policy | On canonical/alt A/alt B, identical code and alias resolve the same row; global alias conflict including case-sensitive and tombstone rules; quarantined, deleted, expired, self-destination and denied-reputation records unavailable on every origin. Protected link navigates to fixed canonical password form; wrong password never counts. GET redirect records exactly one click by code and HEAD none; stats/owner privacy preserved and no visitor domain or identity data added. |
 | Selection/persistence | Canonical default works for legacy and omitted field; exact active ID creates and persists correct preferred origin, and duplicate reuse stays owner/origin scoped. Stale disabled/deployment-missing ID, malformed fields, external host input or registry write failure produce explicit failure, not a successful alternate link. Concurrent allocation, activation/deactivation and deletion maintain one namespace and stable registry identity. |
 | UI / API / privacy | Real HTTPS browser tests across existing themes and native no-JS form; dropdown only shows configured+active choices, unknown ID rejected at server; result origin equals selected approved origin, exact code syntax, QR and copy match returned URL; fake malicious cross-origin/subdomain/userinfo response rejected. Account/inventory still uses canonical control plane. Statistics and password challenges redirect to configured canonical without attacker query data and no Referer to destination. Document privacy of multi-domain public names without adding per-origin visitor tracking. |
