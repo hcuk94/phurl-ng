@@ -4,6 +4,7 @@ require_once __DIR__.'/includes/config.php';
 require_once __DIR__.'/includes/functions.php';
 db_connect();
 $message = '';
+$messageIsError = false;
 $token = request_string($_GET['rs'] ?? '');
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     require_csrf();
@@ -29,6 +30,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
         }
     } elseif ($form === 'passreset2') {
+        $messageIsError = true;
         $token = request_string($_POST['rs'] ?? '');
         $first = request_string($_POST['newPassword1'] ?? '');
         $second = request_string($_POST['newPassword2'] ?? '');
@@ -49,6 +51,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     db_query("DELETE FROM ".DB_PREFIX."passReset WHERE uId=?", [$user['id']]);
                     $pdo->commit();
                     $message = 'Password reset. You can log in with your new password.';
+                    $messageIsError = false;
                     $token = '';
                 } else {
                     $pdo->rollBack(); $message = 'Invalid or expired reset request.';
@@ -62,7 +65,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 include __DIR__.'/includes/themes/default/header.php';
 ?>
 <h3>Password reset</h3>
-<?php if ($message !== '') { ?><p><?php echo htmlspecialchars((string)$message, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?></p><?php } ?>
+<?php if ($message !== ''): ?>
+<?php if ($messageIsError): ?>
+<p id="error" role="alert"><?php echo h($message); ?></p>
+<?php else: ?>
+<p id="reset-notice" class="setting-notice setting-success" role="status"><?php echo h($message); ?></p>
+<?php endif; ?>
+<?php endif; ?>
 <?php if (preg_match('/^[a-f0-9]{64}$/D', $token)) { ?>
 <form action="/password_reset.php" method="post">
 <label>New password <input type="password" name="newPassword1" required></label><br>
