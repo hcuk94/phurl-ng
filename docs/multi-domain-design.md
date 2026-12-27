@@ -140,7 +140,7 @@ remain Secure, HttpOnly, SameSite=Lax and host-only (no `Domain` attribute);
 sibling origins must not be able to obtain account sessions even when clients
 present forged cookie/bearer headers. Host-only alone does not stop a hostile
 sibling from tossing a parent-domain cookie with the same name. Before enabling
-sibling origins, qualify a canonical \`__Host-\`-prefixed session cookie
+sibling origins, qualify a canonical `__Host-`-prefixed session cookie
 (Secure, path /, no Domain) with an explicit reauthentication transition, or
 restrict the first supported deployment to entirely separate registrable domains
 under operator control. Do not broaden session cookies to a parent domain for
