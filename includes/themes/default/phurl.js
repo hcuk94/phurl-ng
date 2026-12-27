@@ -87,9 +87,90 @@ document.addEventListener('DOMContentLoaded', () => {
             }
         });
     };
+    // Local, content-addressed encoder. Load only after an explicit request;
+    // neither the short URL nor the destination is included in the asset URL.
+    let encoderPromise;
+    const loadQrEncoder = () => {
+        if (typeof globalThis.qrcode === 'function') return Promise.resolve(globalThis.qrcode);
+        if (!encoderPromise) {
+            encoderPromise = new Promise((resolve, reject) => {
+                const path = document.querySelector('meta[name="phurl-qr-asset"]')?.content;
+                if (!path || !/^\/includes\/themes\/default\/qrcode\.[a-f0-9]{64}\.js$/.test(path)) {
+                    reject(new Error('QR encoder unavailable')); return;
+                }
+                const script = document.createElement('script');
+                const timeout = setTimeout(() => { script.remove(); reject(new Error('QR encoder timed out')); }, 8000);
+                script.addEventListener('load', () => {
+                    clearTimeout(timeout);
+                    if (typeof globalThis.qrcode === 'function') resolve(globalThis.qrcode);
+                    else { script.remove(); reject(new Error('QR encoder unavailable')); }
+                }, {once:true});
+                script.addEventListener('error', () => {
+                    clearTimeout(timeout); script.remove(); reject(new Error('QR encoder unavailable'));
+                }, {once:true});
+                script.src = path;
+                document.head.append(script);
+            }).catch(error => { encoderPromise = undefined; throw error; });
+        }
+        return encoderPromise;
+    };
+    const bindShortQr = (prefix, currentValue) => {
+        const button = document.getElementById(prefix+'-qr-toggle');
+        const canvas = document.getElementById(prefix+'-qr-image');
+        const message = document.getElementById(prefix+'-qr-message');
+        if (!button || !canvas || !message || !canvas.getContext('2d')) return () => {};
+        let sequence = 0;
+        const reset = () => {
+            sequence++;
+            canvas.hidden = true; canvas.width = canvas.height = 0;
+            button.disabled = false;
+            button.setAttribute('aria-expanded', 'false');
+            button.textContent = 'Show QR code';
+            message.textContent = '';
+        };
+        button.hidden = false;
+        button.addEventListener('click', async () => {
+            if (!canvas.hidden) { reset(); return; }
+            const value = currentValue();
+            if (!value) return;
+            const request = ++sequence;
+            button.disabled = true;
+            message.textContent = 'Generating QR code…';
+            try {
+                const url = new URL(value);
+                if (url.href.length > 512 || !['http:', 'https:'].includes(url.protocol) ||
+                    url.username || url.password || url.search || url.hash) throw new Error('Invalid short URL');
+                const encoder = await loadQrEncoder();
+                if (request !== sequence || currentValue() !== value) return;
+                const code = encoder(0,'M');
+                code.addData(url.href,'Byte'); code.make();
+                const modules = code.getModuleCount(), scale = 4, quiet = 4;
+                if (!Number.isInteger(modules) || modules < 21 || modules > 177) throw new Error('Invalid QR size');
+                canvas.width = canvas.height = (modules+2*quiet)*scale;
+                const ctx = canvas.getContext('2d', {alpha:false});
+                ctx.fillStyle = '#fff'; ctx.fillRect(0,0,canvas.width,canvas.height);
+                ctx.fillStyle = '#000';
+                for (let row=0; row<modules; row++) for (let col=0; col<modules; col++) {
+                    if (code.isDark(row,col)) ctx.fillRect((col+quiet)*scale,(row+quiet)*scale,scale,scale);
+                }
+                canvas.hidden = false;
+                button.setAttribute('aria-expanded','true');
+                button.textContent = 'Hide QR code';
+                message.textContent = 'QR code ready. Scan it to open the short URL.';
+            } catch {
+                if (request !== sequence || currentValue() !== value) return;
+                canvas.hidden = true;
+                message.textContent = 'Unable to generate a QR code. You can still copy the short URL.';
+            } finally { if (request === sequence) button.disabled = false; }
+        });
+        return reset;
+    };
+    const serverShortLink = document.getElementById('server-short-link');
+    bindShortQr('server', () => serverShortLink?.href);
     const statsCopyInput = document.getElementById('stats-copy-url');
     bindShortCopy(document.getElementById('stats-copy-short'), statsCopyInput,
         document.getElementById('stats-copy-message'), () => statsCopyInput?.value);
+    bindShortQr('stats', () => statsCopyInput?.value);
     const statsBox = document.getElementById('dynamicdiv');
     if (statsBox && statsBox.dataset.alias) {
         const totalText = document.getElementById('stats-total');
@@ -156,13 +237,13 @@ document.addEventListener('DOMContentLoaded', () => {
         };
         let active = true;
         const refresh = async () => {
-            if (!active || document.hidden || !totalText || !regions) return;
+            if (!active || document.hidden || !totalText) return;
             try {
                 const response = await fetch('/includes/dynstats.php?alias=' + encodeURIComponent(statsBox.dataset.alias), {credentials:'same-origin',headers:{Accept:'application/json'}});
                 if (response.status === 404) {
                     active = false;
                     totalText.textContent = 'Unavailable';
-                    regions.replaceChildren();
+                    if (regions) regions.replaceChildren();
                     if (mapPanel) { mapPanel.hidden=true; mapPanel.replaceChildren(); }
                     if (piePanel) { piePanel.hidden=true; piePanel.replaceChildren(); }
                     if (empty) empty.hidden = true;
@@ -171,6 +252,11 @@ document.addEventListener('DOMContentLoaded', () => {
                 if (!response.ok) return;
                 const data = await response.json();
                 if (!Number.isSafeInteger(data.clicks) || data.clicks < 0 || !Array.isArray(data.regions) || data.regions.length > 5) return;
+                if (!regions) {
+                    totalText.textContent = String(data.clicks);
+                    if (empty) empty.hidden = data.clicks > 0;
+                    return;
+                }
                 const rows = [];
                 for (const region of data.regions) {
                     if (typeof region.country !== 'string' || !Number.isSafeInteger(region.clicks) || region.clicks < 0) return;
@@ -203,6 +289,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const copy = document.getElementById('copy-short');
     const copyMessage = document.getElementById('copy-message');
     bindShortCopy(copy, field, copyMessage, () => short);
+    const resetResultQr = bindShortQr('result', () => short);
     const aliasField = document.getElementById('custom-alias');
     const expiryField = document.getElementById('create-expiry');
     const passwordField = document.getElementById('create-password');
@@ -237,7 +324,7 @@ document.addEventListener('DOMContentLoaded', () => {
         event.preventDefault();
         if (short) window.location.assign(new URL(short).pathname + '-');
     });
-    field.addEventListener('input', () => { short = null; if (button) button.hidden = false; if (stats) stats.hidden = true; if (resultPanel) resultPanel.hidden = true; if (copyMessage) copyMessage.textContent = ''; });
+    field.addEventListener('input', () => { resetResultQr(); short = null; if (button) button.hidden = false; if (stats) stats.hidden = true; if (resultPanel) resultPanel.hidden = true; if (copyMessage) copyMessage.textContent = ''; });
     form.addEventListener('submit', async event => {
         event.preventDefault();
         if (button?.disabled || (short && field.value === short)) return;
@@ -262,11 +349,15 @@ document.addEventListener('DOMContentLoaded', () => {
                 const messages = {'01':'Enter a web address.','02':'Enter a supported destination URL.','04':'You cannot shorten an address from this site.','05':'Choose a valid shortening option and alias.','06':'This alias is already reserved.','08':'Sign in to shorten a URL; anonymous creation may be disabled.','11':'Shortening limit reached. Please try again later.'};
                 messages['12']='Destination unavailable under the site safety policy.';
                 messages['13']='Link safety checks unavailable. Please try again later.';
+                messages['17']='Unable to allocate a short URL at the moment. Please try again later.';
+                // An older server may use 06 for this operational failure.
+                if (reply.status===503 && result.error?.[0]==='06') throw new Error(messages['17']);
                 throw new Error(settingsMessages[result.error?.[0]] || messages[result.error?.[0]] || (reply.status===403 ? 'Request expired. Reload the page and try again.' : 'Unable to shorten URL. Please try again.'));
             }
             const parsed = new URL(result.url);
             if (parsed.origin !== window.location.origin || typeof result.destination !== 'string' || result.destination.length === 0) throw new Error('Invalid shortening response.');
             if (passwordField) passwordField.value = '';
+            resetResultQr();
             short = parsed.href;
             field.value = short; field.select();
             if (resultPanel) {
