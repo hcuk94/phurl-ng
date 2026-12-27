@@ -39,6 +39,19 @@ function verify(bool $passed, string $name): void
     }
 }
 
+// Verify the CI fixture is actually running with its defensive restrictions.
+if (getenv('PHURL_WEBRISK_OFFLINE_TEST') === '1') {
+    verify(!filter_var(ini_get('allow_url_fopen'), FILTER_VALIDATE_BOOLEAN), 'URL stream wrappers disabled');
+    foreach ([
+        'curl_init', 'curl_multi_init', 'fsockopen', 'pfsockopen',
+        'stream_socket_client', 'socket_create', 'socket_create_listen',
+        'socket_create_pair', 'exec', 'shell_exec', 'system', 'passthru',
+        'proc_open', 'popen', 'pcntl_exec',
+    ] as $function) {
+        verify(!function_exists($function), 'fixture restriction: '.$function);
+    }
+}
+
 $key = 'fixture_key_NOT_A_REAL_CREDENTIAL';
 $url = 'https://destination.example.invalid/path?token=synthetic%26value&x=1#fragment';
 $transport = new FixtureTransport(new WebRiskHttpResponse(200, '{}'));
