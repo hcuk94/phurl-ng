@@ -62,6 +62,7 @@ try {
   await evaluate("document.querySelector('#colour-mode-toggle').click()");
   await waitFor("document.documentElement.dataset.colourMode==='dark' && document.querySelector('#colour-mode-toggle').getAttribute('aria-pressed')==='true'");
   await navigate('/password_reset.php',"document.querySelector('input[name=email]')!==null");
+  assert.equal(await evaluate("(()=>{const field=document.querySelector('#reset-email');return field.labels.length===1 && field.autocomplete==='email' && field.form.classList.contains('entry-form') && field.form.method==='post' && Boolean(field.form.elements.csrf.value);})()"),true,'Recovery request uses an accessible shared form');
   await navigate('/admin/login.php','document.querySelector("input[value=Login]") !== null');
   await waitFor("document.documentElement.dataset.colourMode==='dark'");
   await evaluate("document.querySelector('#colour-mode-toggle').click()");
@@ -429,6 +430,8 @@ try {
   await evaluate("(()=>{const field=document.querySelector('#url');field.value='https://example.org/another-fixture';field.dispatchEvent(new Event('input',{bubbles:true}));})()");
   assert.equal(await evaluate("document.querySelector('#shorten-result').hidden && document.querySelector('#result-qr-image').hidden && document.querySelector('#result-qr-image').width===0 && document.querySelector('#result-qr-toggle').getAttribute('aria-expanded')==='false'"),true,'Editing the input clears the previous QR and short result');
   await navigate('/browser-atomic',"location.pathname==='/password.php' && document.body.textContent.includes('password protected')");
+  assert.equal(await evaluate("(()=>{const field=document.querySelector('#protected-link-password');return field.labels.length===1 && field.labels[0].textContent.trim()==='Password' && field.form.classList.contains('entry-form') && field.form.method==='post' && Boolean(field.form.elements.csrf.value);})()"),true,'Protected-link password prompt uses an accessible shared form');
+  await themeScreenshot('protected-link-desktop');
   await navigate('/browser-atomic-',"location.pathname==='/browser-atomic-' && document.querySelector('#expire-date')!==null");
   assert.equal(await evaluate("document.querySelector('#expire-date').value.startsWith('2099-06-01T12:30:45')"),true,'Client creation persisted expiry with protection');
   await call('Network.setCacheDisabled',{cacheDisabled:true});
