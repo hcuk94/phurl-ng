@@ -10,7 +10,7 @@ case "$expected_arch" in
     *) printf 'Unsupported candidate architecture: %s\n' "$expected_arch" >&2; exit 1 ;;
 esac
 readonly old_sha=2e4bd950aa79ec2caadc5f068408d29db2f64137
-readonly new_sha=bd186617d6c46e149653f26825201ff1b50eee2e
+readonly new_sha=3085b1b4a9784ad08f812f095e9a54d7cab6254f
 test "$(git rev-parse 'v0.1.0-dev.10^{commit}')" = "$old_sha"
 test "$(git show "$old_sha:VERSION")" = 0.1.0-dev.10
 test "$(git show "$new_sha:VERSION")" = 0.1.0-dev.11
