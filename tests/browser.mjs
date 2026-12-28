@@ -216,6 +216,15 @@ try {
     await evaluate("document.querySelector('#release-check-form button').click()");
     await waitFor("!document.querySelector('#release-check-form button').disabled && document.querySelector('#release-status').textContent.includes('Unable to check GitHub')");
     assert.equal(await evaluate("location.pathname==='/admin/site.php' && document.querySelector('#release-status').textContent.includes('Update available: 99.0.0')"),true,'Manual refresh does not navigate to a blank error page');
+    // Simulate a browser transport failure locally; never contact a real release service.
+    const cachedMessage=await evaluate("document.querySelector('#release-status').textContent");
+    await evaluate("(()=>{const original=window.fetch;window.fetch=(url,options)=>url==='/admin/site.php'?Promise.reject(new Error('synthetic transport failure')):original(url,options);})()");
+    for (let retry=0;retry<2;retry++) {
+      await evaluate("document.querySelector('#release-check-form button').click()");
+      await waitFor("!document.querySelector('#release-check-form button').disabled && document.querySelector('#release-status').textContent.includes('Unable to refresh the release status')");
+      assert.equal(await evaluate("document.querySelector('#release-status').classList.contains('release-available') && document.querySelector('#release-notice')===null"),true,'Known update retains its single highlighted status after transport failure');
+      assert.equal(await evaluate("document.querySelector('#release-status').textContent"),cachedMessage+' Unable to refresh the release status. Please try again later.','Transport failure does not erase or repeat the known status');
+    }
   }
   await navigate('/admin/account.php',"document.querySelector('input[name=curPassword]')!==null");
   await navigate('/admin/api.php',"document.querySelector('input[name=form][value=rotate_token]')!==null");
