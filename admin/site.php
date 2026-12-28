@@ -93,6 +93,8 @@ try {
 } catch (Throwable $e) {
     error_log('Phurl administrator schema check refused; use the migration CLI.');
 }
+// Site Settings renders its own single release status panel.
+$releaseStatusInPanel = true;
 include __DIR__.'/../includes/themes/default/header.php';
 ?>
 <div id="panel" class="site-settings-panel">
@@ -100,7 +102,7 @@ include __DIR__.'/../includes/themes/default/header.php';
 <h4>Phurl-ng version <?php echo htmlspecialchars(phurl_ng_version(), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?></h4>
 <p><a href="https://github.com/hcuk94/phurl-ng/releases">GitHub Releases</a></p>
 <?php $releaseStatus=phurl_release_status($releaseCache); ?>
-<p id="release-status" class="release-status release-<?php echo htmlspecialchars((string)$releaseStatus['state'],ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8'); ?>" role="status" aria-live="polite"><?php echo htmlspecialchars((string)$releaseStatus['message'],ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8'); ?></p>
+<p id="release-status" data-release-due="<?php echo $releaseStatus['due'] ? '1' : '0'; ?>" class="release-status release-<?php echo htmlspecialchars((string)$releaseStatus['state'],ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8'); ?>" role="status" aria-live="polite"><?php echo htmlspecialchars((string)$releaseStatus['message'],ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8'); ?></p>
 <form id="release-check-form" method="post" action="/admin/site.php">
 <input type="hidden" name="csrf" value="<?php echo h(csrf_token()); ?>">
 <button type="submit" name="form" value="check_updates">Check GitHub for updates</button>
