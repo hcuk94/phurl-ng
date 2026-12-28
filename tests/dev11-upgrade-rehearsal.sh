@@ -4,6 +4,11 @@ set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 source scripts/candidate-fixture.sh
 candidate_require_ci
+readonly expected_arch=${CANDIDATE_ARCH:?Set CANDIDATE_ARCH to the native CI matrix architecture}
+case "$expected_arch" in
+    amd64|arm64) ;;
+    *) printf 'Unsupported candidate architecture: %s\n' "$expected_arch" >&2; exit 1 ;;
+esac
 readonly old_sha=2e4bd950aa79ec2caadc5f068408d29db2f64137
 readonly new_sha=bd186617d6c46e149653f26825201ff1b50eee2e
 test "$(git rev-parse 'v0.1.0-dev.10^{commit}')" = "$old_sha"
@@ -104,6 +109,15 @@ services:
 YAML
 before build
 after build app web
+for image in "$prefix-old-app:fixture" "$prefix-old-web:fixture" "$prefix-old-db:fixture" \
+    "$prefix-new-app:fixture" "$prefix-new-web:fixture"; do
+    actual_arch=$(docker image inspect --format '{{.Architecture}}' "$image")
+    if [[ "$actual_arch" != "$expected_arch" ]]; then
+        printf 'Unexpected image architecture for %s: %s (expected %s)\n' "$image" "$actual_arch" "$expected_arch" >&2
+        exit 1
+    fi
+done
+printf 'Verified image architecture %s for all five images.\n' "$expected_arch"
 image_id() { docker image inspect --format '{{.Id}}' "$1"; }
 service_image() { docker inspect -f '{{.Image}}' "$("$1" ps -q "$2")"; }
 db_volume() { docker inspect -f '{{range .Mounts}}{{if eq .Destination "/var/lib/mysql"}}{{.Name}}{{end}}{{end}}' "$("$1" ps -q db)"; }

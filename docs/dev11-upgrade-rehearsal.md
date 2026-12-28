@@ -8,7 +8,9 @@ previous released source commit
 the combined dev.11 candidate
 `bd186617d6c46e149653f26825201ff1b50eee2e`. The script verifies the tag
 and the application versions, builds the actual prior and candidate app/web
-sources, and records their resulting image IDs. The previous release's
+sources, and records their resulting image IDs. It explicitly checks all five
+built image architectures against the native CI matrix before running them.
+The previous release's
 database runtime is rebuilt from its matching source and retained across the
 app upgrade. Since the Dockerfiles update packages at build time, this
 qualifies these source revisions with their newly built images; it does not
@@ -49,7 +51,20 @@ Historical qualification: the earlier candidate
 `102d14bf5b053b69b2866edde655b2d8fbf43199` passed the full isolated source-based upgrade and rollback on both
 architectures in [run 52089851264](https://github.com/hcuk94/phurl-ng/actions/runs/52089851264)
 (PR head `6ca29fc07cf4a483da560a50a61cb7de2347a0f0`). This evidence is retained
-for that revision only; the newer candidate requires its own passing run.
+for that revision only.
+
+Current candidate qualification (27 December 2026): the exact pinned
+candidate `bd186617d6c46e149653f26825201ff1b50eee2e` passed all ten hosted PR
+workflows at rehearsal head `7734fc36439605f8a6e9c4e373c7b441cbdcb0cc`.
+The [native AMD64 job](https://github.com/hcuk94/phurl-ng/actions/runs/52103981262/job/161111251380)
+and [native ARM64 job](https://github.com/hcuk94/phurl-ng/actions/runs/52103981262/job/161111250935)
+both passed the exact-source rehearsal, including independent verified v1
+restore, unchanged read-only preflight, retained-volume v1–v3 migration,
+pre-existing table equality and repeat-apply idempotency, retained/new
+application behavior and rollback to the verified independent v1 volume.
+These links describe the passing prior rehearsal head, before the added
+explicit image architecture assertions; those assertions require their own
+passing CI on the revised rehearsal head.
 
 The other migration, maintenance UI, security and same-version backup/restore
 workflows still run independently.
