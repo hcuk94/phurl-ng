@@ -122,8 +122,45 @@ export function auditStaticResources(root) {
   for(const dir of ['includes','admin','api','assets'])visit(join(root,dir),true);
 }
 
+// Keep bounded, URL-free lifecycle evidence for failures in this test
+// harness. This is diagnostic only: no error is treated as benign.
+function interceptionTrace(limit=64) {
+  const events=[];
+  let sequence=0;
+  const opaqueId=value=>typeof value==='string' && /^[a-zA-Z0-9._:-]{1,96}$/.test(value)?value:null;
+  return {
+    add(kind,fetchId,networkId,flag=null) {
+      events.push({sequence:++sequence,kind,fetchId:opaqueId(fetchId),networkId:opaqueId(networkId),flag});
+      if(events.length>limit)events.shift();
+    },
+    snapshot(){return events.map(event=>({...event}));}
+  };
+}
+
+function testInterceptionTrace() {
+  const trace=interceptionTrace(3);
+  trace.add('pause','fetch-1','network-1',true);
+  trace.add('network-failed',null,'network-1',true);
+  trace.add('continuation-rejected','fetch-1','network-1',true);
+  const first=trace.snapshot();
+  assert.deepEqual(first.map(event=>event.kind),['pause','network-failed','continuation-rejected']);
+  assert.ok(first.every(event=>event.networkId==='network-1'));
+  trace.add('network-request',null,'https://example.invalid/private?secret=fixture',false);
+  assert.deepEqual(trace.snapshot().map(event=>event.sequence),[2,3,4]);
+  assert.equal(trace.snapshot()[2].networkId,null);
+  assert.equal(first.length,3,'Retained failure snapshot is independent of later events');
+  const reverse=interceptionTrace();
+  reverse.add('pause','fetch-2','network-2',true);
+  reverse.add('continuation-rejected','fetch-2','network-2',true);
+  reverse.add('network-failed',null,'network-2',true);
+  assert.deepEqual(reverse.snapshot().map(event=>event.kind),['pause','continuation-rejected','network-failed']);
+}
+
 export async function installOriginGuard(ws,call,origin) {
+  testInterceptionTrace();
   const violations=new Set(), interceptedPaths=new Set(), errors=[];
+  const trace=interceptionTrace();
+  let firstErrorTrace=null;
   let manualRedirect=null;
   function record(source,url) {
     if (!firstPartyURL(url,origin)) {
@@ -146,13 +183,21 @@ export async function installOriginGuard(ws,call,origin) {
   ws.addEventListener('message',event=>{
     const m=JSON.parse(event.data);
     if(m.method==='Fetch.requestPaused'){
-      const {requestId,request}=m.params;
+      const {requestId,networkId,request}=m.params;
       const allowed=firstPartyURL(request.url,origin);
+      trace.add('pause',requestId,networkId,allowed);
       if(!allowed) record('intercepted',request.url);
       else if(new URL(request.url).origin===origin)interceptedPaths.add(new URL(request.url).pathname);
-      void call(allowed?'Fetch.continueRequest':'Fetch.failRequest',allowed?{requestId}:{requestId,errorReason:'BlockedByClient'}).catch(error=>errors.push(error.message));
+      void call(allowed?'Fetch.continueRequest':'Fetch.failRequest',allowed?{requestId}:{requestId,errorReason:'BlockedByClient'}).then(()=>{
+        trace.add('interception-completed',requestId,networkId,allowed);
+      }).catch(error=>{
+        trace.add('interception-rejected',requestId,networkId,error.message==='Invalid InterceptionId.');
+        if(firstErrorTrace===null)firstErrorTrace=trace.snapshot();
+        errors.push(error.message);
+      });
     } else if(m.method==='Network.requestWillBeSent'){
       const {request,requestId,redirectResponse}=m.params;
+      trace.add('network-request',null,requestId,Boolean(redirectResponse));
       if(manualRedirect && request.url===manualRedirect.from && !redirectResponse){
         manualRedirect.requestId=requestId;
       }
@@ -165,6 +210,10 @@ export async function installOriginGuard(ws,call,origin) {
         requestId===manualRedirect.requestId && !manualRedirect.seen){
         manualRedirect.seen=true;
       }else record('requested',request.url);
+    } else if(m.method==='Network.loadingFailed'){
+      trace.add('network-failed',null,m.params.requestId,m.params.canceled===true);
+    } else if(m.method==='Network.loadingFinished'){
+      trace.add('network-finished',null,m.params.requestId);
     } else if(m.method==='Network.webSocketCreated'){
       record('websocket',m.params.url);
     } else if(m.method==='Runtime.bindingCalled' && m.params.name==='phurlFixturePolicyViolation'){
@@ -218,7 +267,7 @@ export async function installOriginGuard(ws,call,origin) {
       assert.ok(paths.includes('/includes/dynstats.php'),'Intercepted first-party dynamic stats refresh');
     },
     check(){
-      assert.deepEqual(errors,[],'CDP origin interceptor completed');
+      assert.deepEqual(errors,[],'CDP origin interceptor completed'+(errors.length?'\nLifecycle evidence (diagnostic only): '+JSON.stringify({firstError:firstErrorTrace,recent:trace.snapshot()}):''));
       assert.deepEqual([...violations],[],'No browser request to an external resource');
     }
   };
