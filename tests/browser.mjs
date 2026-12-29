@@ -117,6 +117,7 @@ try {
     }
     assert.deepEqual(active,{theme,selected:theme},'Theme setting persisted');
     assert.equal(await evaluate("(()=>{const names=['site_title','site_slogan','site_url','theme_path','shortcode_type','api_limit','pr_email','user_sett','show_powered_by'];return names.every(name=>{const f=Array.from(document.querySelectorAll('input[name=form]')).find(i=>i.value===name)?.form;return f&&f.action===location.origin+'/admin/site.php'&&f.method==='post'&&Boolean(f.elements.csrf.value);})&&(()=>{const release=document.querySelector('#release-check-form');return release&&release.action===location.origin+'/admin/site.php'&&release.method==='post'&&Boolean(release.elements.csrf.value);})();})()"),true,'All Site Administration settings use the same-origin POST route with CSRF in '+theme);
+    assert.equal(await evaluate("document.querySelector('#release-status')!==null && document.querySelector('#release-notice')===null"),true,'Only one release notice on Site Settings in '+theme);
     // Every setting has a real accessible label, independently of theme.
     assert.equal(await evaluate("Array.from(document.querySelectorAll('.site-settings-panel form [name=data]')).length===9 && Array.from(document.querySelectorAll('.site-settings-panel form [name=data]')).every(input=>input.labels?.length===1)"),true,'Site settings controls have labels in '+theme);
     if (theme==='phurl-ng') {
@@ -208,11 +209,22 @@ try {
   await submitSiteTitle(titleFixture);
   await submitSiteTitle(originalTitle);
   if (process.env.PHURL_TEST_RELEASE_CACHE==='1') {
+    await navigate('/admin/',"document.querySelector('#release-notice')!==null");
+    assert.equal(await evaluate("!document.querySelector('#release-notice').hidden && document.querySelector('#release-notice-link').textContent.includes('Update available: 99.0.0')"),true,'Other admin pages retain the known update banner');
     await navigate('/admin/site.php',"location.pathname==='/admin/site.php' && document.querySelector('#release-check-form')!==null");
-    assert.equal(await evaluate("document.querySelector('#release-status').classList.contains('release-available') && !document.querySelector('#release-notice').hidden && document.querySelector('#release-status').textContent.includes('Unable to check GitHub')"),true,'Known update stays visible on failed check');
+    assert.equal(await evaluate("document.querySelector('#release-status').classList.contains('release-available') && document.querySelector('#release-notice')===null && document.querySelector('#release-status').textContent.includes('Unable to check GitHub')"),true,'Known update stays visible on failed check');
     await evaluate("document.querySelector('#release-check-form button').click()");
     await waitFor("!document.querySelector('#release-check-form button').disabled && document.querySelector('#release-status').textContent.includes('Unable to check GitHub')");
     assert.equal(await evaluate("location.pathname==='/admin/site.php' && document.querySelector('#release-status').textContent.includes('Update available: 99.0.0')"),true,'Manual refresh does not navigate to a blank error page');
+    // Simulate a browser transport failure locally; never contact a real release service.
+    const cachedMessage=await evaluate("document.querySelector('#release-status').textContent");
+    await evaluate("(()=>{const original=window.fetch;window.fetch=(url,options)=>url==='/admin/site.php'?Promise.reject(new Error('synthetic transport failure')):original(url,options);})()");
+    for (let retry=0;retry<2;retry++) {
+      await evaluate("document.querySelector('#release-check-form button').click()");
+      await waitFor("!document.querySelector('#release-check-form button').disabled && document.querySelector('#release-status').textContent.includes('Unable to refresh the release status')");
+      assert.equal(await evaluate("document.querySelector('#release-status').classList.contains('release-available') && document.querySelector('#release-notice')===null"),true,'Known update retains its single highlighted status after transport failure');
+      assert.equal(await evaluate("document.querySelector('#release-status').textContent"),cachedMessage+' Unable to refresh the release status. Please try again later.','Transport failure does not erase or repeat the known status');
+    }
   }
   await navigate('/admin/account.php',"document.querySelector('input[name=curPassword]')!==null");
   await navigate('/admin/api.php',"document.querySelector('input[name=form][value=rotate_token]')!==null");
