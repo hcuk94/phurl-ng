@@ -2,6 +2,14 @@
 
 Phurl-ng is a maintained continuation of the historical PHP Phurl project. We welcome focused fixes and contributions that preserve its familiar, straightforward workflows while improving security, reliability, usability and maintainability.
 
+## Licensing
+
+Submit new contributions under [BSD-3-Clause](LICENSE) only if you have the
+right to license the material. Preserve existing copyright and third-party
+notices; identify new bundled material and its provenance in
+[licensing and attribution](docs/licensing.md). Do not assume that historical
+material can be relicensed on another author's behalf.
+
 ## Coordinate first
 
 - Search the existing issues and PRs before starting. Create or claim one issue with an expected outcome and scope; assign it to the contributor doing the work. Coordinate with the other maintainer before changing shared areas, especially database schemas, authentication, routing, release workflows and common UI assets.
