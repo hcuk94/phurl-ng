@@ -15,7 +15,9 @@ session_set_cookie_params([
     'httponly' => true,
     'samesite' => 'Lax'
 ]);
-session_start();
+if (!defined('PHURL_STATELESS_REDIRECT') || PHURL_STATELESS_REDIRECT !== true) {
+    session_start();
+}
 if (PHP_SAPI !== 'cli') {
     header('X-Content-Type-Options: nosniff');
     header('Referrer-Policy: no-referrer');
