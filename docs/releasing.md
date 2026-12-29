@@ -41,7 +41,7 @@ and response and connection/run times are bounded. Stable installs ignore
 prereleases. The checker never installs updates; always review releases, back
 up, and stage before upgrading.
 
-## Historical attribution notice
+## Licensing and historical attribution
 
 Preserve the verbatim historical Phurl notice in source distributions:
 [docs/Phurl-2.4.2-LICENSE.txt](Phurl-2.4.2-LICENSE.txt). The application, web and
@@ -53,6 +53,10 @@ this notice and retain its copyright, conditions and disclaimer.
 Verify candidate images with `bash tests/container-notices.sh <app-image> <web-image> <db-image>`
 (and any additional supported Phurl-built runtime images). The test uses
 already-built local images and verifies the contents byte-for-byte. No registry
-or database is needed. The notice does not select a licence for new
-contributions or imply endorsement; maintainers must review licensing and
-branding separately before a public release.
+or database is needed. The root [BSD-3-Clause licence](../LICENSE) records grants for new
+Phurl-ng contributions; [licensing and attribution](licensing.md) records
+the scope, original notice and separately licensed bundled material.
+Source preview releases and binary distribution are distinct. Before
+publishing built images or offline kits, verify all applicable notices,
+licences and source/revision identifiers in the actual delivery materials.
+No licence or attribution implies endorsement.

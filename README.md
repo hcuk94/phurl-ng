@@ -1,6 +1,9 @@
 # Phurl-ng
 Maintenance continuation of the original Phurl PHP URL shortening system.
 The original source, theme and Git history are retained.
+New Phurl-ng contributions are licensed under [BSD-3-Clause](LICENSE); see
+[licensing and attribution](docs/licensing.md) for the original Phurl notice,
+the scope of contributor grants and third-party material.
 
 **Development preview. Do not deploy publicly until the first supported release.**
 The core login, shortening, redirects, password-protected links, API keys,
