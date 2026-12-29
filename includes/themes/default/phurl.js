@@ -22,8 +22,10 @@ document.addEventListener('DOMContentLoaded', () => {
     const releaseNotice = document.getElementById('release-notice');
     const releaseForm = document.getElementById('release-check-form');
     const releaseStatus = document.getElementById('release-status');
-    if (releaseNotice) {
+    if (releaseNotice || releaseStatus) {
         let pending = false;
+        let lastMessage = releaseStatus?.textContent ?? '';
+        let lastState = releaseStatus?.classList.contains('release-available') ? 'available' : 'normal';
         const refresh = async manual => {
             if (pending) return;
             const token = document.querySelector('meta[name="csrf-token"]')?.content;
@@ -41,16 +43,21 @@ document.addEventListener('DOMContentLoaded', () => {
                 const result = await response.json();
                 if (typeof result.message !== 'string' || typeof result.available !== 'boolean' || !['available','warning','normal'].includes(result.state)) throw new Error('invalid status');
                 if (releaseStatus) {
+                    lastMessage=result.message;
+                    lastState=result.state;
                     releaseStatus.textContent=result.message;
                     releaseStatus.className='release-status release-'+result.state;
                 }
-                releaseNotice.hidden=!result.available;
-                releaseNotice.className='release-status release-'+result.state;
-                document.getElementById('release-notice-link').textContent=result.message;
+                if (releaseNotice) {
+                    releaseNotice.hidden=!result.available;
+                    releaseNotice.className='release-status release-'+result.state;
+                    document.getElementById('release-notice-link').textContent=result.message;
+                }
             } catch {
                 if (releaseStatus) {
-                    releaseStatus.textContent='Unable to refresh the release status. Please try again later.';
-                    releaseStatus.className='release-status release-warning';
+                    const failure='Unable to refresh the release status. Please try again later.';
+                    releaseStatus.textContent=lastState==='available' ? lastMessage+' '+failure : failure;
+                    releaseStatus.className='release-status release-'+(lastState==='available' ? 'available' : 'warning');
                 }
             } finally {
                 clearTimeout(timeout);
@@ -59,7 +66,7 @@ document.addEventListener('DOMContentLoaded', () => {
             }
         };
         releaseForm?.addEventListener('submit',event=>{event.preventDefault();refresh(true);});
-        if (releaseNotice.dataset.releaseDue==='1') refresh(false);
+        if ((releaseNotice ?? releaseStatus).dataset.releaseDue==='1') refresh(false);
         // Keep the status current while the admin area is open; shared DB cooldown
         // prevents every browser or refresh from generating an outbound request.
         setInterval(()=>refresh(false),300000);
