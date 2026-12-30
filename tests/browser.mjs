@@ -55,6 +55,14 @@ try {
   // Request interception catches attempts to load resources before egress,
   // including requests that would otherwise be silently blocked by CSP.
   const originGuard=await installOriginGuard(ws,call,origin);
+  const screenshotDir=process.env.GITHUB_ACTIONS==='true'?process.env.PHURL_THEME_SCREENSHOTS:null;
+  if (screenshotDir) mkdirSync(screenshotDir,{recursive:true});
+  async function themeScreenshot(name) {
+    if (!screenshotDir) return;
+    await evaluate("document.fonts.ready.then(()=>true)");
+    const shot=await call('Page.captureScreenshot',{format:'png',captureBeyondViewport:false});
+    writeFileSync(join(screenshotDir,name+'.png'),Buffer.from(shot.data,'base64'));
+  }
   await navigate('/',"document.querySelector('#shorten-sign-in-link') !== null");
   assert.equal(await evaluate("!document.querySelector('#surlform') && !document.querySelector('#bookmarklets') && document.querySelector('#shorten-sign-in-link').pathname==='/admin/login.php'"),true,'Guest-disabled homepage offers sign-in rather than an unusable form');
   await waitFor("document.querySelector('#colour-mode-toggle')?.hidden===false");
@@ -63,13 +71,28 @@ try {
   await waitFor("document.documentElement.dataset.colourMode==='dark' && document.querySelector('#colour-mode-toggle').getAttribute('aria-pressed')==='true'");
   await navigate('/password_reset.php',"document.querySelector('input[name=email]')!==null");
   assert.equal(await evaluate("(()=>{const field=document.querySelector('#reset-email');return field.labels.length===1 && field.autocomplete==='email' && field.form.classList.contains('entry-form') && field.form.method==='post' && Boolean(field.form.elements.csrf.value);})()"),true,'Recovery request uses an accessible shared form');
+  if(screenshotDir) {
+    await call('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});
+    await waitFor("innerWidth===1280");
+    await themeScreenshot('recovery-request-dark-desktop');
+    await call('Emulation.setDeviceMetricsOverride',{width:375,height:812,deviceScaleFactor:1,mobile:true});
+    await waitFor("innerWidth===375");
+    await themeScreenshot('recovery-request-dark-mobile');
+    await call('Emulation.clearDeviceMetricsOverride');
+  }
   await navigate('/admin/login.php','document.querySelector("input[value=Login]") !== null');
   await waitFor("document.documentElement.dataset.colourMode==='dark'");
+  if(screenshotDir) {
+    await call('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});
+    await waitFor("innerWidth===1280");
+    await themeScreenshot('login-dark-desktop');
+  }
   await evaluate("document.querySelector('#colour-mode-toggle').click()");
   await waitFor("document.documentElement.dataset.colourMode==='light'");
   await call('Emulation.setDeviceMetricsOverride',{width:375,height:812,deviceScaleFactor:1,mobile:true});
   await waitFor("innerWidth===375 && document.readyState==='complete'");
   assert.equal(await evaluate("document.documentElement.scrollWidth<=innerWidth && document.querySelector('#login-password').labels.length===1 && document.querySelector('#login-password').autocomplete==='current-password' && document.querySelector('#logo a').pathname==='/'"),true,'Legacy login remains discoverable, labelled and mobile-safe');
+  await themeScreenshot('login-light-mobile');
   await call('Emulation.clearDeviceMetricsOverride');
   await evaluate(`(()=>{const f=document.querySelector('input[name=form][value=login]').form;f.elements.uname.value='testadmin';f.elements.password.value='ci-strong-test-password-only';f.querySelector('input[type=submit]').click();})()`);
   await waitFor("location.pathname==='/admin/' && document.body.textContent.includes('Listing urls created by testadmin')");
@@ -79,14 +102,6 @@ try {
 
   // All three presentations use the same authenticated routes and same JS.
   // Verify switching on the admin page, narrow public form, controls and assets.
-  const screenshotDir=process.env.GITHUB_ACTIONS==='true'?process.env.PHURL_THEME_SCREENSHOTS:null;
-  if (screenshotDir) mkdirSync(screenshotDir,{recursive:true});
-  async function themeScreenshot(name) {
-    if (!screenshotDir) return;
-    await evaluate("document.fonts.ready.then(()=>true)");
-    const shot=await call('Page.captureScreenshot',{format:'png',captureBeyondViewport:false});
-    writeFileSync(join(screenshotDir,name+'.png'),Buffer.from(shot.data,'base64'));
-  }
   async function assertControlBoundary(selector,container) {
     const results=await evaluate(`(()=>{const luminance=colour=>{
       const channels=colour.match(/^rgb\\((\\d+), (\\d+), (\\d+)\\)$/)?.slice(1).map(value=>Number(value)/255);
@@ -464,6 +479,17 @@ try {
   assert.equal(await evaluate("(()=>{const field=document.querySelector('#protected-link-password');return field.labels.length===1 && field.labels[0].textContent.trim()==='Password' && field.form.classList.contains('entry-form') && field.form.method==='post' && Boolean(field.form.elements.csrf.value);})()"),true,'Protected-link password prompt uses an accessible shared form');
   if(await evaluate("document.body.dataset.theme==='phurl-ng'")) await assertControlBoundary('#protected-link-password, .entry-form input[type=submit]','.entry-card');
   await themeScreenshot('protected-link-desktop');
+  if(screenshotDir) {
+    await call('Emulation.setDeviceMetricsOverride',{width:375,height:812,deviceScaleFactor:1,mobile:true});
+    await waitFor("innerWidth===375");
+    await themeScreenshot('protected-link-light-mobile');
+    await evaluate("document.querySelector('#colour-mode-toggle').click()");
+    await waitFor("document.documentElement.dataset.colourMode==='dark'");
+    await themeScreenshot('protected-link-dark-mobile');
+    await evaluate("document.querySelector('#colour-mode-toggle').click()");
+    await waitFor("document.documentElement.dataset.colourMode==='light'");
+    await call('Emulation.clearDeviceMetricsOverride');
+  }
   await navigate('/browser-atomic-',"location.pathname==='/browser-atomic-' && document.querySelector('#expire-date')!==null");
   assert.equal(await evaluate("document.querySelector('#expire-date').value.startsWith('2099-06-01T12:30:45')"),true,'Client creation persisted expiry with protection');
   await call('Network.setCacheDisabled',{cacheDisabled:true});
