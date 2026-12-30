@@ -194,6 +194,8 @@ changing environment variables.
 | `PHURL_DB_USER` | `phurl` in Compose; unset in native config | App-specific account; not root. |
 | `PHURL_DB_PASSWORD_FILE` | `/run/secrets/database_password` in Compose | App password file; recommended secret source. |
 | `PHURL_DB_PASSWORD` | unset | Alternative for isolated native tests. Set this **or** the password-file setting, never both. |
+| `PHURL_SITE_ALIASES` | unset | Other exact names serving this instance, for loop prevention only; not multi-domain link support. See [operator security](operator-security.md#preventing-loops-through-alternate-local-names). |
+| `PHURL_RELEASE_CHECK` | `1` | Set `0` to disable outbound release enquiries. See [release guidance](releasing.md). |
 | `PHURL_ALLOW_MAILTO` | `0` | Set `1` for a single plain ASCII `mailto:` recipient; turning off disables resolution of existing mail links. HTTP(S) remains the default. |
 | `PHURL_RATE_GLOBAL_LIMIT` | `10000` | Combined instance API and shortening quota per UTC hour. |
 | `PHURL_RATE_GUEST_GLOBAL_LIMIT` | `1000` | Guest quota per UTC hour; strictly below instance limit. |
@@ -202,6 +204,7 @@ changing environment variables.
 | `PHURL_COUNTRY_DB` | unset | Absolute local country MMDB path (mount read-only in container). |
 | `PHURL_COUNTRY_CLIENT_HEADER` | x-forwarded-for | Standard trusted proxy IP header; ignored without trusted peers. |
 | `PHURL_COUNTRY_TRUSTED_PEERS` | unset | Exact trusted ingress transport addresses only; no CIDRs. |
+| `PHURL_ANALYTICS_WRITES_PER_SECOND` | `100` | Per-app-instance best-effort click-write budget, 0 disables new counts, 1–1000 enables a bounded budget. See [operator security](operator-security.md#best-effort-click-accounting-under-load). |
 | `PHURL_REPUTATION_DENY_HOSTS` | unset | Optional bounded comma-separated ASCII DNS host list, including subdomains; [local policy](local-reputation.md). |
 | `PHURL_DB_PREFIX` | `phurl_` | Native config table-prefix override. The provided schema and Compose stack use phurl_; custom schema preparation is not part of quickstart. |
 
@@ -225,6 +228,7 @@ Settings are changed using authenticated CSRF-protected forms.
 | `api_limit` | 250 | Account-level shared request quota per hour for create and authenticated API stats; allowed integer 1–10000. Guest browser creation, if enabled, has separate global/source ceilings and the source ceiling is also capped by this option. See [rate limits](rate-limits.md). |
 | `user_sett` | `00` | Two flags: sign-up and anonymous browser creation. `10` sign-up only, `01` anonymous only, `11` both. Keep `00` for private evaluation. |
 | `theme_path` | `includes/themes/phurl-ng/` | Selected using Site Settings; existing Classic v3 paths are retained on upgrade. |
+| `show_powered_by` | `1` (including older installs with no saved value) | Show or hide the footer's Phurl-ng credit using Site Settings. This does not remove source or image distribution notices. |
 | `pr_email` | empty | Valid password-reset From address, when configured with a working mail transport. |
 
 The GitHub update check in Site Settings is automatic, cached and informational. It
@@ -396,6 +400,36 @@ These tested preview tools are not general in-place upgrade or production
 support. Roll back the matching app and compatible verified database backup
 together when a migration cannot be reversed. Do not retag or downgrade a
 migrated volume blindly.
+
+### Record the upgrade acceptance evidence
+
+Before considering any retained-database upgrade, prepare a private record of
+these items for the actual installation. The examples above and synthetic CI
+are preparation, not a substitute for this installation-specific review.
+
+- Exact preceding and candidate Git revisions, application versions, built
+  app/web/database image IDs and architecture; record the Compose project and
+  overrides separately without copying secrets into the record.
+- The preceding schema version, independent protected backup location and
+  digest, verified restore outcome, and the candidate preflight exit status
+  on the isolated restored copy. Keep the original backup immutable and
+  retain the previous compatible images; never use an existing retained
+  volume as the restore target.
+- The rehearsal result for the explicit migration and repeated read-only
+  preflight, plus comparisons of retained data and normal authenticated,
+  redirect, protected-link, statistics and moderation/reporting workflows.
+  Use synthetic accounts and links in disposable tests; do not expose a
+  restored copy publicly or connect it to real mail services.
+- The planned maintenance window, how all writers will be stopped, who
+  approves the cutover and criteria for resuming traffic. Record how a
+  rollback will restore the matching prior release and independently
+  verified backup while reconciling any intervening moderation decisions
+  and data changes. A schema-changing upgrade is not a binary-only rollback.
+
+Keep this record in the operator's private deployment documentation; do not
+attach database dumps, credentials, site configuration or user data to public
+issues. If any acceptance evidence is missing, stay on the prior qualified
+version. See the [schema lifecycle](schema-migrations.md) and [release guidance](releasing.md).
 
 ## Diagnostics and test coverage
 
