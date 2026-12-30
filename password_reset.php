@@ -64,6 +64,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 include __DIR__.'/includes/themes/default/header.php';
 ?>
+<section class="entry-card">
 <h3>Password reset</h3>
 <?php if ($message !== ''): ?>
 <?php if ($messageIsError): ?>
@@ -73,9 +74,11 @@ include __DIR__.'/includes/themes/default/header.php';
 <?php endif; ?>
 <?php endif; ?>
 <?php if (preg_match('/^[a-f0-9]{64}$/D', $token)) { ?>
-<form action="/password_reset.php" method="post">
-<label>New password <input type="password" name="newPassword1" required></label><br>
-<label>Confirm password <input type="password" name="newPassword2" required></label><br>
+<form class="entry-form" action="/password_reset.php" method="post">
+<label for="reset-new-password">New password</label>
+<input id="reset-new-password" type="password" name="newPassword1" autocomplete="new-password" required>
+<label for="reset-confirm-password">Confirm password</label>
+<input id="reset-confirm-password" type="password" name="newPassword2" autocomplete="new-password" required>
 <input type="hidden" name="rs" value="<?php echo htmlspecialchars((string)$token, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>">
 <input type="hidden" name="form" value="passreset2">
 <input type="hidden" name="csrf" value="<?php echo h(csrf_token()); ?>">
@@ -83,11 +86,13 @@ include __DIR__.'/includes/themes/default/header.php';
 </form>
 <?php } else { ?>
 <p>Enter your email address to receive a one-time reset link.</p>
-<form action="/password_reset.php" method="post">
-<label>Email <input type="email" name="email" required></label><br>
+<form class="entry-form" action="/password_reset.php" method="post">
+<label for="reset-email">Email</label>
+<input id="reset-email" type="email" name="email" autocomplete="email" required>
 <input type="hidden" name="form" value="passreset1">
 <input type="hidden" name="csrf" value="<?php echo h(csrf_token()); ?>">
 <input type="submit" value="Reset password">
 </form>
 <?php } ?>
+</section>
 <?php include __DIR__.'/includes/themes/default/footer.php'; ?>
