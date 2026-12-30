@@ -1,5 +1,5 @@
 /* A compact, contemporary Phurl-ng theme using native controls and local assets. */
-:root { color-scheme: light; --ink: #182431; --muted: #485c70; --accent: #176b68; --accent-dark: #125553; --surface: #fff; --edge: #c6d6dc; }
+:root { color-scheme: light; --ink: #182431; --muted: #485c70; --accent: #176b68; --accent-dark: #125553; --surface: #fff; --edge: #c6d6dc; --control-edge: #6c8290; }
 body { font: 15px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--ink); background: #f3f7f8; margin: 0; }
 #container { max-width: 1220px; min-width: 0; margin: 0 auto; padding: 0 clamp(12px, 3vw, 32px); box-sizing: border-box; }
 #header { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 16px; border-bottom: 1px solid var(--edge); margin: 0; padding: 16px 0; }
@@ -22,7 +22,7 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
 .theme-shorten-heading, .theme-url-label { display: block; }
 .theme-shorten-heading { font-size: clamp(1.45rem, 4vw, 2rem); line-height: 1.15; letter-spacing: -.035em; margin: 0 0 18px; }
 .theme-url-label { color: var(--muted); font-size: .9rem; font-weight: 600; margin: 0 0 6px; }
-#shorten #url-box { display: flex; align-items: stretch; width: 100%; max-width: none; box-sizing: border-box; margin: 0; padding: 3px; border: 1px solid var(--edge); border-radius: 9px; }
+#shorten #url-box { display: flex; align-items: stretch; width: 100%; max-width: none; box-sizing: border-box; margin: 0; padding: 3px; border: 1px solid var(--control-edge); border-radius: 9px; }
 #shorten #url-box #input { flex: 1 1 auto; float: none; min-width: 0; }
 #shorten #url-box #input input { width: 100%; height: 100%; box-sizing: border-box; min-height: 40px; margin: 0; padding: 9px; font: inherit; }
 #shorten #url-box #button, #shorten #url-box #hbutton { flex: 0 0 auto; float: none; width: auto; border: 0; border-radius: 6px; padding: 8px 12px; font: 600 .95rem/1.4 system-ui, sans-serif; color: #fff; background: var(--accent-dark); }
@@ -33,8 +33,8 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
 #shorten-result { max-width: none; }
 #bookmarklets { max-width: 720px; color: var(--muted); margin: 18px auto; }
 #panel, .user-admin { background: var(--surface); border: 1px solid var(--edge); border-radius: 12px; padding: clamp(12px, 2vw, 24px); box-sizing: border-box; }
-#panel input:not([type=hidden]):not([type=checkbox]):not([type=radio]), #panel select, .entry-form input { max-width: 100%; box-sizing: border-box; border: 1px solid var(--edge); border-radius: 6px; padding: 7px; font: inherit; }
-#panel button, #panel input[type=submit], .entry-form input[type=submit], #copy-short { font: 600 .9rem/1.4 system-ui, sans-serif; padding: 7px 12px; border: 1px solid var(--edge); border-radius: 6px; background: #e4edef; color: var(--ink); cursor: pointer; }
+#panel input:not([type=hidden]):not([type=checkbox]):not([type=radio]), #panel select, .entry-form input { max-width: 100%; box-sizing: border-box; border: 1px solid var(--control-edge); border-radius: 6px; padding: 7px; font: inherit; }
+#panel button, #panel input[type=submit], .entry-form input[type=submit], #copy-short { font: 600 .9rem/1.4 system-ui, sans-serif; padding: 7px 12px; border: 1px solid var(--control-edge); border-radius: 6px; background: #e4edef; color: var(--ink); cursor: pointer; }
 #panel button:hover, #panel input[type=submit]:hover, .entry-form input[type=submit]:hover, #copy-short:hover { background: var(--accent-dark); color: #fff; }
 #url_list th, .stats-table th { background: #e3eff0; color: var(--ink); }
 #url_list th, #url_list td, .stats-table th, .stats-table td { border-color: var(--edge); }
@@ -79,3 +79,11 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
     }
     #panel.site-settings-panel > form:has(> input[name="form"]) > input[type="submit"] { justify-self: end; }
 }
+
+/* Interactive boundaries must be distinct from decorative panel borders. */
+html[data-colour-mode="dark"] body[data-theme="phurl-ng"] { --control-edge: #8096aa; }
+html[data-colour-mode="dark"] body[data-theme="phurl-ng"] #shorten #url-box,
+html[data-colour-mode="dark"] body[data-theme="phurl-ng"] #panel :is(input:not([type=hidden]):not([type=checkbox]):not([type=radio]), select),
+html[data-colour-mode="dark"] body[data-theme="phurl-ng"] .entry-form input:not([type=hidden]),
+html[data-colour-mode="dark"] body[data-theme="phurl-ng"] #panel button:not(.user-actions button),
+html[data-colour-mode="dark"] body[data-theme="phurl-ng"] #copy-short { border-color: var(--control-edge); }

@@ -181,7 +181,7 @@ it, and how deletion/restore affect it before using real data.
 | Work | Goal |
 | --- | --- |
 | [#30 URL reputation](https://github.com/hcuk94/phurl-ng/issues/30) | Extend the optional local host denylist with privacy-conscious configurable screening, periodic rechecks and outage behavior; no direct untrusted destination fetching. |
-| [#32 Abuse/moderation](https://github.com/hcuk94/phurl-ng/issues/32) | Public escalation and appeals workflow improvements (report intake, reversible quarantine, audits and explicit retention maintenance implemented). |
+| [#183 Pending-report warning](https://github.com/hcuk94/phurl-ng/issues/183) | Proposed warning for links awaiting review; current report intake, manual quarantine, audits and explicit retention maintenance are already implemented. |
 | [#33 Abuse limits](https://github.com/hcuk94/phurl-ng/issues/33) | Risk-triggered challenge and broader abuse controls beyond the implemented fair quotas. |
 | [#36 Private stats/preview](https://github.com/hcuk94/phurl-ng/issues/36) | Separate access to statistics from redirect protection, safe destination preview. |
 | [#20 Modular auth](https://github.com/hcuk94/phurl-ng/issues/20) | Replace built-in account authentication with configurable providers. |

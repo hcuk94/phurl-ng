@@ -55,6 +55,14 @@ try {
   // Request interception catches attempts to load resources before egress,
   // including requests that would otherwise be silently blocked by CSP.
   const originGuard=await installOriginGuard(ws,call,origin);
+  const screenshotDir=process.env.GITHUB_ACTIONS==='true'?process.env.PHURL_THEME_SCREENSHOTS:null;
+  if (screenshotDir) mkdirSync(screenshotDir,{recursive:true});
+  async function themeScreenshot(name) {
+    if (!screenshotDir) return;
+    await evaluate("document.fonts.ready.then(()=>true)");
+    const shot=await call('Page.captureScreenshot',{format:'png',captureBeyondViewport:false});
+    writeFileSync(join(screenshotDir,name+'.png'),Buffer.from(shot.data,'base64'));
+  }
   await navigate('/',"document.querySelector('#shorten-sign-in-link') !== null");
   assert.equal(await evaluate("!document.querySelector('#surlform') && !document.querySelector('#bookmarklets') && document.querySelector('#shorten-sign-in-link').pathname==='/admin/login.php'"),true,'Guest-disabled homepage offers sign-in rather than an unusable form');
   await waitFor("document.querySelector('#colour-mode-toggle')?.hidden===false");
@@ -62,13 +70,29 @@ try {
   await evaluate("document.querySelector('#colour-mode-toggle').click()");
   await waitFor("document.documentElement.dataset.colourMode==='dark' && document.querySelector('#colour-mode-toggle').getAttribute('aria-pressed')==='true'");
   await navigate('/password_reset.php',"document.querySelector('input[name=email]')!==null");
+  assert.equal(await evaluate("(()=>{const field=document.querySelector('#reset-email');return field.labels.length===1 && field.autocomplete==='email' && field.form.classList.contains('entry-form') && field.form.method==='post' && Boolean(field.form.elements.csrf.value);})()"),true,'Recovery request uses an accessible shared form');
+  if(screenshotDir) {
+    await call('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});
+    await waitFor("innerWidth===1280");
+    await themeScreenshot('recovery-request-dark-desktop');
+    await call('Emulation.setDeviceMetricsOverride',{width:375,height:812,deviceScaleFactor:1,mobile:true});
+    await waitFor("innerWidth===375");
+    await themeScreenshot('recovery-request-dark-mobile');
+    await call('Emulation.clearDeviceMetricsOverride');
+  }
   await navigate('/admin/login.php','document.querySelector("input[value=Login]") !== null');
   await waitFor("document.documentElement.dataset.colourMode==='dark'");
+  if(screenshotDir) {
+    await call('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});
+    await waitFor("innerWidth===1280");
+    await themeScreenshot('login-dark-desktop');
+  }
   await evaluate("document.querySelector('#colour-mode-toggle').click()");
   await waitFor("document.documentElement.dataset.colourMode==='light'");
   await call('Emulation.setDeviceMetricsOverride',{width:375,height:812,deviceScaleFactor:1,mobile:true});
   await waitFor("innerWidth===375 && document.readyState==='complete'");
   assert.equal(await evaluate("document.documentElement.scrollWidth<=innerWidth && document.querySelector('#login-password').labels.length===1 && document.querySelector('#login-password').autocomplete==='current-password' && document.querySelector('#logo a').pathname==='/'"),true,'Legacy login remains discoverable, labelled and mobile-safe');
+  await themeScreenshot('login-light-mobile');
   await call('Emulation.clearDeviceMetricsOverride');
   await evaluate(`(()=>{const f=document.querySelector('input[name=form][value=login]').form;f.elements.uname.value='testadmin';f.elements.password.value='ci-strong-test-password-only';f.querySelector('input[type=submit]').click();})()`);
   await waitFor("location.pathname==='/admin/' && document.body.textContent.includes('Listing urls created by testadmin')");
@@ -78,13 +102,20 @@ try {
 
   // All three presentations use the same authenticated routes and same JS.
   // Verify switching on the admin page, narrow public form, controls and assets.
-  const screenshotDir=process.env.GITHUB_ACTIONS==='true'?process.env.PHURL_THEME_SCREENSHOTS:null;
-  if (screenshotDir) mkdirSync(screenshotDir,{recursive:true});
-  async function themeScreenshot(name) {
-    if (!screenshotDir) return;
-    await evaluate("document.fonts.ready.then(()=>true)");
-    const shot=await call('Page.captureScreenshot',{format:'png',captureBeyondViewport:false});
-    writeFileSync(join(screenshotDir,name+'.png'),Buffer.from(shot.data,'base64'));
+  async function assertControlBoundary(selector,container) {
+    const results=await evaluate(`(()=>{const luminance=colour=>{
+      const channels=colour.match(/^rgb\\((\\d+), (\\d+), (\\d+)\\)$/)?.slice(1).map(value=>Number(value)/255);
+      if(!channels)return NaN;
+      const linear=channels.map(value=>value<=.04045?value/12.92:((value+.055)/1.055)**2.4);
+      return .2126*linear[0]+.7152*linear[1]+.0722*linear[2];
+    };const ratio=(a,b)=>(Math.max(a,b)+.05)/(Math.min(a,b)+.05);
+    return Array.from(document.querySelectorAll(${JSON.stringify(selector)}),field=>{
+      const style=getComputedStyle(field),surface=getComputedStyle(field.closest(${JSON.stringify(container)}));
+      const border=luminance(style.borderTopColor),background=luminance(surface.backgroundColor),inside=luminance(style.backgroundColor);
+      return parseFloat(style.borderTopWidth)>0&&style.borderTopStyle!=='none'&&ratio(border,background)>=3&&
+        (style.backgroundColor==='rgba(0, 0, 0, 0)'||ratio(border,inside)>=3);
+    });})()`);
+    assert.ok(results.length>0&&results.every(Boolean),'Rendered control boundaries have at least 3:1 contrast: '+selector);
   }
   await navigate('/admin/site.php',"document.querySelector('#powered-by-select')!==null");
   assert.equal(await evaluate("document.querySelector('#powered-by-select').value==='1' && document.querySelector('#powered-by a')!==null"),true,'Footer credit is visible by default on existing installations');
@@ -118,12 +149,14 @@ try {
     assert.deepEqual(active,{theme,selected:theme},'Theme setting persisted');
     assert.equal(await evaluate("(()=>{const names=['site_title','site_slogan','site_url','theme_path','shortcode_type','api_limit','pr_email','user_sett','show_powered_by'];return names.every(name=>{const f=Array.from(document.querySelectorAll('input[name=form]')).find(i=>i.value===name)?.form;return f&&f.action===location.origin+'/admin/site.php'&&f.method==='post'&&Boolean(f.elements.csrf.value);})&&(()=>{const release=document.querySelector('#release-check-form');return release&&release.action===location.origin+'/admin/site.php'&&release.method==='post'&&Boolean(release.elements.csrf.value);})();})()"),true,'All Site Administration settings use the same-origin POST route with CSRF in '+theme);
     assert.equal(await evaluate("document.querySelector('#country-attribution-status')?.textContent.startsWith('Country attribution is off.') && document.querySelector('#country-attribution-help')?.textContent.includes('Phurl performs no remote country lookup')"),true,'Country status is truthful and read-only in '+theme);
+    assert.equal(await evaluate("document.querySelector('#release-status')!==null && document.querySelector('#release-notice')===null"),true,'Only one release notice on Site Settings in '+theme);
     // Every setting has a real accessible label, independently of theme.
     assert.equal(await evaluate("Array.from(document.querySelectorAll('.site-settings-panel form [name=data]')).length===9 && Array.from(document.querySelectorAll('.site-settings-panel form [name=data]')).every(input=>input.labels?.length===1)"),true,'Site settings controls have labels in '+theme);
     if (theme==='phurl-ng') {
       await call('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});
       await waitFor("innerWidth===1280");
       assert.equal(await evaluate("(()=>{const fields=Array.from(document.querySelectorAll('.site-settings-panel form [name=data]'));return fields.every(input=>{const l=input.labels[0].getBoundingClientRect(), f=input.getBoundingClientRect(), b=input.form.querySelector('input[type=submit]').getBoundingClientRect();return getComputedStyle(input.form).display==='grid'&&l.right<=f.left&&f.right<=b.left&&Math.abs((f.top+f.bottom)/2-(b.top+b.bottom)/2)<2;});})()"),true,'Modern settings align labels, controls and update buttons');
+      await assertControlBoundary('.site-settings-panel form [name=data], .site-settings-panel form input[type=submit]','#panel');
       await themeScreenshot('phurl-ng-settings-desktop');
       await call('Emulation.setDeviceMetricsOverride',{width:375,height:812,deviceScaleFactor:1,mobile:true});
       await waitFor("innerWidth===375");
@@ -131,6 +164,7 @@ try {
       await themeScreenshot('phurl-ng-settings-mobile');
       await evaluate("document.querySelector('#colour-mode-toggle').click()");
       await waitFor("document.documentElement.dataset.colourMode==='dark'");
+      await assertControlBoundary('.site-settings-panel form [name=data], .site-settings-panel form input[type=submit]','#panel');
       await themeScreenshot('phurl-ng-settings-dark-mobile');
       await evaluate("document.querySelector('#colour-mode-toggle').click()");
       await waitFor("document.documentElement.dataset.colourMode==='light'");
@@ -143,6 +177,7 @@ try {
       assert.equal(await evaluate("document.querySelector('.theme-url-label').textContent==='Paste a link to shorten:' && getComputedStyle(document.querySelector('#shorten img')).display==='none' && !document.querySelector('#shorten-options').open && getComputedStyle(document.querySelector('#url-box')).width==='800px' && document.querySelector('#classic-actions #button').getBoundingClientRect().top>document.querySelector('#shorten-options').getBoundingClientRect().bottom && document.querySelector('#classic-actions #hbutton').hidden"),true,'Classic v3 follows the simplified historical form: rectangular full-width field, collapsed customisation, separate submit button');
     }
     assert.equal(await evaluate("document.querySelector('#powered-by')===null && document.querySelector('#footer p')!==null"),true,'Footer preference persists for '+theme);
+    if(theme==='phurl-ng') await assertControlBoundary('#url-box','#shorten');
     await themeScreenshot(theme+'-home-desktop');
     await call('Emulation.setDeviceMetricsOverride',{width:375,height:812,deviceScaleFactor:1,mobile:true});
     await waitFor("innerWidth===375");
@@ -153,6 +188,7 @@ try {
     await evaluate("document.querySelector('#colour-mode-toggle').click()");
     await waitFor("document.documentElement.dataset.colourMode==='dark'");
     assert.deepEqual(await evaluate("({page:getComputedStyle(document.body).backgroundColor, text:getComputedStyle(document.body).color, field:getComputedStyle(document.querySelector('#url')).backgroundColor, fits:document.documentElement.scrollWidth<=innerWidth})"),{page:'rgb(21, 29, 38)',text:'rgb(237, 242, 247)',field:'rgb(41, 56, 72)',fits:true},'Readable dark colours and mobile layout for '+theme);
+    if(theme==='phurl-ng') await assertControlBoundary('#url-box','#shorten');
     await themeScreenshot(theme+'-dark-home-mobile');
     await navigate('/admin/',"location.pathname==='/admin/' && document.querySelector('#url_list')!==null");
     await waitFor("document.documentElement.dataset.colourMode==='dark'");
@@ -176,6 +212,20 @@ try {
     await navigate('/admin/account.php',"location.pathname==='/admin/account.php' && document.querySelector('input[name=form][value=passwordChange]')!==null");
     assert.equal(await evaluate("(()=>{const f=document.querySelector('input[name=form][value=passwordChange]').form;return f.action===location.origin+'/admin/account.php' && f.method==='post' && Boolean(f.elements.csrf.value);})()"),true,'Password change submits to the correct same-origin POST route with CSRF in '+theme);
   }
+  // Update only the disposable account's display name using the ordinary profile form.
+  assert.equal(await evaluate("document.querySelector('#profile-first').labels.length===1 && document.querySelector('#profile-last').labels.length===1 && document.querySelector('#profile-password').autocomplete==='current-password'"),true,'Profile form has labelled fields');
+  async function saveProfile(first,last) {
+    const form=await call('Runtime.evaluate',{expression:"document.querySelector('#profile-form')",returnByValue:false});
+    assert.ok(form.result.objectId);
+    await call('Runtime.callFunctionOn',{objectId:form.result.objectId,functionDeclaration:"function(first,last){this.elements.fname.value=first;this.elements.lname.value=last;this.elements.profilePassword.value='ci-strong-test-password-only';this.querySelector('input[type=submit]').click();}",arguments:[{value:first},{value:last}],returnByValue:true});
+    await waitFor("document.querySelector('#profile-notice')?.textContent.includes('updated') && document.readyState==='complete'");
+    await navigate('/admin/account.php',"document.querySelector('#profile-form')!==null");
+    assert.deepEqual(await evaluate("({first:document.querySelector('#profile-first').value,last:document.querySelector('#profile-last').value})"),{first,last},'Profile names persist after reload');
+    assert.equal(await evaluate("document.querySelector('#profile-password').value==='' && document.body.textContent.includes('testadmin') && document.body.textContent.includes('admin@example.invalid')"),true,'Password, username and recovery address remain unchanged');
+  }
+  await saveProfile('Synthetic','Profile editing');
+  // The installation fixture may start with empty names; use a second valid name.
+  await saveProfile('Synthetic','Updated profile');
   await navigate('/admin/site.php',"document.querySelector('#powered-by-select')!==null");
   await setFooterCredit('1');
   await navigate('/',"document.querySelector('#powered-by a')!==null");
@@ -195,11 +245,22 @@ try {
   await submitSiteTitle(titleFixture);
   await submitSiteTitle(originalTitle);
   if (process.env.PHURL_TEST_RELEASE_CACHE==='1') {
+    await navigate('/admin/',"document.querySelector('#release-notice')!==null");
+    assert.equal(await evaluate("!document.querySelector('#release-notice').hidden && document.querySelector('#release-notice-link').textContent.includes('Update available: 99.0.0')"),true,'Other admin pages retain the known update banner');
     await navigate('/admin/site.php',"location.pathname==='/admin/site.php' && document.querySelector('#release-check-form')!==null");
-    assert.equal(await evaluate("document.querySelector('#release-status').classList.contains('release-available') && !document.querySelector('#release-notice').hidden && document.querySelector('#release-status').textContent.includes('Unable to check GitHub')"),true,'Known update stays visible on failed check');
+    assert.equal(await evaluate("document.querySelector('#release-status').classList.contains('release-available') && document.querySelector('#release-notice')===null && document.querySelector('#release-status').textContent.includes('Unable to check GitHub')"),true,'Known update stays visible on failed check');
     await evaluate("document.querySelector('#release-check-form button').click()");
     await waitFor("!document.querySelector('#release-check-form button').disabled && document.querySelector('#release-status').textContent.includes('Unable to check GitHub')");
     assert.equal(await evaluate("location.pathname==='/admin/site.php' && document.querySelector('#release-status').textContent.includes('Update available: 99.0.0')"),true,'Manual refresh does not navigate to a blank error page');
+    // Simulate a browser transport failure locally; never contact a real release service.
+    const cachedMessage=await evaluate("document.querySelector('#release-status').textContent");
+    await evaluate("(()=>{const original=window.fetch;window.fetch=(url,options)=>url==='/admin/site.php'?Promise.reject(new Error('synthetic transport failure')):original(url,options);})()");
+    for (let retry=0;retry<2;retry++) {
+      await evaluate("document.querySelector('#release-check-form button').click()");
+      await waitFor("!document.querySelector('#release-check-form button').disabled && document.querySelector('#release-status').textContent.includes('Unable to refresh the release status')");
+      assert.equal(await evaluate("document.querySelector('#release-status').classList.contains('release-available') && document.querySelector('#release-notice')===null"),true,'Known update retains its single highlighted status after transport failure');
+      assert.equal(await evaluate("document.querySelector('#release-status').textContent"),cachedMessage+' Unable to refresh the release status. Please try again later.','Transport failure does not erase or repeat the known status');
+    }
   }
   await navigate('/admin/account.php',"document.querySelector('input[name=curPassword]')!==null");
   await navigate('/admin/api.php',"document.querySelector('input[name=form][value=rotate_token]')!==null");
@@ -416,6 +477,20 @@ try {
   await evaluate("(()=>{const field=document.querySelector('#url');field.value='https://example.org/another-fixture';field.dispatchEvent(new Event('input',{bubbles:true}));})()");
   assert.equal(await evaluate("document.querySelector('#shorten-result').hidden && document.querySelector('#result-qr-image').hidden && document.querySelector('#result-qr-image').width===0 && document.querySelector('#result-qr-toggle').getAttribute('aria-expanded')==='false'"),true,'Editing the input clears the previous QR and short result');
   await navigate('/browser-atomic',"location.pathname==='/password.php' && document.body.textContent.includes('password protected')");
+  assert.equal(await evaluate("(()=>{const field=document.querySelector('#protected-link-password');return field.labels.length===1 && field.labels[0].textContent.trim()==='Password' && field.form.classList.contains('entry-form') && field.form.method==='post' && Boolean(field.form.elements.csrf.value);})()"),true,'Protected-link password prompt uses an accessible shared form');
+  if(await evaluate("document.body.dataset.theme==='phurl-ng'")) await assertControlBoundary('#protected-link-password, .entry-form input[type=submit]','.entry-card');
+  await themeScreenshot('protected-link-desktop');
+  if(screenshotDir) {
+    await call('Emulation.setDeviceMetricsOverride',{width:375,height:812,deviceScaleFactor:1,mobile:true});
+    await waitFor("innerWidth===375");
+    await themeScreenshot('protected-link-light-mobile');
+    await evaluate("document.querySelector('#colour-mode-toggle').click()");
+    await waitFor("document.documentElement.dataset.colourMode==='dark'");
+    await themeScreenshot('protected-link-dark-mobile');
+    await evaluate("document.querySelector('#colour-mode-toggle').click()");
+    await waitFor("document.documentElement.dataset.colourMode==='light'");
+    await call('Emulation.clearDeviceMetricsOverride');
+  }
   await navigate('/browser-atomic-',"location.pathname==='/browser-atomic-' && document.querySelector('#expire-date')!==null");
   assert.equal(await evaluate("document.querySelector('#expire-date').value.startsWith('2099-06-01T12:30:45')"),true,'Client creation persisted expiry with protection');
   await call('Network.setCacheDisabled',{cacheDisabled:true});

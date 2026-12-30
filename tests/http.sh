@@ -54,6 +54,29 @@ curl -fsS -b "$cookie" "$base/admin/" > "$tmp/admin"
 grep -q 'Listing urls created by testadmin' "$tmp/admin"
 csrf=$(get_csrf "$tmp/admin")
 
+# Only the disposable loopback fixture exercises rejected profile updates.
+# Successful edits and identity persistence are covered by the browser suite.
+case "$base" in
+  http://localhost:*|https://localhost:*|http://127.0.0.1:*|https://127.0.0.1:*)
+    curl -fsS -b "$cookie" "$base/admin/account.php" > "$tmp/profile-before"
+    grep -q 'Username: testadmin' "$tmp/profile-before"
+    grep -q 'admin@example.invalid' "$tmp/profile-before"
+    profile_csrf=$(get_csrf "$tmp/profile-before")
+    test -n "$profile_csrf"
+    grep -E 'id="profile-(first|last)"' "$tmp/profile-before" > "$tmp/profile-fields-before"
+    equal "$(status "$base/admin/account.php")" 302
+    equal "$(status -b "$cookie" -d 'form=profileChange&fname=Rejected&lname=Fixture' "$base/admin/account.php")" 403
+    equal "$(status -b "$cookie" --data-urlencode "csrf=$profile_csrf" -d 'form=profileChange&fname=Rejected&lname=Fixture&profilePassword=incorrect-fixture-password' "$base/admin/account.php")" 200
+    grep -q 'Your password was incorrect.' "$tmp/body"
+    curl -fsS -b "$cookie" "$base/admin/account.php" > "$tmp/profile-after"
+    grep -q 'Username: testadmin' "$tmp/profile-after"
+    grep -q 'admin@example.invalid' "$tmp/profile-after"
+    grep -E 'id="profile-(first|last)"' "$tmp/profile-after" > "$tmp/profile-fields-after"
+    cmp -s "$tmp/profile-fields-before" "$tmp/profile-fields-after"
+    echo 'Profile form rejects unauthenticated access, missing CSRF and incorrect password; names and account identity remain unchanged.'
+    ;;
+esac
+
 # Fresh databases select Phurl-ng. A theme change is admin-only, CSRF-protected,
 # and round-trips via a discovered identifier, not an arbitrary filesystem path.
 grep -q 'data-theme="phurl-ng"' "$tmp/admin"
@@ -142,7 +165,11 @@ for i in $(seq 1 8); do
         grep -qi '^Retry-After: [1-9][0-9]*' "$tmp/rate-parallel-$i.headers"
     fi
 done
-echo "Concurrent API quota boundary: four accepted, four denied."
+# Listing uses the same exhausted account quota as stats, including concurrent requests.
+equal "$(curl -sS -D "$tmp/list-quota-headers" -o "$tmp/body" -w '%{http_code}' -H "Authorization: Bearer $key" "$base/api/links.php")" 429
+grep -qi '^Retry-After: [1-9][0-9]*' "$tmp/list-quota-headers"
+node -e 'const r=JSON.parse(require("fs").readFileSync(process.argv[1])); if(r.code!=="429"||r.error?.[0]!=="11")process.exit(1)' "$tmp/body"
+echo "Concurrent API quota boundary: four accepted, four denied; inventory shares quota."
 equal "$(status -b "$cookie" --data-urlencode "csrf=$csrf" -d 'form=api_limit&data=250' "$base/admin/site.php")" 200
 for self in 'https://short.example/a' 'http://WWW.short.example:8080/a'; do
     equal "$(status -b "$cookie" --data-urlencode "csrf=$csrf" --data-urlencode "url=$self" -d 'response=json' "$base/api/create.php")" 400
@@ -157,7 +184,13 @@ grep -qi "^X-Content-Type-Options: nosniff" "$tmp/api-headers"
 node -e 'const r=JSON.parse(require("fs").readFileSync(process.argv[1])); if (r.code!=="200" || !r.url.endsWith("/api-test") || "api" in r.data || "password" in r.data || "ip" in r.data) process.exit(1);' "$tmp/api-json"
 equal "$(status -H "Authorization: Bearer $key" -d "url=example.org&response=browser-json&a=scheme-test" "$base/api/create.php")" 200
 node -e 'const r=JSON.parse(require("fs").readFileSync(process.argv[1])); if(r.destination!=="https://example.org" || !r.url.endsWith("/scheme-test"))process.exit(1)' "$tmp/body"
-curl -sS -I "$base/scheme-test" | grep -i "Location: https://example.org"
+curl -sS -I "$base/scheme-test" > "$tmp/redirect-headers"
+grep -i "Location: https://example.org" "$tmp/redirect-headers"
+if grep -qiE '^Set-Cookie:.*PHPSESSID=' "$tmp/redirect-headers"; then
+    echo 'Ordinary redirect unexpectedly set a session cookie.'
+    exit 1
+fi
+echo 'Ordinary redirect did not set a session cookie.'
 # Unconfigured installations never trust a visitor-controlled country header.
 equal "$(status -H 'X-Phurl-Country: GB' -H 'X-Forwarded-For: 127.0.0.1' "$base/scheme-test")" 302
 curl -fsS "$base/includes/dynstats.php?alias=scheme-test" > "$tmp/default-country.json"

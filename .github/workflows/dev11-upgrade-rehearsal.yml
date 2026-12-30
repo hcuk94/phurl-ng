@@ -1,0 +1,33 @@
+name: Released dev.10 to dev.11 upgrade rehearsal
+on:
+  pull_request:
+    paths:
+      - .github/workflows/dev11-upgrade-rehearsal.yml
+      - tests/dev11-upgrade-rehearsal.sh
+      - docs/dev11-upgrade-rehearsal.md
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  upgrade-and-rollback:
+    name: Exact released upgrade and rollback (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-latest
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    env:
+      PHURL_DISPOSABLE_CI_FIXTURE: '1'
+      CANDIDATE_ARCH: ${{ matrix.arch }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Rehearse exact source revisions with disposable retained and recovery volumes
+        run: bash tests/dev11-upgrade-rehearsal.sh
