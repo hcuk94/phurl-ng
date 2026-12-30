@@ -18,12 +18,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 include __DIR__.'/includes/themes/default/header.php';
 ?>
+<section class="entry-card">
 <h3>The URL you have navigated to is password protected!</h3>
-You must enter the password below before you can continue.
-<?php if ($incorrect) { ?><h4>Error, incorrect password.</h4><?php } ?>
-<form action="/password.php?alias=<?php echo htmlspecialchars((string)$aliasP, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>" method="post">
-Password: <input type="password" name="urlPass"><br />
+<p>You must enter the password below before you can continue.</p>
+<?php if ($incorrect) { ?><h4 role="alert">Error, incorrect password.</h4><?php } ?>
+<form class="entry-form" action="/password.php?alias=<?php echo htmlspecialchars((string)$aliasP, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>" method="post">
+<label for="protected-link-password">Password</label>
+<input id="protected-link-password" type="password" name="urlPass">
 <input type="submit" value="Submit">
 <input type="hidden" name="csrf" value="<?php echo h(csrf_token()); ?>">
 </form>
+</section>
 <?php include __DIR__.'/includes/themes/default/footer.php'; ?>
