@@ -52,6 +52,9 @@ jobs:
           php tests/country-local.php
           php tests/click-budget.php
           php tests/theme-registry.php
+          # Fake-only fixture: close common PHP network/process entry points as a
+          # defense-in-depth check, not a substitute for restricted worker egress.
+          PHURL_WEBRISK_OFFLINE_TEST=1 php -d allow_url_fopen=0 -d disable_functions=curl_init,curl_multi_init,fsockopen,pfsockopen,stream_socket_client,socket_create,socket_create_listen,socket_create_pair,exec,shell_exec,system,passthru,proc_open,popen,pcntl_exec tests/webrisk.php
           if [[ "$GITHUB_REF_TYPE" == tag ]]; then test "$GITHUB_REF_NAME" = "v$(tr -d '\n' < VERSION)"; fi
       - name: Initialize database and run security smoke
         run: |
@@ -68,6 +71,8 @@ jobs:
           for i in {1..10}; do curl -fsS http://127.0.0.1:8080/ > /tmp/phurl-home && break || sleep 1; done
           grep -q 'Shorten' /tmp/phurl-home
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/phurl3db.sql)" = 404
+          # The experimental adapter remains unreachable by HTTP.
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/includes/WebRiskLookup.php)" = 404
           for path in admin/old.index.php includes/saltgen.php includes/geoip/download.php includes/geoip/geoip.inc includes/check_url.txt includes/isoregion.php includes/style.css images/form_bg.jpg; do
             test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/$path)" = 404
           done
@@ -131,6 +136,9 @@ jobs:
             test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:18080/$path)" = 404
           done
           test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:18080/includes/config.php)" = 404
+          # The default runtime must not ship the inactive remote adapter.
+          docker compose exec -T app sh -ec 'test ! -e /var/www/html/includes/WebRiskLookup.php'
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:18080/includes/WebRiskLookup.php)" = 404
           test "$(docker compose exec -T app id -u)" != 0
           test "$(docker inspect -f '{{.HostConfig.ReadonlyRootfs}}' "$(docker compose ps -q app)")" = true
           test "$(docker compose exec -T web id -u)" != 0
