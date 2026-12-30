@@ -107,5 +107,16 @@ test(array_column($owner,'clicks','code')['GB']===10 && !isset(array_column($own
 test(array_sum(array_column(phurl_pie_segments($geoSummary),'clicks'))===$geoSummary['clicks'],'pie preserves total including other');
 test(phurl_map_level(0,10)===0 && phurl_map_level(1,10)===1 && phurl_map_level(10,10)===5,'bounded relative map levels');
 $pdo->rollBack();
+// Exercise the same bounded-inventory query failure boundary without mutating
+// the database or waiting for an actual production statement timeout.
+require __DIR__.'/../api/link-inventory-query.php';
+final class FailingInventoryConnection extends PDO {
+    public function __construct() {}
+    public function prepare(string $query, array $options = []): PDOStatement|false {
+        throw new PDOException('synthetic private database diagnostic');
+    }
+}
+test(inventory_select(new FailingInventoryConnection(),'synthetic-owner','','',20)===null,
+    'inventory PDO failure emits no rows or database diagnostics');
 require __DIR__.'/rate-limits.php';
 echo "Security and database smoke passed.\n";
