@@ -87,6 +87,21 @@ try {
     const shot=await call('Page.captureScreenshot',{format:'png',captureBeyondViewport:false});
     writeFileSync(join(screenshotDir,name+'.png'),Buffer.from(shot.data,'base64'));
   }
+  async function assertControlBoundary(selector,container) {
+    const results=await evaluate(`(()=>{const luminance=colour=>{
+      const channels=colour.match(/^rgb\\((\\d+), (\\d+), (\\d+)\\)$/)?.slice(1).map(value=>Number(value)/255);
+      if(!channels)return NaN;
+      const linear=channels.map(value=>value<=.04045?value/12.92:((value+.055)/1.055)**2.4);
+      return .2126*linear[0]+.7152*linear[1]+.0722*linear[2];
+    };const ratio=(a,b)=>(Math.max(a,b)+.05)/(Math.min(a,b)+.05);
+    return Array.from(document.querySelectorAll(${JSON.stringify(selector)}),field=>{
+      const style=getComputedStyle(field),surface=getComputedStyle(field.closest(${JSON.stringify(container)}));
+      const border=luminance(style.borderTopColor),background=luminance(surface.backgroundColor),inside=luminance(style.backgroundColor);
+      return parseFloat(style.borderTopWidth)>0&&style.borderTopStyle!=='none'&&ratio(border,background)>=3&&
+        (style.backgroundColor==='rgba(0, 0, 0, 0)'||ratio(border,inside)>=3);
+    });})()`);
+    assert.ok(results.length>0&&results.every(Boolean),'Rendered control boundaries have at least 3:1 contrast: '+selector);
+  }
   await navigate('/admin/site.php',"document.querySelector('#powered-by-select')!==null");
   assert.equal(await evaluate("document.querySelector('#powered-by-select').value==='1' && document.querySelector('#powered-by a')!==null"),true,'Footer credit is visible by default on existing installations');
   async function setFooterCredit(value) {
@@ -125,6 +140,7 @@ try {
       await call('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});
       await waitFor("innerWidth===1280");
       assert.equal(await evaluate("(()=>{const fields=Array.from(document.querySelectorAll('.site-settings-panel form [name=data]'));return fields.every(input=>{const l=input.labels[0].getBoundingClientRect(), f=input.getBoundingClientRect(), b=input.form.querySelector('input[type=submit]').getBoundingClientRect();return getComputedStyle(input.form).display==='grid'&&l.right<=f.left&&f.right<=b.left&&Math.abs((f.top+f.bottom)/2-(b.top+b.bottom)/2)<2;});})()"),true,'Modern settings align labels, controls and update buttons');
+      await assertControlBoundary('.site-settings-panel form [name=data], .site-settings-panel form input[type=submit]','#panel');
       await themeScreenshot('phurl-ng-settings-desktop');
       await call('Emulation.setDeviceMetricsOverride',{width:375,height:812,deviceScaleFactor:1,mobile:true});
       await waitFor("innerWidth===375");
@@ -132,6 +148,7 @@ try {
       await themeScreenshot('phurl-ng-settings-mobile');
       await evaluate("document.querySelector('#colour-mode-toggle').click()");
       await waitFor("document.documentElement.dataset.colourMode==='dark'");
+      await assertControlBoundary('.site-settings-panel form [name=data], .site-settings-panel form input[type=submit]','#panel');
       await themeScreenshot('phurl-ng-settings-dark-mobile');
       await evaluate("document.querySelector('#colour-mode-toggle').click()");
       await waitFor("document.documentElement.dataset.colourMode==='light'");
@@ -144,6 +161,7 @@ try {
       assert.equal(await evaluate("document.querySelector('.theme-url-label').textContent==='Paste a link to shorten:' && getComputedStyle(document.querySelector('#shorten img')).display==='none' && !document.querySelector('#shorten-options').open && getComputedStyle(document.querySelector('#url-box')).width==='800px' && document.querySelector('#classic-actions #button').getBoundingClientRect().top>document.querySelector('#shorten-options').getBoundingClientRect().bottom && document.querySelector('#classic-actions #hbutton').hidden"),true,'Classic v3 follows the simplified historical form: rectangular full-width field, collapsed customisation, separate submit button');
     }
     assert.equal(await evaluate("document.querySelector('#powered-by')===null && document.querySelector('#footer p')!==null"),true,'Footer preference persists for '+theme);
+    if(theme==='phurl-ng') await assertControlBoundary('#url-box','#shorten');
     await themeScreenshot(theme+'-home-desktop');
     await call('Emulation.setDeviceMetricsOverride',{width:375,height:812,deviceScaleFactor:1,mobile:true});
     await waitFor("innerWidth===375");
@@ -154,6 +172,7 @@ try {
     await evaluate("document.querySelector('#colour-mode-toggle').click()");
     await waitFor("document.documentElement.dataset.colourMode==='dark'");
     assert.deepEqual(await evaluate("({page:getComputedStyle(document.body).backgroundColor, text:getComputedStyle(document.body).color, field:getComputedStyle(document.querySelector('#url')).backgroundColor, fits:document.documentElement.scrollWidth<=innerWidth})"),{page:'rgb(21, 29, 38)',text:'rgb(237, 242, 247)',field:'rgb(41, 56, 72)',fits:true},'Readable dark colours and mobile layout for '+theme);
+    if(theme==='phurl-ng') await assertControlBoundary('#url-box','#shorten');
     await themeScreenshot(theme+'-dark-home-mobile');
     await navigate('/admin/',"location.pathname==='/admin/' && document.querySelector('#url_list')!==null");
     await waitFor("document.documentElement.dataset.colourMode==='dark'");
@@ -443,6 +462,7 @@ try {
   assert.equal(await evaluate("document.querySelector('#shorten-result').hidden && document.querySelector('#result-qr-image').hidden && document.querySelector('#result-qr-image').width===0 && document.querySelector('#result-qr-toggle').getAttribute('aria-expanded')==='false'"),true,'Editing the input clears the previous QR and short result');
   await navigate('/browser-atomic',"location.pathname==='/password.php' && document.body.textContent.includes('password protected')");
   assert.equal(await evaluate("(()=>{const field=document.querySelector('#protected-link-password');return field.labels.length===1 && field.labels[0].textContent.trim()==='Password' && field.form.classList.contains('entry-form') && field.form.method==='post' && Boolean(field.form.elements.csrf.value);})()"),true,'Protected-link password prompt uses an accessible shared form');
+  if(await evaluate("document.body.dataset.theme==='phurl-ng'")) await assertControlBoundary('#protected-link-password, .entry-form input[type=submit]','.entry-card');
   await themeScreenshot('protected-link-desktop');
   await navigate('/browser-atomic-',"location.pathname==='/browser-atomic-' && document.querySelector('#expire-date')!==null");
   assert.equal(await evaluate("document.querySelector('#expire-date').value.startsWith('2099-06-01T12:30:45')"),true,'Client creation persisted expiry with protection');
