@@ -29,15 +29,23 @@ For a complete step-by-step local setup, see the [expanded deployment quickstart
 ### Start the default stack
 
 On a trusted Linux test host with Git, Docker Engine, Compose and OpenSSL,
-clone the source, then choose a reviewed revision or development-preview tag
-before building:
+use a fresh directory and check out an explicitly reviewed source-preview tag.
+This example selects the published dev.11 preview:
 
 ```sh
-git clone https://github.com/hcuk94/phurl-ng.git
-cd phurl-ng
-git rev-parse HEAD
-cat VERSION
+git clone https://github.com/hcuk94/phurl-ng.git &&
+cd phurl-ng &&
+git checkout --detach refs/tags/v0.1.0-dev.11 &&
+test "$(git rev-parse HEAD)" = 'b7e5025262d31a0f0467278ff1302041c5157f29' &&
+test "$(cat VERSION)" = '0.1.0-dev.11' &&
+git rev-parse HEAD && cat VERSION
 ```
+
+Stop if any command fails; do not build a different checkout. For another
+reviewed tag, substitute its tag, independently verified commit SHA and expected
+`VERSION` together. The remaining quickstart builds this source locally; it does not install
+signed, immutable registry images. See the [dev.10 to dev.11 isolated source rehearsal](https://github.com/hcuk94/phurl-ng/blob/v0.1.0-dev.11/docs/dev11-upgrade-rehearsal.md)
+for the exact revisions and limitations of the upgrade/rollback evidence.
 
 Create independent database secrets in a private directory:
 
