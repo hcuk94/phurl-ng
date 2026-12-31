@@ -25,7 +25,9 @@ function fixture(change = {}) {
     manifests.push({...blob(m,types.manifest),platform:{os:'linux',architecture:arch}});
   }
   if (change.index) change.index(manifests);
-  const bytes=Buffer.from(JSON.stringify({schemaVersion:2,mediaType:types.index,manifests}));
+  const root = {schemaVersion:2,mediaType:types.index,manifests};
+  if (change.root) change.root(root);
+  const bytes=Buffer.from(JSON.stringify(root));
   return {indexBytes:bytes,indexDigest:H(bytes),blobs,qualified,revision:rev};
 }
 test('exactly two independently qualified native configurations bind to index',()=>{
@@ -45,4 +47,15 @@ test('disallow external descriptor link',()=>assert.throws(()=>verifyIndex(fixtu
 test('modified native manifest bytes',()=>{let f=fixture();const d=JSON.parse(f.indexBytes).manifests[0].digest;f.blobs.set(d,Buffer.from('{}'));assert.throws(()=>verifyIndex(f),/digest mismatch/);});
 test('missing qualified evidence',()=>{let f=fixture();delete f.qualified.arm64;assert.throws(()=>verifyIndex(f),/exact native evidence required/);});
 test('unexpected signature artifact in runnable index',()=>assert.throws(()=>verifyIndex(fixture({manifest:m=>m.artifactType='application/vnd.example.signature'})),/invalid runnable manifest/));
+
+
+test('runnable index excludes artifact metadata',()=>assert.throws(()=>verifyIndex(fixture({root:r=>r.artifactType='application/vnd.example.metadata'})),/invalid OCI index/));
+test('runnable index excludes subject metadata',()=>assert.throws(()=>verifyIndex(fixture({root:r=>r.subject=null})),/invalid OCI index/));
+test('runnable manifest excludes empty artifact metadata',()=>assert.throws(()=>verifyIndex(fixture({manifest:m=>m.artifactType=''})),/invalid runnable manifest/));
+test('runnable manifest excludes absent-equivalent subject metadata',()=>assert.throws(()=>verifyIndex(fixture({manifest:m=>m.subject=null})),/invalid runnable manifest/));
+test('native config variant must be supported',()=>assert.throws(()=>verifyIndex(fixture({config:(c,a)=>{if(a==='arm64')c.variant='v9';}})),/unexpected configuration architecture variant/));
+test('amd64 config does not accept arm variants',()=>assert.throws(()=>verifyIndex(fixture({config:(c,a)=>{if(a==='amd64')c.variant='v8';}})),/unexpected configuration architecture variant/));
+test('default arm64 config accepts explicit descriptor variant v8',()=>assert.ok(verifyIndex(fixture({index:m=>m[1].platform.variant='v8'})).arm64));
+test('explicit arm64 v8 config accepts omitted descriptor variant',()=>assert.ok(verifyIndex(fixture({config:(c,a)=>{if(a==='arm64')c.variant='v8';}})).arm64));
+test('explicit supported arm64 variants agree',()=>assert.ok(verifyIndex(fixture({config:(c,a)=>{if(a==='arm64')c.variant='v8';},index:m=>m[1].platform.variant='v8'})).arm64));
 
