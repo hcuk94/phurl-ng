@@ -52,8 +52,8 @@ jobs:
       - name: Enforce exact supported image vulnerability gates
         if: always() && !cancelled()
         run: bash scripts/experimental-alpine-candidates.sh gate
-      - name: Test offline archive identity verification
-        run: node --test tests/candidate-archive.test.mjs
+      - name: Test offline archive and OCI index identity verification
+        run: node --test tests/candidate-archive.test.mjs tests/registry-index.test.mjs
       - name: Verify exact supported offline candidate package
         id: offline
         run: bash scripts/package-alpine-candidate.sh
