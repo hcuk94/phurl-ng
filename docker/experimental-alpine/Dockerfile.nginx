@@ -10,6 +10,7 @@ COPY images/ images/
 COPY --chmod=0444 .well-known/security.txt .well-known/security.txt
 RUN chmod -R a=rX /var/www/html
 COPY --chown=0:0 --chmod=0444 docs/Phurl-2.4.2-LICENSE.txt /usr/share/doc/phurl-ng/Phurl-2.4.2-LICENSE.txt
+COPY --chown=0:0 --chmod=0444 LICENSE /usr/share/doc/phurl-ng/LICENSE
 USER nginx
 EXPOSE 8080
 HEALTHCHECK --interval=10s --timeout=3s --retries=6 CMD ["wget","-q","--spider","http://127.0.0.1:8080/"]
