@@ -34,7 +34,9 @@ Each kit contains:
   checked before archiving. Nothing is built or pulled when starting with the
   documented no-build / pull-never options.
 - VERSION, full commit, platform and workflow run/attempt metadata, the
-  verbatim root and historical project licence notices, smoke result, supported image sizes, package
+  verbatim root and historical project licence notices, compiled gosu/Go
+  licence and patent notices with source attribution exported directly from
+  the qualified database image, smoke result, supported image sizes, package
   inventory, raw Trivy results, SBOMs, and exact security-exception policy.
 - README.txt and SHA256SUMS covering the package's files. No environment file,
   database dump, test credentials, container export or named volume is retained.
