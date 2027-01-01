@@ -36,7 +36,9 @@ Each kit contains:
 - VERSION, full commit, platform and workflow run/attempt metadata, the
   verbatim root and historical project licence notices, compiled gosu/Go
   licence and patent notices with source attribution exported directly from
-  the qualified database image, smoke result, supported image sizes, package
+  the qualified database image, and PHP source archive and verbatim
+  licence, notice and patent texts from the qualified app image, smoke
+  result, supported image sizes, package
   inventory, raw Trivy results, SBOMs, and exact security-exception policy.
 - README.txt and SHA256SUMS covering the package's files. No environment file,
   database dump, test credentials, container export or named volume is retained.
