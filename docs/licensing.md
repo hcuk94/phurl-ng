@@ -47,7 +47,12 @@ have their own terms. In particular:
 - The DB build uses [gosu](https://github.com/tianon/gosu/tree/29b939aa5bd4dc588af765b8248f6e39150d2565)
   (Apache-2.0), including the linked moby/sys/user v0.4.1 (Apache-2.0)
   and golang.org/x/sys v0.1.0; retain the applicable licence, patent and
-  other required notice texts for these and the compiled Go runtime.
+  other required notice texts for these and the compiled Go runtime. The DB
+  builder verifies the binary's pinned Go version and linked modules, collects
+  exact licence and patent texts from that builder's module cache and toolchain,
+  and installs them read-only under `/usr/share/doc/phurl-ng/compiled-gosu/`.
+  The offline kit exports the same files from the qualified DB image, checks
+  their pinned hashes and includes source attribution.
 
 This list is a source inventory, not a complete binary-image licence
 inventory or distribution approval. Before publishing built images or
