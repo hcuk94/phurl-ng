@@ -63,6 +63,7 @@ cp -- compose.yml "$bundle/compose.yml"
 cp -- VERSION "$bundle/VERSION"
 cp -- docs/Phurl-2.4.2-LICENSE.txt "$bundle/Phurl-2.4.2-LICENSE.txt"
 cp -- LICENSE "$bundle/LICENSE"
+bash scripts/export-gosu-notices.sh "${ids[db]}" "$bundle/compiled-gosu"
 jq -n --arg version "$version" --arg revision "$GITHUB_SHA" --arg arch "$CANDIDATE_ARCH" \
   --arg run "$GITHUB_RUN_ID" --arg attempt "$GITHUB_RUN_ATTEMPT" \
   --arg app "${tags[app]}" --arg appid "${ids[app]}" \
@@ -130,12 +131,13 @@ On a separate Docker engine of the matching architecture:
 
 Evidence was collected from the same image IDs. SHA256SUMS covers these
 bundle bytes. Distro repositories may change; a later rebuild need not be
-byte-identical. Both project licence notices are included; complete third-party and
-base-image notice review, signing, publication and release sign-off remain separate.
+byte-identical. Both project licence notices and compiled gosu/Go notices are included.
+Complete third-party and base-image notice review, signing, publication and
+release sign-off remain separate.
 TXT
 (
   cd "$bundle"
-  sha256sum -- VERSION README.txt LICENSE Phurl-2.4.2-LICENSE.txt manifest.json compose.yml compose.candidate.yml images.tar.gz evidence/* > SHA256SUMS
+  sha256sum -- VERSION README.txt LICENSE Phurl-2.4.2-LICENSE.txt manifest.json compose.yml compose.candidate.yml images.tar.gz evidence/* compiled-gosu/{gosu/LICENSE,moby-sys-user/LICENSE,golang-x-sys/LICENSE,golang-x-sys/PATENTS,go/LICENSE,go/PATENTS,SOURCES.txt,SHA256SUMS} > SHA256SUMS
   sha256sum -c SHA256SUMS
 )
 mv -- "$bundle" "$output"
