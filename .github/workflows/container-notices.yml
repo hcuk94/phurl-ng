@@ -11,6 +11,8 @@ on:
       - 'tests/container-notices.sh'
       - 'scripts/collect-gosu-notices.sh'
       - 'scripts/export-gosu-notices.sh'
+      - 'scripts/php-notices.sh'
+      - 'scripts/php-notice-sha256sums'
       - '.github/workflows/container-notices.yml'
   push:
     branches: [master]
@@ -24,6 +26,8 @@ on:
       - 'tests/container-notices.sh'
       - 'scripts/collect-gosu-notices.sh'
       - 'scripts/export-gosu-notices.sh'
+      - 'scripts/php-notices.sh'
+      - 'scripts/php-notice-sha256sums'
       - '.github/workflows/container-notices.yml'
   workflow_dispatch:
 
@@ -51,3 +55,8 @@ jobs:
           tmp=$(mktemp -d)
           trap 'rm -rf -- "$tmp"' EXIT
           bash scripts/export-gosu-notices.sh phurl-notice-db:local "$tmp/compiled-gosu"
+      - name: Verify PHP source notices using the exact built image
+        run: |
+          tmp=$(mktemp -d)
+          trap 'rm -rf -- "$tmp"' EXIT
+          sh scripts/php-notices.sh export phurl-notice-app:local "$tmp/compiled-php"
