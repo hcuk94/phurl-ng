@@ -3,10 +3,14 @@
 FROM golang:1.27.5-alpine@sha256:8a75a689dd0c842764e6df05ff6d8a06fd2c2824f3668352f747bef28e6b39fa AS gosu-build
 ENV CGO_ENABLED=0 GOTOOLCHAIN=local GOPROXY=https://proxy.golang.org GOSUMDB=sum.golang.org GOBIN=/out
 RUN go install -trimpath -ldflags="-s -w" github.com/tianon/gosu@29b939aa5bd4dc588af765b8248f6e39150d2565
+COPY scripts/collect-gosu-notices.sh /tmp/collect-gosu-notices.sh
+RUN go version -m /out/gosu > /tmp/gosu-buildinfo && \
+    sh /tmp/collect-gosu-notices.sh /tmp/gosu-buildinfo "$(go env GOMODCACHE)" "$(go env GOROOT)" /out/compiled-notices
 
 FROM mariadb:11.4@sha256:a106fece95d9c406df814614fb6c7922df0687a04b38810c794223e12758eca0
 RUN apt-get update && apt-get upgrade -y --no-install-recommends && rm -rf /var/lib/apt/lists/*
 COPY --from=gosu-build --chmod=0755 /out/gosu /usr/local/bin/gosu
+COPY --from=gosu-build --chown=0:0 /out/compiled-notices/ /usr/share/doc/phurl-ng/compiled-gosu/
 RUN gosu mysql id -u && gosu mysql true
 COPY --chmod=0444 phurl3db.sql /docker-entrypoint-initdb.d/01-phurl.sql
 COPY --chown=0:0 --chmod=0444 docs/Phurl-2.4.2-LICENSE.txt /usr/share/doc/phurl-ng/Phurl-2.4.2-LICENSE.txt
