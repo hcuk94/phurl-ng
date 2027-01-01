@@ -34,7 +34,7 @@ Each kit contains:
   checked before archiving. Nothing is built or pulled when starting with the
   documented no-build / pull-never options.
 - VERSION, full commit, platform and workflow run/attempt metadata, the
-  historical attribution notice, smoke result, supported image sizes, package
+  verbatim root and historical project licence notices, smoke result, supported image sizes, package
   inventory, raw Trivy results, SBOMs, and exact security-exception policy.
 - README.txt and SHA256SUMS covering the package's files. No environment file,
   database dump, test credentials, container export or named volume is retained.
@@ -54,4 +54,5 @@ the reviewed repository and matching workflow run. The source, version,
 image config IDs and archive checksum identify what was evaluated, but
 package repositories can change and subsequent builds need not be
 byte-reproducible. GitHub owner governance, immutable registry distribution,
-attestation and stable release sign-off still require separate review.
+attestation, complete third-party and base-image notice review, and stable
+release sign-off still require separate review.
