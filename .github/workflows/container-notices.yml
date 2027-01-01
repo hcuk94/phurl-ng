@@ -9,6 +9,8 @@ on:
       - 'docs/Phurl-2.4.2-LICENSE.txt'
       - 'LICENSE'
       - 'tests/container-notices.sh'
+      - 'scripts/collect-gosu-notices.sh'
+      - 'scripts/export-gosu-notices.sh'
       - '.github/workflows/container-notices.yml'
   push:
     branches: [master]
@@ -20,6 +22,8 @@ on:
       - 'docs/Phurl-2.4.2-LICENSE.txt'
       - 'LICENSE'
       - 'tests/container-notices.sh'
+      - 'scripts/collect-gosu-notices.sh'
+      - 'scripts/export-gosu-notices.sh'
       - '.github/workflows/container-notices.yml'
   workflow_dispatch:
 
@@ -42,3 +46,8 @@ jobs:
           docker build --pull -t phurl-notice-db:local -f Dockerfile.db .
       - name: Verify verbatim notices using unprivileged offline containers
         run: bash tests/container-notices.sh phurl-notice-app:local phurl-notice-web:local phurl-notice-db:local
+      - name: Verify compiled database notices using the exact built image
+        run: |
+          tmp=$(mktemp -d)
+          trap 'rm -rf -- "$tmp"' EXIT
+          bash scripts/export-gosu-notices.sh phurl-notice-db:local "$tmp/compiled-gosu"
