@@ -6,6 +6,7 @@ import { Readable, Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { pathToFileURL } from 'node:url';
 import { verifySourceInventory } from './verify-source-inventory.mjs';
+import { pinnedAlpineTrees, verifyRecipeTreeEvidence, verifyRecipeBlob } from './alpine-recipe-evidence.mjs';
 
 const assert = (condition,message)=>{if(!condition)throw Error(message);};
 const name=/^[A-Za-z0-9][A-Za-z0-9.+_-]*$/;
@@ -45,7 +46,7 @@ function sourceUrl(r,f){
   return u;
 }
 
-export function validateSourceSet(manifest){
+export function validateSourceSet(manifest,alpineEvidence=pinnedAlpineTrees){
   assert(manifest?.schema===1&&Array.isArray(manifest.sources)&&manifest.sources.length>0&&manifest.sources.length<=2000,'invalid source set');
   const keys=new Set(),paths=new Set();let count=0;
   for(const r of manifest.sources){
@@ -68,6 +69,7 @@ export function validateSourceSet(manifest){
     }
   }
   assert(count<=4000,'source file count exceeds limit');
+  verifyRecipeTreeEvidence(manifest.sources,alpineEvidence);
   return {identities:keys.size,files:count};
 }
 async function request(url,fetcher,signal){
@@ -137,8 +139,8 @@ export function verifyDescriptor(text,r){
   assert(seen.size===expected.size,'descriptor omitted payload');
 }
 
-export async function collectSourceSet(manifest,family,destination,{fetcher=fetch}={}){
-  validateSourceSet(manifest);
+export async function collectSourceSet(manifest,family,destination,{fetcher=fetch,alpineEvidence=pinnedAlpineTrees}={}){
+  validateSourceSet(manifest,alpineEvidence);
   assert(['alpine','ubuntu'].includes(family),'invalid source family');
   const subset=manifest.sources.filter(r=>r.family===family);
   assert(subset.length,'no sources for selected family');
@@ -157,14 +159,24 @@ export async function collectSourceSet(manifest,family,destination,{fetcher=fetc
         const result=await fetchSourceFile(r,f,target,{fetcher,budget});
         checksums.push([relative,result.sha256]);
         if(f.path.endsWith('.dsc'))verifyDescriptor(await readFile(target,'utf8'),r);
+        if(r.family==='alpine'&&f.path.startsWith('recipe/')){
+          const [,commit,name]=f.path.split('/');
+          const recipe=alpineEvidence.recipes.find(t=>t.name===r.source&&t.version===r.version&&t.commit===commit);
+          verifyRecipeBlob(recipe,recipe.files.find(x=>x.name===name),await readFile(target));
+        }
       }
+    }
+    if(family==='alpine'){
+      const retained=JSON.stringify(alpineEvidence,null,2)+'\n';
+      await writeFile(join(stage,'ALPINE-TREES.json'),retained,{flag:'wx',mode:0o444});
+      checksums.push(['ALPINE-TREES.json',digest(retained)]);
     }
     const manifestBytes=JSON.stringify({schema:1,sources:subset},null,2)+'\n';
     await writeFile(join(stage,'SOURCE-SET.json'),manifestBytes,{flag:'wx',mode:0o444});
     checksums.push(['SOURCE-SET.json',digest(manifestBytes)]);
     await writeFile(join(stage,'SHA256SUMS'),checksums.sort((a,b)=>a[0].localeCompare(b[0],'en')).map(([p,h])=>h+'  '+p+'\n').join(''),{flag:'wx',mode:0o444});
     await rename(stage,destination);
-    return {family,files:checksums.length-1,bytes:budget.bytes};
+    return {family,files:subset.reduce((n,r)=>n+r.files.length,0),bytes:budget.bytes};
   }catch(e){await rm(stage,{recursive:true,force:true});throw e;}
 }
 

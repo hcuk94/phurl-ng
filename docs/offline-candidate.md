@@ -92,3 +92,26 @@ temporary qualification artifacts for fourteen days. This step does not
 publish images, sign a release, approve licensing completeness, or deploy
 a site. Installed notices, compiled dependencies, exact registry-image
 identity, and the final distribution and migration gates remain separate.
+
+For Alpine, `scripts/alpine-recipe-trees.json` independently records the
+complete package directory for each pinned aports commit, obtained by
+following the authenticated upstream Git commit, root tree, repository
+tree and package tree objects. It records Git blob IDs, modes, sizes and
+reviewed content hashes, as well as the declared external source
+checksums. Each package tree is reconstructed and compared with its
+recorded Git tree identity. All file records and architecture-specific
+recipe variants must agree exactly with the source set. Actual retained
+APKBUILD bytes are verified against their Git blob and parsed as inert
+text to reconcile every literal SHA512 checksum with the local recipe
+files or external distfiles; no recipe shell is evaluated. Packaging
+files outside the checksum list are retained too. An upstream symlink is
+retained as its inert Git blob text, with the original mode recorded in
+the tree evidence rather than materialising an archive symlink.
+
+The Alpine archive includes the exact authenticated tree evidence
+(`ALPINE-TREES.json`); the independent archive verifier compares it
+against the reviewed pinned record, validates actual recipe bytes again,
+and verifies every archived byte. A missing recipe file, distfile, variant
+or mismatched checksum fails qualification. Any source refresh must also
+refresh this independent tree evidence through the authenticated upstream
+Git object chain and normal review.

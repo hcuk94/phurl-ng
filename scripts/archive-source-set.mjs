@@ -5,6 +5,7 @@ import { join, resolve } from 'node:path';
 import { createGunzip } from 'node:zlib';
 import { pathToFileURL } from 'node:url';
 import { validateSourceSet } from './package-source-set.mjs';
+import { pinnedAlpineTrees, verifyRecipeBlob } from './alpine-recipe-evidence.mjs';
 
 const assert=(condition,message)=>{if(!condition)throw Error(message);};
 const hash=x=>createHash('sha256').update(x).digest('hex');
@@ -21,10 +22,10 @@ async function walk(root,dir=''){
   }
   return paths;
 }
-export async function archiveInventory(root){
+export async function archiveInventory(root,alpineEvidence=pinnedAlpineTrees){
   const manifestBytes=await readFile(join(root,'SOURCE-SET.json'));
   assert(manifestBytes.length<=1024*1024,'source manifest too large');
-  const manifest=JSON.parse(manifestBytes);validateSourceSet(manifest);
+  const manifest=JSON.parse(manifestBytes);validateSourceSet(manifest,alpineEvidence);
   const family=manifest.sources[0].family;
   assert(manifest.sources.every(r=>r.family===family),'mixed source archive families');
   const required=new Map();
@@ -32,6 +33,20 @@ export async function archiveInventory(root){
     const path=[r.family,r.source,encodeURIComponent(r.version),f.path].join('/');
     assert(validPath(path)&&!required.has(path),'invalid or duplicate expected path');
     required.set(path,f);
+  }
+  if(family==='alpine'){
+    const evidencePath=join(root,'ALPINE-TREES.json'),info=await lstat(evidencePath);
+    assert(info.isFile()&&info.size>0&&info.size<=1024*1024,'unsafe tree evidence file');
+    const actual=await readFile(evidencePath);
+    const expected=Buffer.from(JSON.stringify(alpineEvidence,null,2)+'\n');
+    assert(actual.equals(expected),'retained Alpine tree evidence differs from independently pinned record');
+    required.set('ALPINE-TREES.json',{size:actual.length,sha256:hash(actual)});
+    for(const recipe of alpineEvidence.recipes)for(const entry of recipe.files){
+      const path=join(root,'alpine',recipe.name,encodeURIComponent(recipe.version),'recipe',recipe.commit,entry.name);
+      const info=await lstat(path);
+      assert(info.isFile()&&info.size===entry.size,'missing or unsafe retained recipe file');
+      verifyRecipeBlob(recipe,entry,await readFile(path));
+    }
   }
   required.set('SOURCE-SET.json',{size:manifestBytes.length,sha256:hash(manifestBytes)});
   const checksumBytes=await readFile(join(root,'SHA256SUMS'));
