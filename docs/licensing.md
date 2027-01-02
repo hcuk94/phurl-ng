@@ -54,6 +54,14 @@ have their own terms. In particular:
   The offline kit exports the same files from the qualified DB image, checks
   their pinned hashes and includes source attribution.
 
+- The supported PHP-FPM image retains its exact PHP 8.4.29 source archive,
+  verified against the pinned official image's SHA-256. The app build
+  collects the upstream PHP, Zend, TSRM, FPM and bundled component licence,
+  notice and patent files under `/usr/share/doc/phurl-ng/compiled-php/`.
+  The offline kit verifies those texts and exports the same source archive
+  from the qualified app image. A future PHP version requires refreshing
+  the reviewed source hash and notice manifest together.
+
 This list is a source inventory, not a complete binary-image licence
 inventory or distribution approval. Before publishing built images or
 offline image kits, review the exact image SBOMs and all applicable
