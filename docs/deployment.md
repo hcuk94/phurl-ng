@@ -7,18 +7,28 @@ statement. Start with the [README](../README.md).
 
 ## Expanded local quickstart
 
-On a trusted Linux test host with Docker Engine, Compose, OpenSSL and Git:
+On a trusted Linux test host with Docker Engine, Compose, OpenSSL and Git,
+use a fresh directory. This example checks out the published dev.11 source
+preview at its reviewed commit:
 
 ```sh
-git clone https://github.com/hcuk94/phurl-ng.git
-cd phurl-ng
-git rev-parse HEAD
-cat VERSION
+git clone https://github.com/hcuk94/phurl-ng.git &&
+cd phurl-ng &&
+git checkout --detach refs/tags/v0.1.0-dev.11 &&
+test "$(git rev-parse HEAD)" = 'b7e5025262d31a0f0467278ff1302041c5157f29' &&
+test "$(cat VERSION)" = '0.1.0-dev.11' &&
+git rev-parse HEAD && cat VERSION
 ```
 
-Choose a reviewed revision/tag before building. Use a fresh database volume,
-not an existing Phurl database. Below, `short.example.invalid` is a reserved
-example hostname; arrange trusted local DNS/hosts resolution and HTTPS on your
+Stop if any command fails; do not build a different checkout. For another
+reviewed tag, substitute its tag, independently verified commit SHA and expected
+`VERSION` together. The remaining quickstart builds this source locally; it does not install
+signed, immutable registry images. See the [dev.10 to dev.11 isolated source rehearsal](https://github.com/hcuk94/phurl-ng/blob/v0.1.0-dev.11/docs/dev11-upgrade-rehearsal.md)
+for the exact revisions and limitations of the upgrade/rollback evidence.
+
+Use a fresh database volume, not an existing Phurl database. Below,
+`short.example.invalid` is a reserved example hostname; arrange trusted local
+DNS/hosts resolution and HTTPS on your
 test machine before signing in (see HTTPS and proxy configuration below).
 
 ```sh
