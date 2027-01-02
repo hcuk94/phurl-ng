@@ -60,3 +60,35 @@ package repositories can change and subsequent builds need not be
 byte-reproducible. GitHub owner governance, immutable registry distribution,
 attestation, complete third-party and base-image notice review, and stable
 release sign-off still require separate review.
+
+## Optional matching OS source-bundle qualification
+
+For the reviewed, protected master revision, enable both **Retain the
+qualified offline development-preview kit** and **Retain verified source
+bundles for the same qualified candidate** on one manual workflow dispatch.
+The source jobs wait for both native architecture gates. They download
+attempt-specific evidence, verify its revision, platform, workflow run,
+attempt and file hashes, then reconcile each supported app, web and DB
+package from the raw scanner report against the independently collected
+installed-package list and the reviewed source manifest. The comparison-only
+Apache image is excluded.
+
+The pinned source inventory was assembled from authenticated Alpine,
+Ubuntu and MariaDB package indexes, exact Alpine source-recipe trees and
+Ubuntu/MariaDB source descriptors. It is intentionally exact, not a
+floating package-version lookup. The archive job downloads only those
+pinned source files from the documented upstream hosts, checks their
+reviewed content digests (and signed-index sizes where available), verifies
+the Debian source descriptors, and retains separate verified Alpine and
+Ubuntu-family source archives. No source is compiled or executed by
+that job. The archive contains its source manifest and SHA256SUMS; the
+independent streamed archive verification records its exact digest.
+
+If the actual installed package set has changed, or a required source
+file is missing or different, qualification stops. Refresh the source
+manifest with independently verified upstream provenance and normal
+review, not by accepting unverified hashes. Source archives remain
+temporary qualification artifacts for fourteen days. This step does not
+publish images, sign a release, approve licensing completeness, or deploy
+a site. Installed notices, compiled dependencies, exact registry-image
+identity, and the final distribution and migration gates remain separate.

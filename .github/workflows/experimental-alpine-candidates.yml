@@ -9,6 +9,10 @@ on:
         description: Retain the qualified offline development-preview kit (no publication)
         type: boolean
         default: false
+      export_release_sources:
+        description: Retain verified source bundles for the same qualified candidate (no publication)
+        type: boolean
+        default: false
 
 # Build/test public candidates only. No registry, deployment or signing credentials.
 permissions:
@@ -34,6 +38,17 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Require protected master for release-source export
+        if: github.event_name == 'workflow_dispatch' && inputs.export_release_sources
+        env:
+          EXPORT_CANDIDATE: ${{ inputs.export_candidate }}
+          REF_PROTECTED: ${{ github.ref_protected }}
+        run: |
+          test "$GITHUB_REF" = refs/heads/master
+          test "$REF_PROTECTED" = true
+          test "$EXPORT_CANDIDATE" = true
+      - name: Test source distribution verification helpers
+        run: node --test tests/source-inventory.test.mjs tests/source-package.test.mjs tests/source-archive.test.mjs tests/release-source-evidence.test.mjs
       - name: Test disposable fixture boundaries
         run: bash tests/candidate-fixture.sh
       - name: Build and measure exact local candidates
@@ -73,4 +88,79 @@ jobs:
           name: phurl-supported-alpine-${{ matrix.arch }}
           path: ${{ runner.temp }}/phurl-alpine-report/
           if-no-files-found: error
+          retention-days: 14
+
+
+      - name: Bind exact native evidence to this qualification attempt
+        if: success() && github.event_name == 'workflow_dispatch' && inputs.export_release_sources
+        run: node scripts/release-source-evidence.mjs record "$RUNNER_TEMP/phurl-alpine-report" "$CANDIDATE_ARCH"
+      - name: Retain exact source qualification evidence
+        if: success() && github.event_name == 'workflow_dispatch' && inputs.export_release_sources
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: phurl-source-evidence-${{ matrix.arch }}-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/phurl-alpine-report/
+          if-no-files-found: error
+          retention-days: 14
+
+  release_sources:
+    name: Retain qualified ${{ matrix.family }} source bundle
+    if: success() && github.event_name == 'workflow_dispatch' && inputs.export_release_sources
+    needs: candidate
+    strategy:
+      fail-fast: false
+      matrix:
+        family: [alpine, ubuntu]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      SOURCE_FAMILY: ${{ matrix.family }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Verify protected candidate context
+        env:
+          REF_PROTECTED: ${{ github.ref_protected }}
+          EXPORT_CANDIDATE: ${{ inputs.export_candidate }}
+        run: |
+          test "$GITHUB_REF" = refs/heads/master
+          test "$REF_PROTECTED" = true
+          test "$EXPORT_CANDIDATE" = true
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - name: Download exact AMD64 evidence from this run and attempt
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: phurl-source-evidence-amd64-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/source-evidence/amd64
+          digest-mismatch: error
+      - name: Download exact ARM64 evidence from this run and attempt
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: phurl-source-evidence-arm64-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/source-evidence/arm64
+          digest-mismatch: error
+      - name: Bind source collection to the same qualified revision and run
+        run: |
+          set -euo pipefail
+          for arch in amd64 arm64; do
+            node scripts/release-source-evidence.mjs verify "$RUNNER_TEMP/source-evidence/$arch" "$arch"
+          done
+          node scripts/package-source-set.mjs scripts/release-source-set.json "$RUNNER_TEMP/source-evidence/amd64" "$RUNNER_TEMP/source-evidence/arm64" "$SOURCE_FAMILY" "$RUNNER_TEMP/source-tree"
+      - name: Archive and independently verify every retained source file
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/qualified-source-archive"
+          mkdir "$out"
+          node scripts/archive-source-set.mjs prepare "$RUNNER_TEMP/source-tree" "$RUNNER_TEMP/source-paths.txt"
+          archive="$out/phurl-$SOURCE_FAMILY-sources-$GITHUB_SHA.tar.gz"
+          tar --format=ustar --mtime=@0 --owner=0 --group=0 --numeric-owner --mode=0444 --no-recursion --verbatim-files-from -C "$RUNNER_TEMP/source-tree" -cf - -T "$RUNNER_TEMP/source-paths.txt" | gzip -n > "$archive"
+          node scripts/archive-source-set.mjs verify "$RUNNER_TEMP/source-tree" "$archive" > "$out/verification.json"
+      - name: Retain exact source archive, not a release or registry publication
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: phurl-${{ matrix.family }}-sources-${{ github.sha }}-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/qualified-source-archive/
+          if-no-files-found: error
+          compression-level: 0
           retention-days: 14
